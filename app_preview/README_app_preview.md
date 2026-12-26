@@ -4,7 +4,7 @@ Runs the window that is designed in the builder, without exporting it first. The
 
 | File | Holds |
 | --- | --- |
-| `interface_app_preview.py` | The routes: `POST`, `GET` and `DELETE /api/app-preview`. No other component uses this one. |
+| `interface_app_preview.py` | The routes: `POST`, `GET` and `DELETE /api/app-preview`. Also `app_preview`, which `server.py` closes when it stops. |
 | `schemas_app_preview.py` | The files the builder sends and the status it gets back. |
 | `logic_app_preview.py` | `AppPreview`: writes the files to a temporary folder and runs `main.py` with Conscientia's own Python. |
 | `preview_runner.py` | Runs as a separate process. It reopens the window where the last one was. |

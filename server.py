@@ -13,7 +13,7 @@ from fastapi import FastAPI, Request
 from fastapi.responses import FileResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 
-from app_preview.interface_app_preview import router as app_preview_router
+from app_preview.interface_app_preview import app_preview, router as app_preview_router
 from core_engine.interface_core_engine import router as core_router
 from editor.interface_editor import router as editor_router
 from file_manager.interface_file_manager import router as file_manager_router
@@ -39,6 +39,7 @@ from orchestration_engine import interface as orchestration_engine
 async def lifespan(app: FastAPI):
     migrate_sandbox_environment()
     yield
+    app_preview.close()  # the preview window of the builder doesn't outlive the server
 
 
 app = FastAPI(title="Conscientia", version="6.0.0", lifespan=lifespan)

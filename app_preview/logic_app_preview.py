@@ -1,7 +1,6 @@
 """Runs the designed app in a process of its own, from a temporary folder."""
 from __future__ import annotations
 
-import atexit
 import base64
 import binascii
 import os
@@ -121,4 +120,3 @@ class AppPreview:
 
 
 app_preview = AppPreview()
-atexit.register(app_preview.close)

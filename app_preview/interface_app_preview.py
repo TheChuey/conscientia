@@ -3,6 +3,8 @@
 POST   /api/app-preview   open the designed window, in place of the one that is open
 GET    /api/app-preview   whether it is open, was closed or failed
 DELETE /api/app-preview   close it
+
+Public API: ``app_preview`` (the server calls its ``close()`` when it stops).
 """
 from __future__ import annotations
 
@@ -13,7 +15,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from app_preview.logic_app_preview import app_preview
 from app_preview.schemas_app_preview import PreviewRequest, PreviewStatus
 
-__all__ = ["router"]
+__all__ = ["app_preview", "router"]
 
 LOCAL_HOSTS = {"localhost", "127.0.0.1", "::1"}
 
