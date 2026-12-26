@@ -84,9 +84,12 @@ function generateCustomTkCodeList(widgetList = [], widgetRefs = [], parentVariab
 }
 
 
-async function generateCustomTkCode(projectName, widgetList=[], widgetRefs=[], assetFiles){
-
-    // console.log("widgetList and refs", projectName, widgetList, widgetRefs, assetFiles)
+/**
+ * the files of the designed app, to export or to preview
+ * @returns {{fileData: string | Blob, fileName: string, folder: string}[]}
+ * @throws {Error} - if the canvas doesn't have exactly one main window
+ */
+export function buildCustomTkFiles(widgetList=[], widgetRefs=[], assetFiles=[]){
 
     let mainWindowCount = 0
 
@@ -99,15 +102,13 @@ async function generateCustomTkCode(projectName, widgetList=[], widgetRefs=[], a
         }
 
         if (mainWindowCount > 1){
-            message.error("Multiple instances of Main window found, delete one and try again.")
-            return
+            throw new Error("Multiple instances of Main window found, delete one and try again.")
         }
 
     }
 
     if (mainWindowCount === 0){
-        message.error("Aborting. No instances of Main window found. Add one and try again")
-        return
+        throw new Error("No instances of Main window found. Add one and try again.")
     }
 
     // widget - {id, widgetType: widgetComponentType, children: [], parent: "", initialData: {}}
@@ -126,10 +127,6 @@ async function generateCustomTkCode(projectName, widgetList=[], widgetRefs=[], a
         "\n",
         `${mainVariable}.mainloop()`,
     ]
-
-    console.log("Code: ", code.join(""), "\n\n requirements:", requirements.join("\n"))
-
-    message.info("starting zipping files, download will start in a few seconds")
 
     const createFileList = [
         {
@@ -186,12 +183,27 @@ async function generateCustomTkCode(projectName, widgetList=[], widgetRefs=[], a
 
     }
 
-    createFilesAndDownload(createFileList, projectName).then(() => {
+    return createFileList
+}
+
+
+async function generateCustomTkCode(projectName, widgetList, widgetRefs, assetFiles){
+
+    let files
+    try {
+        files = buildCustomTkFiles(widgetList, widgetRefs, assetFiles)
+    } catch (err) {
+        message.error(err.message)
+        return
+    }
+
+    message.info("starting zipping files, download will start in a few seconds")
+
+    createFilesAndDownload(files, projectName).then(() => {
         message.success("Download complete")
     }).catch(() => {
         message.error("Error while downloading")
     })
-
 
 }
 

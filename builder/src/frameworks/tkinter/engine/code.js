@@ -91,9 +91,12 @@ function generateTkinterCodeList(widgetList = [], widgetRefs = [], parentVariabl
 }
 
 
-async function generateTkinterCode(projectName, widgetList=[], widgetRefs=[], assetFiles){
-
-    // console.log("widgetList and refs", projectName, widgetList, widgetRefs, assetFiles)
+/**
+ * the files of the designed app, to export or to preview
+ * @returns {{fileData: string | Blob, fileName: string, folder: string}[]}
+ * @throws {Error} - if the canvas doesn't have exactly one main window
+ */
+export function buildTkinterFiles(widgetList=[], widgetRefs=[], assetFiles=[]){
 
     let mainWindowCount = 0
 
@@ -106,15 +109,13 @@ async function generateTkinterCode(projectName, widgetList=[], widgetRefs=[], as
         }
 
         if (mainWindowCount > 1){
-            message.error("Multiple instances of Main window found, delete one and try again.")
-            return
+            throw new Error("Multiple instances of Main window found, delete one and try again.")
         }
 
     }
 
     if (mainWindowCount === 0){
-        message.error("Aborting. No instances of Main window found. Add one and try again")
-        return
+        throw new Error("No instances of Main window found. Add one and try again.")
     }
 
     // widget - {id, widgetType: widgetComponentType, children: [], parent: "", initialData: {}}
@@ -122,8 +123,6 @@ async function generateTkinterCode(projectName, widgetList=[], widgetRefs=[], as
     const generatedObject = generateTkinterCodeList(filteredWidgetList, widgetRefs.current, "", "")
 
     const {code: codeLines, imports, requirements, mainVariable, customPythonWidgets} = generatedObject
-
-    console.log("custom python widgets: ", customPythonWidgets)
 
     // TODO: avoid adding \n inside the list instead rewrite using code.join("\n")
 
@@ -137,10 +136,6 @@ async function generateTkinterCode(projectName, widgetList=[], widgetRefs=[], as
         "\n",
         `${mainVariable}.mainloop()`,
     ]
-
-    console.log("Code: ", code.join(""), "\n\n requirements:", requirements.join("\n"))
-
-    message.info("starting zipping files, download will start in a few seconds")
 
     const createFileList = [
         {
@@ -215,12 +210,27 @@ async function generateTkinterCode(projectName, widgetList=[], widgetRefs=[], as
 
     }
 
-    createFilesAndDownload(createFileList, projectName).then(() => {
+    return createFileList
+}
+
+
+async function generateTkinterCode(projectName, widgetList, widgetRefs, assetFiles){
+
+    let files
+    try {
+        files = buildTkinterFiles(widgetList, widgetRefs, assetFiles)
+    } catch (err) {
+        message.error(err.message)
+        return
+    }
+
+    message.info("starting zipping files, download will start in a few seconds")
+
+    createFilesAndDownload(files, projectName).then(() => {
         message.success("Download complete")
     }).catch(() => {
         message.error("Error while downloading")
     })
-
 
 }
 

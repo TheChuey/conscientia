@@ -71,6 +71,7 @@ and component rules.
 | `file_manager/`, `editor/` | Sandboxed workspace operations and read-only file viewing |
 | `ragMemory/`, `scratchpadMemory/` | Knowledge retrieval and run-scoped memory |
 | `builder/` | The drag-and-drop builder |
+| `app_preview/` | Runs the window designed in the builder, for its Preview button |
 | `app_documentation/` | Only the lessons learned and the blueprint of the app |
 
 ## Moving from Novous7

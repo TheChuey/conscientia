@@ -484,7 +484,7 @@ const CanvasToolBar = memo(({ isOpen, widgetType, }) => {
         <div
             className={`tw-absolute tw-top-10 tw-right-5 tw-bg-white 
                 ${toolbarOpen ? "tw-translate-x-0" : "tw-translate-x-full"} 
-                tw-w-[280px] tw-px-3 tw-p-2 tw-h-[80vh] tw-rounded-md tw-z-[1000] tw-shadow-lg 
+                tw-w-[280px] tw-px-3 tw-p-2 tw-h-[calc(80vh/var(--pane-zoom))] pane tw-rounded-md tw-z-[1000] tw-shadow-lg 
                 tw-transition-transform tw-duration-[0.3s] tw-overflow-x-hidden
                 tw-flex tw-flex-col tw-gap-2 tw-overflow-y-auto tw-border-[2px] 
                 tw-border-solid tw-border-gray-300`}
@@ -493,7 +493,7 @@ const CanvasToolBar = memo(({ isOpen, widgetType, }) => {
                     transform: toolbarOpen ? "translateX(0)" : "translateX(calc(100% + 50px))"
                 }}
         >
-            <h3 className="tw-text-lg tw-text-center tw-bg-[#FAFAFA] tw-border-[1px] tw-border-solid tw-border-[#D9D9D9]
+            <h3 className="tw-text-lg tw-text-center tw-bg-gray-100 tw-border-[1px] tw-border-solid tw-border-gray-300
                             tw-p-1 tw-px-2 tw-rounded-md tw-font-medium">
                 {capitalize(`${activeWidget?.getDisplayName() || ""}`).replace(/_/g, " ")}
             </h3>

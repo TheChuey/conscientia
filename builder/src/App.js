@@ -21,16 +21,17 @@ import ConscientiaPartsContainer from './sidebar/conscientiaPartsContainer'
 import { FileUploadProvider, useFileUploadContext } from './contexts/fileUploadContext'
 import ConscientiaStepsContainer from './sidebar/conscientiaStepsContainer'
 import SquadDesigner from './squads/squadDesigner'
+import usePreview from './preview/usePreview'
 import { request } from './squads/api'
 import FrameWorks from './constants/frameworks'
 
 import CustomTkWidgets from './frameworks/customtk/sidebarWidgets'
 import CustomTkPluginWidgets from './frameworks/customtk/sidebarPlugins'
-import generateCustomTkCode from './frameworks/customtk/engine/code'
+import generateCustomTkCode, { buildCustomTkFiles } from './frameworks/customtk/engine/code'
 
 import TkinterWidgets from './frameworks/tkinter/sidebarWidgets'
 import TkinterPluginWidgets from './frameworks/tkinter/sidebarPlugins'
-import generateTkinterCode from './frameworks/tkinter/engine/code'
+import generateTkinterCode, { buildTkinterFiles } from './frameworks/tkinter/engine/code'
 
 import TkMainWindow from './frameworks/tkinter/widgets/mainWindow' 
 import CTkMainWindow from './frameworks/customtk/widgets/mainWindow' 
@@ -76,6 +77,7 @@ function App() {
 
 	const chooseSquad = (id) => {
 		if (id) localStorage.setItem(SAVED_SQUAD, id)
+		else localStorage.removeItem(SAVED_SQUAD)
 		setSquadId(id)
 	}
 
@@ -100,6 +102,11 @@ function App() {
 	const handleSquadSaved = async (id) => {
 		await loadSquads()
 		chooseSquad(id)
+	}
+
+	const handleSquadDeleted = async () => {
+		chooseSquad(null)
+		await loadSquads()
 	}
 
 	// NOTE: the below reference is no longer required
@@ -303,6 +310,11 @@ function App() {
 		}
 	}
 
+	const preview = usePreview(() => {
+		const build = UIFramework === FrameWorks.TKINTER ? buildTkinterFiles : buildCustomTkFiles
+		return build(canvasRef.current.getWidgets(), canvasRef.current.widgetRefs, uploadedAssets)
+	})
+
 	const handleFrameworkChange = (framework) => {
 
 		if (framework === UIFramework) return
@@ -324,7 +336,7 @@ function App() {
 
 	return (
 		<div className="tw-w-full tw-h-[100vh] tw-flex tw-flex-col tw-bg-primaryBg">
-			<Header className="tw-h-[6vh]" onExportClick={handleCodeGen} 
+			<Header className="tw-h-[6vh]" onExportClick={handleCodeGen} preview={preview}
 					projectName={projectName} onProjectNameChange={setProjectName}
 					framework={UIFramework} onFrameworkChange={handleFrameworkChange}
 					view={view} onViewChange={setView}
@@ -339,7 +351,7 @@ function App() {
 
 			{/* both stay mounted, so switching keeps the window and the squad */}
 			<div className={view === "squad" ? "" : "tw-hidden"}>
-				<SquadDesigner squadId={squadId} squads={squads} onSaved={handleSquadSaved}
+				<SquadDesigner squadId={squadId} squads={squads} onSaved={handleSquadSaved} onDeleted={handleSquadDeleted}
 								onDirtyChange={setSquadChanged} onSquadChange={handleSquadChange} />
 			</div>
 

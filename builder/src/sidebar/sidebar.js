@@ -53,7 +53,7 @@ function Sidebar({tabs}){
 
     return (
         <div className={`tw-relative tw-duration-[0.3s] tw-transition-all
-                        tw-max-w-[350px] tw-flex tw-h-full tw-z-10 tw-shadow-xl
+                        tw-max-w-[350px] tw-flex tw-h-full pane tw-z-10 tw-shadow-xl
                         ${sidebarOpen ? "tw-bg-white tw-min-w-[350px] tw-w-[350px] tw-shadow-lg": 
                             "tw-bg-primaryBg tw-min-w-[80px] tw-w-[80px]"}
                         `} 
@@ -62,11 +62,11 @@ function Sidebar({tabs}){
                 >
             
 
-            <div className="tw-min-w-[80px] tw-w-[80px] tw-bg-gray-100 tw-h-full tw-flex tw-flex-col tw-gap-4 tw-p-3 tw-place-items-center">
+            <div className="tw-min-w-[80px] tw-w-[80px] tw-bg-gray-100 tw-h-full tw-overflow-y-auto tw-overflow-x-hidden tw-flex tw-flex-col tw-gap-4 tw-p-3 tw-place-items-center">
                 {
                     sidebarTabs.map((tab, index) => {
                         return (
-                            <div className={`${activeTab === index ? "tw-text-blue-500" :  "tw-text-gray-600"} 
+                            <div className={`${activeTab === index ? "tw-text-blue-500" :  "tw-text-gray-700"} 
                                             tw-cursor-pointer hover:tw-text-blue-500 tw-flex tw-flex-col tw-gap-2 tw-place-items-center`}
                                     key={tab.name}
                                     onMouseEnter={() => {
@@ -80,7 +80,7 @@ function Sidebar({tabs}){
                                 <div className={`${activeTab === index && "tw-border-solid tw-border-[1px] tw-border-blue-500"} tw-bg-white  tw-shadow-lg tw-p-2 tw-rounded-md`}>
                                     {tab.icon}
                                 </div>
-                                <span className="tw-text-[12px] ">{tab.name}</span>
+                                <span className="tw-text-[13px] tw-text-center">{tab.name}</span>
                             </div>
 
                         )
@@ -128,10 +128,11 @@ function Sidebar({tabs}){
             </div>
 
             <div className="tw-w-full tw-h-full tw-bg-inherit tw-rounded-lg
-                            tw-shadow-[rgb(207,207,207)] tw-shadow-[rgb(207,207,207,0.5)_-3px_0px_10px_] tw-flex tw-flex-col tw-overflow-x-hidden" 
+                            tw-shadow-[var(--pane-shadow)_-3px_0px_10px_] tw-flex tw-flex-col tw-overflow-x-hidden" 
                 ref={sideBarExtraRef}>
-                <div className="tw-w-full tw-h-[50px] tw-flex tw-place-content-end tw-p-1">
-                    <button className="tw-outline-none tw-bg-transparent tw-border-none tw-text-gray-600 tw-cursor-pointer tw-text-xl"
+                <div className="tw-w-full tw-h-[50px] tw-shrink-0 tw-flex tw-place-items-center tw-justify-between tw-px-3">
+                    <b className="tw-text-base">{tabs[activeTab > -1 ? activeTab : hoverIndex]?.name}</b>
+                    <button aria-label="Close" className="tw-outline-none tw-bg-transparent tw-border-none tw-text-gray-600 tw-cursor-pointer tw-text-xl"
                             onClick={closeSidebar}
                             >
                         <CloseCircleFilled />

@@ -52,7 +52,7 @@ function Share({children, className=""}){
                 <div className="tw-mt-5 tw-flex tw-place-content-center tw-w-full tw-place-items-center">
                     <a onClick={onCopy}
                         className="hover:!tw-bg-gray-100 hover:!tw-color-black !tw-text-4xl" 
-                                                        style={{width: "80px", height: "80px", outline: "none", border: "none", color: "#000", 
+                                                        style={{width: "80px", height: "80px", outline: "none", border: "none", color: "inherit", 
                                                                 backgroundColor: "transparent", display: "flex", justifyContent: "center",
                                                                 padding: "0.5rem 0.75rem", borderRadius: "0.375rem"}}>
                         <CopyOutlined />
@@ -61,7 +61,7 @@ function Share({children, className=""}){
                     <a href={`https://www.reddit.com/submit?url=${shareInfo.url}&title=${encodeURIComponent(shareInfo.text)}`}
                         target="_blank" rel="noopener noreferrer"
                         className="hover:!tw-bg-gray-100 hover:!tw-color-black !tw-text-4xl" 
-                                                        style={{width: "80px", height: "80px", outline: "none", border: "none", color: "#000", 
+                                                        style={{width: "80px", height: "80px", outline: "none", border: "none", color: "inherit", 
                                                                 backgroundColor: "transparent", display: "flex", justifyContent: "center",
                                                                 padding: "0.5rem 0.75rem", borderRadius: "0.375rem"}}>
                         <RedditCircleFilled />
@@ -70,7 +70,7 @@ function Share({children, className=""}){
                     <a href={`https://www.linkedin.com/shareArticle?mini=true&url=${shareInfo.url}&title=${encodeURIComponent(shareInfo.text)}`}
                         target="_blank" rel="noopener noreferrer"
                         className="hover:!tw-bg-gray-100 hover:!tw-color-black !tw-text-4xl" 
-                                                        style={{width: "80px", height: "80px", outline: "none", border: "none", color: "#000", 
+                                                        style={{width: "80px", height: "80px", outline: "none", border: "none", color: "inherit", 
                                                                 backgroundColor: "transparent", display: "flex", justifyContent: "center",
                                                                 padding: "0.5rem 0.75rem", borderRadius: "0.375rem"}}>
                         <LinkedinFilled />
@@ -79,7 +79,7 @@ function Share({children, className=""}){
                     <a href={`https://www.facebook.com/sharer/sharer.php?u=${shareInfo.url}`}
                         target="_blank" rel="noopener noreferrer"
                         className="hover:!tw-bg-gray-100 hover:!tw-color-black !tw-text-4xl" 
-                                                        style={{width: "80px", height: "80px", outline: "none", border: "none", color: "#000", 
+                                                        style={{width: "80px", height: "80px", outline: "none", border: "none", color: "inherit", 
                                                                 backgroundColor: "transparent", display: "flex", justifyContent: "center",
                                                                 padding: "0.5rem 0.75rem", borderRadius: "0.375rem"}}>
                         <FacebookFilled />
@@ -88,7 +88,7 @@ function Share({children, className=""}){
                     <a href="https://medium.com/new-story"
                         target="_blank" rel="noopener noreferrer"
                         className="hover:!tw-bg-gray-100 hover:!tw-color-black !tw-text-4xl" 
-                                                        style={{width: "80px", height: "80px", outline: "none", border: "none", color: "#000", 
+                                                        style={{width: "80px", height: "80px", outline: "none", border: "none", color: "inherit", 
                                                                 backgroundColor: "transparent", display: "flex", justifyContent: "center",
                                                                 padding: "0.5rem 0.75rem", borderRadius: "0.375rem"}}>
                         <MediumCircleFilled />
@@ -97,7 +97,7 @@ function Share({children, className=""}){
                     <a href={`https://twitter.com/share?url=${shareInfo.url}&text=${encodeURIComponent(shareInfo.text)}`}
                         target="_blank" rel="noopener noreferrer"
                         className="hover:!tw-bg-gray-100 hover:!tw-color-black !tw-text-4xl" 
-                                                        style={{width: "80px", height: "80px", outline: "none", border: "none", color: "#000", 
+                                                        style={{width: "80px", height: "80px", outline: "none", border: "none", color: "inherit", 
                                                                 backgroundColor: "transparent", display: "flex", justifyContent: "center",
                                                                 padding: "0.5rem 0.75rem", borderRadius: "0.375rem"}}>
                         <TwitterCircleFilled />
