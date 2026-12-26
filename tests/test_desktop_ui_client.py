@@ -1,0 +1,38 @@
+"""The desktop window's connection to Conscientia (examples/desktop_ui/conscientia_client.py)."""
+
+import importlib.util
+from pathlib import Path
+
+import pytest
+
+pytest.importorskip("customtkinter")
+
+PATH = Path(__file__).resolve().parents[1] / "examples" / "desktop_ui" / "conscientia_client.py"
+spec = importlib.util.spec_from_file_location("conscientia_client", PATH)
+client = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(client)
+
+
+def test_value_is_sent_in_the_field_the_contract_names(monkeypatch):
+    sent = []
+
+    def call(path, body=None):
+        if body is None:
+            return {"parts": [{"id": "file-reader", "input_contract": {"kind": "file_path"}}]}
+        sent.append((path, body))
+        return {"status": "success"}
+
+    monkeypatch.setattr(client, "call", call)
+    client.ask_part("file-reader", "why?", "notes.txt")
+    assert sent == [("/api/agent-diagnostics/parts/file-reader/try",
+                     {"question": "why?", "input": {"path": "notes.txt"}})]
+    with pytest.raises(client.ConscientiaError, match="no part named"):
+        client.ask_part("missing", "why?", "notes.txt")
+
+
+def test_results_become_text():
+    assert client.format_result({"status": "nothing_found"}) == "Nothing found."
+    assert client.format_result({"status": "error", "problems": ["bad line"]}) == "The part failed: bad line"
+    assert client.format_result({"status": "success", "deliverable": [{"quote": "a"}, {"quote": "b"}]}) == "a\n\nb"
+    found = [{"file_path": "docs/a.txt", "text": "docs/a.txt"}]
+    assert client.format_result({"status": "success", "deliverable": found}) == "docs/a.txt"

@@ -1,0 +1,135 @@
+{
+  "version": 1,
+  "id": "research-squad",
+  "name": "Research Squad",
+  "description": "Researches a topic plan from Topic Explorer (or a plain request) one subtopic at a time: the Web Researcher reads pages, the PDF Reader reads PDFs and the Evidence Summarizer writes checked notes; Conscientia assembles the research report with every source's URL.",
+  "objective": "Research every subtopic of the topic plan on the web and in PDFs, and produce a research report whose findings each cite a source that was read, with an abstract of what failed.",
+  "pattern": "lead",
+  "lead": "research-squad-lead",
+  "members": [
+    "discovery-agent",
+    "document-processing-agent",
+    "analysis-agent"
+  ],
+  "pipeline": {
+    "nodes": [
+      {
+        "agent": "discovery-agent",
+        "max_calls": 20,
+        "timeout_s": 900,
+        "topic_plan_calls": 8,
+        "research_role": "web"
+      },
+      {
+        "agent": "document-processing-agent",
+        "max_calls": 12,
+        "timeout_s": 900,
+        "research_role": "pdf",
+        "max_pdfs_per_subtopic": 3
+      },
+      {
+        "agent": "analysis-agent",
+        "max_calls": 16,
+        "timeout_s": 600,
+        "research_role": "notes"
+      }
+    ],
+    "edges": [
+      [
+        "START",
+        "discovery-agent"
+      ],
+      [
+        "START",
+        "document-processing-agent"
+      ],
+      [
+        "START",
+        "analysis-agent"
+      ],
+      [
+        "START",
+        "FINISH"
+      ],
+      [
+        "discovery-agent",
+        "discovery-agent"
+      ],
+      [
+        "discovery-agent",
+        "document-processing-agent"
+      ],
+      [
+        "discovery-agent",
+        "analysis-agent"
+      ],
+      [
+        "discovery-agent",
+        "FINISH"
+      ],
+      [
+        "document-processing-agent",
+        "discovery-agent"
+      ],
+      [
+        "document-processing-agent",
+        "document-processing-agent"
+      ],
+      [
+        "document-processing-agent",
+        "analysis-agent"
+      ],
+      [
+        "document-processing-agent",
+        "FINISH"
+      ],
+      [
+        "analysis-agent",
+        "discovery-agent"
+      ],
+      [
+        "analysis-agent",
+        "document-processing-agent"
+      ],
+      [
+        "analysis-agent",
+        "analysis-agent"
+      ],
+      [
+        "analysis-agent",
+        "FINISH"
+      ]
+    ],
+    "limits": {
+      "max_cycles": 40,
+      "run_timeout_s": 2700
+    },
+    "layout": {
+      "research-squad-lead": {
+        "x": 450.0,
+        "y": 60.0
+      },
+      "START": {
+        "x": 60.0,
+        "y": 290.0
+      },
+      "discovery-agent": {
+        "x": 443.0,
+        "y": 293.0
+      },
+      "document-processing-agent": {
+        "x": 450.0,
+        "y": 180.0
+      },
+      "analysis-agent": {
+        "x": 450.0,
+        "y": 410.0
+      },
+      "FINISH": {
+        "x": 760.0,
+        "y": 290.0
+      }
+    },
+    "report_micro": "research-report-writer"
+  }
+}

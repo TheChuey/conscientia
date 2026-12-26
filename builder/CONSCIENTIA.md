@@ -1,0 +1,38 @@
+# PyUIBuilder with Conscientia
+
+This is PaulleDemon's PyUIBuilder with a connection to Conscientia. The original license files still apply: the
+canvas and code generator are for non-commercial use.
+
+1. Start Ollama and Conscientia (`python server.py` in the folder above this one).
+2. In this folder, run `npm install` once, then `npm run start:conscientia`.
+3. Open http://localhost:3000.
+
+- The **squad menu** at the top left lists your Conscientia squads. **Test squad** runs the chosen one and shows its
+  progress and result. The customtk and tkinter menu is at the top right.
+- **Window** and **Squad** switch between designing a GUI and designing a squad.
+- **Parts** lists your Conscientia parts. Drag one onto the window.
+- **Files** sets the folder that Conscientia reads files from. It changes the same setting as Conscientia's own File Manager.
+- **Steps** shows the steps Conscientia runs inside a squad, and their code.
+- **Export code** downloads the window as Python. Run `pip install -r requirements.txt`, then `python main.py`.
+
+## The Squad screen
+
+- Drag parts, steps and agents onto the drawing. Drop a tool on an agent. Drag from the dot on a box to another box to connect them.
+- The buttons on a box open its prompt or code, its parameters and its return. The Lead has **Description** and **Steps**.
+- A box that uses files has a **Folder** in its side panel. Paste a Windows path or choose **Browse**. Left empty, it uses the
+  folder set in **Files**. A tool of an agent can have its own folder. A box can't reach anything outside its folder.
+- **Lead's lines** shows the lines from the Lead to every box. Selecting the Lead or a box shows them too.
+- The magnifier on a part, step or tool, or **Look inside** in its side panel, shows its stages in order, which ones are code and
+  which one asks the model, the file behind each stage, and what uses it. **Code** opens the code of a stage, **Model** opens
+  what the model is told.
+- Parts that come with Conscientia can't be changed. **Make a copy** makes one that can: change a file and choose **Save**. A change
+  that would stop the part from loading is refused, and the tests saved with the part run after each save.
+- A copy is a folder in `library/agents`. **Delete** moves it to `library/.trash`. It is refused while something uses the copy.
+- **RAG** shows RAG-Memory, which Conscientia finds and connects to: whether it runs, its branches, and a search to try. You can
+  start it, open the RAG Manager, index a branch and add a folder of documents. Choose the branch of a squad in the squad's own side
+  panel. If RAG-Memory is somewhere other than `C:\Rag-memory`, set `rag_folder` in Conscientia's `path_change/paths.json`.
+- Click an arrow to see what goes in and out. Green works, orange is not guarded, red will break.
+- After a test run each arrow also shows the real data. **To check** marks numbers, addresses, file names and quotes that are in
+  none of the data the model was given. Words that only reword the data are not checked.
+
+If Conscientia is not at `http://127.0.0.1:8000`, set `CONSCIENTIA_URL` before starting the builder and the exported window.

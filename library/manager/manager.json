@@ -1,0 +1,68 @@
+{
+  "version": 1,
+  "name": "Research Team",
+  "description": "",
+  "objective": "",
+  "manager": "orchestrator-manager",
+  "squads": [
+    "topic-explorer",
+    "research-squad"
+  ],
+  "pipeline": {
+    "nodes": [
+      {
+        "agent": "topic-explorer",
+        "timeout_s": 1200
+      },
+      {
+        "agent": "research-squad",
+        "timeout_s": 3600
+      }
+    ],
+    "edges": [
+      [
+        "START",
+        "topic-explorer"
+      ],
+      [
+        "START",
+        "research-squad"
+      ],
+      [
+        "topic-explorer",
+        "research-squad"
+      ],
+      [
+        "research-squad",
+        "FINISH"
+      ],
+      [
+        "topic-explorer",
+        "topic-explorer"
+      ]
+    ],
+    "limits": {},
+    "layout": {
+      "START": {
+        "x": 60,
+        "y": 290
+      },
+      "orchestrator-manager": {
+        "x": 450,
+        "y": 60
+      },
+      "topic-explorer": {
+        "x": 260,
+        "y": 200
+      },
+      "research-squad": {
+        "x": 460,
+        "y": 290
+      },
+      "FINISH": {
+        "x": 660,
+        "y": 290
+      }
+    }
+  }
+}

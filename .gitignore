@@ -1,0 +1,57 @@
+# Reconstructed — original .gitignore was not included in the master copy
+venv/
+__pycache__/
+.pytest_cache/
+node_modules/
+dist/
+build/
+app_documentation/*
+# Only the lessons learned and the blueprint of the app are kept in git here.
+!app_documentation/Conscientia_Software_Architecture.md
+!app_documentation/CONSCIENTIA_AGENT_PARTS_AND_MATRIX.md
+!app_documentation/AGENT_DIAGNOSTICS_STABILITY_CONTROL_PLAN.md
+!app_documentation/agent_parts_design/
+!app_documentation/Conscientia_Test_Results_and_Lessons.md
+!app_documentation/WEBPAGE_DEVELOPER_SQUAD_LEARNINGS.md
+code_sandbox/data/saved_suites/results/
+test_agents/
+test_reports/
+model_logs/
+ragMemory/data/
+ragMemory/rag_config.json
+# MCP server list: local URLs and secret references (tracked template: mcp_servers.example.json)
+mcpServers/mcp_servers.json
+*.egg-info/
+scratchpadMemory/data/
+file_manager/workspace/sandbox/
+# Downloaded PDFs saved by research-squad runs (per-run output, can be large)
+file_manager/workspace/research_pdfs/
+# Folder locations on this computer (sandbox, RAG-Memory, extra file-manager folders)
+path_change/paths.json
+orchestration/data/
+# Orchestration Engine stores (artifacts, the run archive): run data
+orchestration_engine/*/data/
+modelProfiles/data/
+agent_diagnostics/data/
+
+# Saved test suite run history (suite definitions under workspace/saved_test_suites are tracked)
+workspace/saved_test_suites/results/
+
+# Extra library source folders: local paths on this computer
+library/library_paths.json
+
+# Deleted squad folders (moved here by the Squad folders page; restore by moving back)
+library/.trash/
+
+# Library sync state (which definitions the last startup saw)
+library/.library_index.json
+library/.subagent_index.json
+# Squad builder drafts: unsaved work kept per squad folder
+library/squads/*/.builder-draft.json
+
+# Skills: input/ and output/ are each skill's working folders, filled with run data on every skill call
+# (private); only their .gitkeep is kept.
+library/skills/scripts-skills/*/*/input/*
+library/skills/scripts-skills/*/*/output/*
+!library/skills/scripts-skills/*/*/input/.gitkeep
+!library/skills/scripts-skills/*/*/output/.gitkeep

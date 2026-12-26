@@ -1,0 +1,47 @@
+// index.js sets the global React after the imports have run, and the symbols below are made during them
+import React from "react"
+
+import { BookOutlined, CodeOutlined, CrownOutlined, DatabaseOutlined, FilePdfOutlined, FileSearchOutlined, FileTextOutlined, 
+            LinkOutlined, OrderedListOutlined, PlayCircleOutlined, PythonOutlined, QuestionCircleOutlined, ReadOutlined, RobotOutlined, 
+            SafetyOutlined, SaveOutlined, SearchOutlined, SettingOutlined, ToolOutlined, WarningOutlined } from "@ant-design/icons"
+
+// What one part or step does. A part or step that is not listed gets the symbol of its kind.
+const FUNCTION_ICONS = {
+    "web-searcher": <SearchOutlined />,
+    "link-collector": <LinkOutlined />,
+    "knowledge-searcher": <DatabaseOutlined />,
+    "file-finder": <FileSearchOutlined />,
+    "page-reader": <ReadOutlined />,
+    "pdf-reader": <FilePdfOutlined />,
+    "knowledge-doc-reader": <BookOutlined />,
+    "file-reader": <FileTextOutlined />,
+    "code-reviewer": <CodeOutlined />,
+    "command-runner": <PlayCircleOutlined />,
+    "questionnaire": <QuestionCircleOutlined />,
+    "rag-retriever": <DatabaseOutlined />,
+    "save-file": <SaveOutlined />,
+    "build-references": <OrderedListOutlined />,
+    "check-citations": <SafetyOutlined />
+}
+
+export const KIND_ICONS = {
+    lead: <CrownOutlined />, part: <SettingOutlined />, step: <PythonOutlined />, agent: <RobotOutlined />, 
+    tool: <ToolOutlined />, missing: <WarningOutlined />
+}
+
+export const KIND_NAMES = {part: "Part", step: "Python step", agent: "Agent", missing: "Not found"}
+
+export const functionIcon = (kind, id) => (kind !== "tool" && FUNCTION_ICONS[id]) || KIND_ICONS[kind]
+
+const PROMPT = {tab: "prompt", label: "Prompt"}
+const CODE = {tab: "code", label: "Code"}
+const IN = {tab: "in", label: "In"}
+const OUT = {tab: "out", label: "Out"}
+
+export const BOX_BUTTONS = {
+    lead: [{tab: "description", label: "Description"}, {tab: "steps", label: "Steps"}],
+    part: [PROMPT, IN, OUT],
+    step: [CODE, IN, OUT],
+    agent: [PROMPT, IN, OUT],
+    missing: []
+}

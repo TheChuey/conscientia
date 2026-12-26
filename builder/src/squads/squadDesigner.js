@@ -1,0 +1,349 @@
+import { useEffect, useState } from "react"
+
+import { ZoomInOutlined } from "@ant-design/icons"
+import { Button, Checkbox, Input, Modal, Tabs, Tooltip, message } from "antd"
+
+import { request } from "./api"
+import ArrowPanel from "./arrowPanel"
+import { START, freePlace, fromDetail, fromPart, fromStep, newAgent, newSquad, slug, toCheck, toSave } from "./model"
+import KnowledgePanel, { BranchSelect, KnowledgeWarning, useKnowledge } from "./knowledge"
+import LeadPanel from "./leadPanel"
+import LookInside from "./lookInside"
+import NodePanel, { Field } from "./nodePanel"
+import RunReport from "./runReport"
+import SquadCanvas from "./squadCanvas"
+import { hintOf } from "./hints"
+import { functionIcon } from "./symbols"
+import useSquadRun from "./useSquadRun"
+
+const EMPTY_CATALOG = {parts: [], steps: [], tools: []}
+
+
+function PaletteItem({item, name, icon, hint, description, used, onAdd, onLook}){
+    return (
+        <div className="tw-relative">
+            <Tooltip title={description} placement="right" mouseEnterDelay={0.5}>
+                <button type="button" draggable={!used} disabled={used} onClick={onAdd} data-item={name}
+                        onDragStart={(e) => e.dataTransfer.setData("application/x-conscientia", JSON.stringify(item))}
+                        className={`tw-w-full tw-text-left tw-p-2 tw-rounded-md tw-border-solid tw-border-[1px] tw-border-gray-300 tw-bg-white
+                                    tw-text-sm tw-text-black ${used ? "tw-opacity-40" : "tw-cursor-grab hover:tw-border-blue-500"}`}>
+                    <span className={`tw-block tw-truncate ${onLook ? "tw-pr-6" : ""}`}><span className="tw-mr-2">{icon}</span>{name}</span>
+                    {hint && <span className="tw-text-xs tw-text-gray-600 tw-line-clamp-2" data-hint>{hint}</span>}
+                </button>
+            </Tooltip>
+            {onLook && 
+                <Button type="text" size="small" icon={<ZoomInOutlined />} title={`Look inside ${name}`} aria-label={`Look inside ${name}`} 
+                        className="!tw-absolute tw-top-1 tw-right-1" onClick={onLook} />}
+        </div>
+    )
+}
+
+/**
+ * asks for a name, for a new squad or a new agent
+ */
+function NameDialog({dialog, onClose}){
+
+    const [name, setName] = useState("")
+    const taken = dialog.taken(slug(name))
+
+    const create = () => {
+        dialog.onCreate(name.trim())
+        onClose()
+    }
+
+    return (
+        <Modal title={dialog.title} open onCancel={onClose} onOk={create} okText="Create" okButtonProps={{disabled: !slug(name) || taken}}>
+            <Input value={name} placeholder="Name" aria-label="Name" maxLength={40} autoFocus onChange={(e) => setName(e.target.value)} />
+            {taken && <div className="tw-text-red-500">That name is already used.</div>}
+        </Modal>
+    )
+}
+
+
+/**
+ * the screen to draw a squad from parts, steps, agents and tools, and to test it
+ */
+function SquadDesigner({squadId, squads, onSaved, onDirtyChange, onSquadChange}){
+
+    const [catalog, setCatalog] = useState(EMPTY_CATALOG)
+    const [squad, setSquad] = useState(null)
+    const [dirty, setDirty] = useState(false)
+    const [check, setCheck] = useState({arrows: [], problems: [], folder_problems: {}})
+    const [selected, setSelected] = useState(null)
+    const [dialog, setDialog] = useState(null)
+    const [query, setQuery] = useState("")
+    const [saving, setSaving] = useState(false)
+    const [error, setError] = useState("")
+    const squadRun = useSquadRun()
+    const knowledge = useKnowledge()
+    const [showLead, setShowLead] = useState(false)
+    const [looking, setLooking] = useState(null) // the part, step or tool that is open to look inside
+    const [version, setVersion] = useState(0) // counts the changes to parts and tools
+    const [notify, notices] = message.useMessage()
+
+    const fixed = squads.find(({id}) => id === squadId)?.dedicated_pipeline // its steps are part of Conscientia's code
+
+    useEffect(() => { onDirtyChange(dirty) }, [dirty, onDirtyChange])
+
+    useEffect(() => {
+        Promise.all([request("/agent-diagnostics/parts"), request("/conscientia-steps"), request("/tools")])
+            .then(([{parts}, {steps}, {tools}]) => {
+                setCatalog({parts, steps, tools})
+                // a changed part can take or give something else than when it was put on the drawing
+                setSquad(before => before && {...before, members: Object.fromEntries(Object.entries(before.members).map(([id, member]) => {
+                    const part = member.kind === "part" && parts.find(found => found.id === id)
+                    return [id, part ? {...fromPart(part), settings: member.settings} : member]
+                }))})
+            })
+            .catch(err => setError(err.message))
+    }, [version])
+
+    useEffect(() => {
+        if (!squadId || squad?.id === squadId) return
+        let current = true
+        setSquad(null)
+        setSelected(null)
+        setError("")
+        setDirty(false)
+        squadRun.reset()
+        request(`/squads/${squadId}`)
+            .then(detail => current && setSquad(fromDetail(squadId, detail)))
+            .catch(err => current && setError(err.message))
+        return () => { current = false }
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [squadId])
+
+    // Conscientia has the rules, so a changed squad is sent to it
+    const toCheckText = squad && JSON.stringify(toCheck(squad))
+    useEffect(() => {
+        if (!toCheckText) return
+        let current = true
+        request("/squads/check-arrows", JSON.parse(toCheckText))
+            .then(found => current && setCheck(found))
+            .catch(err => current && setError(err.message))
+        return () => { current = false }
+    }, [toCheckText, version])
+
+    const change = (update) => {
+        setSquad(before => ({...before, ...update(before)}))
+        setDirty(true)
+    }
+
+    const changeMember = (id, update) => change(({members}) => ({members: {...members, [id]: {...members[id], ...update}}}))
+
+    const addMember = (member, position) => {
+        change(({members, layout}) => ({
+            members: {...members, [member.id]: member},
+            layout: {...layout, [member.id]: position || freePlace(layout)}
+        }))
+        setSelected({type: "node", id: member.id})
+    }
+
+    const addItem = ({type, id}, position, target) => {
+        if (!squad) return notify.info("Choose a squad or make a new one first.")
+        if (type === "agent") {
+            return setDialog({
+                title: "New agent",
+                taken: (name) => Object.keys(squad.members).includes(`${squad.id}-${name}`) || name === "lead",
+                onCreate: (name) => addMember(newAgent(squad.id, name), position)
+            })
+        }
+        if (type === "tool") {
+            const agent = squad.members[target || (selected?.type === "node" ? selected.id : "")]
+            if (agent?.kind !== "agent")
+                return notify.info(agent?.kind === "part" ? "A part has its own tools. Drop the tool on an agent instead." 
+                                                            : "Drop a tool on an agent. Add one with New agent.")
+            if (!agent.tools.includes(id)) changeMember(agent.id, {tools: [...agent.tools, id]})
+            return setSelected({type: "node", id: agent.id})
+        }
+        if (squad.members[id]) return
+        const found = catalog[`${type}s`].find(item => item.id === id)
+        addMember(type === "part" ? fromPart(found) : fromStep(found), position)
+    }
+
+    const connect = (from, to) => {
+        if (from === to || to === START || to === squad.lead.id) return
+        if (!squad.edges.some(([source, target]) => source === from && target === to))
+            change(({edges}) => ({edges: [...edges, [from, to]]}))
+        setSelected({type: "arrow", from, to})
+    }
+
+    const remove = () => {
+        if (selected?.type === "arrow")
+            change(({edges}) => ({edges: edges.filter(([from, to]) => from !== selected.from || to !== selected.to)}))
+        else if (selected?.type === "node")
+            change(({edges, members}) => {
+                const {[selected.id]: removed, ...rest} = members
+                return {members: rest, edges: edges.filter(edge => !edge.includes(removed.id))}
+            })
+        else return
+        setSelected(null)
+    }
+
+    useEffect(() => {
+        const removeWithKey = (event) => {
+            if (event.key === "Delete" && !event.target.closest("input, textarea, [contenteditable]")) remove()
+        }
+        window.addEventListener("keydown", removeWithKey)
+        return () => window.removeEventListener("keydown", removeWithKey)
+    })
+
+    const save = async () => {
+        setSaving(true)
+        setError("")
+        try {
+            const saved = squad
+            const detail = await request(`/squads/${saved.id}`, toSave(saved), "PUT")
+            // keep what was changed while it was being saved
+            setSquad(now => now === saved ? fromDetail(saved.id, detail) : now)
+            setDirty(false)
+            await onSaved(saved.id)
+            return true
+        } catch (err) {
+            setError(err.message)
+            return false
+        } finally {
+            setSaving(false)
+        }
+    }
+
+    const run = async () => {
+        if (dirty && !(await save())) return
+        squadRun.run(squad.id, query)
+    }
+
+    const startNew = () => setDialog({
+        title: "New squad",
+        taken: (id) => squads.some(found => found.id === id),
+        onCreate: (name) => {
+            onSquadChange(null, () => {
+                squadRun.reset()
+                setSelected(null)
+                setError("")
+                setSquad(newSquad(name))
+                setDirty(true)
+            })
+        }
+    })
+
+    const payload = squadRun.result?.result_payload
+    const broken = check.arrows.filter(({level}) => level === "break").length
+
+    const palette = (type, items) => items.map(({id, name, description, copied_from}) => (
+        <PaletteItem key={id || name} item={{type, id: id || name}} name={name} description={description} icon={functionIcon(type, copied_from || id)} 
+                        hint={copied_from ? `Your copy of ${copied_from}` : hintOf(id, description)}
+                        used={Boolean(squad?.members[id])} onAdd={() => addItem({type, id: id || name})} 
+                        onLook={() => setLooking({kind: type, id: id || name})} />
+    ))
+
+    /**
+     * @returns {{uses: string[], tools: object[]}} - what a box does in a folder, and its tools that can have a folder of their own
+     */
+    const folderUseOf = ({id, kind, tools}) => {
+        const used = catalog.tools.filter(tool => tools.includes(tool.name) && tool.folder_use)
+        return {
+            uses: kind === "step" ? [catalog.steps.find(step => step.id === id)?.folder_use].filter(Boolean) 
+                                    : [...new Set(used.map(tool => tool.folder_use))],
+            tools: kind === "agent" ? used.filter(tool => tool.own_folder) : []
+        }
+    }
+
+    const openTab = (tab) => setSelected({...selected, tab})
+
+    const settings = () => {
+        if (selected?.type === "arrow" || selected?.type === "lead-line")
+            return <ArrowPanel squad={squad} arrow={selected} payload={payload} finalAnswer={squadRun.result?.final_answer} onRemove={remove}
+                                check={check.arrows.find(({from, to}) => from === selected.from && to === selected.to)} />
+        if (selected?.type === "node")
+            return <NodePanel node={squad.members[selected.id]} knowledgeBranch={squad.knowledgeBranch} payload={payload} tab={selected.tab} onTabChange={openTab}
+                                folderUse={folderUseOf(squad.members[selected.id])} folderProblems={check.folder_problems[selected.id]}
+                                prompt={catalog.parts.find(({id}) => id === selected.id)?.prompt} onLook={setLooking} tools={catalog.tools} onRemove={remove}
+                                onChange={(update) => changeMember(selected.id, update)} />
+        if (selected?.type === "lead")
+            return <LeadPanel squad={squad} tab={selected.tab} onTabChange={openTab}
+                                onChange={(update) => change(({lead}) => ({lead: {...lead, ...update}}))}
+                                onConnect={(arrows) => change(({edges}) => ({edges: [...edges, ...arrows]}))} />
+        return (
+            <div className="tw-flex tw-flex-col tw-gap-3">
+                <div className="tw-text-lg tw-font-medium">Squad</div>
+                {[["name", "Name"], ["description", "Description"], ["objective", "Goal"]]
+                    .map(([key, label]) => (
+                        <Field key={key} label={label}>
+                            <Input value={squad[key]} onChange={({target: {value}}) => change(() => ({[key]: value}))} />
+                        </Field>
+                    ))}
+                <Field label="Knowledge branch">
+                    <BranchSelect value={squad.knowledgeBranch} knowledge={knowledge} onChange={(branch) => change(() => ({knowledgeBranch: branch}))} />
+                </Field>
+                <div className="tw-text-sm tw-text-gray-600">Click a box or an arrow to see it here. Drag from the dot on a box to 
+                    another box to connect them. Press Delete to remove what is selected.</div>
+            </div>
+        )
+    }
+
+    return (
+        <div className="tw-w-full tw-h-[94vh] tw-flex">
+            {notices}
+            {dialog && <NameDialog dialog={dialog} onClose={() => setDialog(null)} />}
+            {looking && 
+                <LookInside block={looking} prompt={catalog.parts.find(({id}) => id === looking.id)?.prompt} onOpen={setLooking} onClose={() => setLooking(null)} onChanged={() => setVersion(count => count + 1)}
+                            onDrawing={looking.id in (squad?.members || {}) || Object.values(squad?.members || {}).some(({tools}) => tools.includes(looking.id))} />}
+
+            <div className="tw-w-[230px] tw-min-w-[230px] tw-p-3 tw-bg-primaryBg tw-flex tw-flex-col tw-gap-2 tw-overflow-y-auto tw-box-border">
+                <Button type="primary" className="tw-shrink-0" onClick={startNew} disabled={squadRun.running}>New squad</Button>
+                <PaletteItem item={{type: "agent"}} name="New agent" icon={functionIcon("agent")} description="An agent you write yourself. You can give it tools." 
+                                onAdd={() => addItem({type: "agent"})} />
+                <Tabs size="small" tabBarGutter={14} items={[
+                    {key: "parts", label: "Parts", children: palette("part", catalog.parts)},
+                    {key: "steps", label: "Steps", children: palette("step", catalog.steps)},
+                    {key: "tools", label: "Tools", children: palette("tool", catalog.tools)},
+                    {key: "knowledge", label: "RAG", children: <KnowledgePanel knowledge={knowledge} />}
+                ].map(tab => ({...tab, children: <div className="tw-flex tw-flex-col tw-gap-2">{tab.children}</div>}))} />
+            </div>
+
+            <div className="tw-flex-1 tw-min-w-0 tw-flex tw-flex-col">
+                <div className="tw-flex tw-gap-3 tw-p-2 tw-place-items-center tw-bg-white tw-border-0 tw-border-b-[1px] tw-border-solid tw-border-gray-300">
+                    <b>{squad?.name || "No squad"}</b>
+                    {dirty && <span className="tw-text-sm tw-text-gray-600">Not saved</span>}
+                    {broken > 0 && <span className="tw-text-sm tw-text-red-600">{broken} {broken === 1 ? "arrow" : "arrows"} will break</span>}
+                    <div className="tw-ml-auto tw-flex tw-gap-2 tw-place-items-center">
+                        {squad && <Checkbox checked={showLead} onChange={(e) => setShowLead(e.target.checked)}>Lead's lines</Checkbox>}
+                        {squad && !dirty && 
+                            <Button href={`${CONSCIENTIA_URL}/squad-developer`} target="_blank" rel="noopener noreferrer">Open Conscientia</Button>}
+                        <Button type="primary" onClick={save} loading={saving} disabled={!squad || !dirty || fixed}>Save</Button>
+                    </div>
+                </div>
+
+                {error && <div role="alert" className="tw-p-2 tw-text-sm tw-text-red-600 tw-bg-red-50">{error}</div>}
+                {fixed && <div className="tw-p-2 tw-text-sm tw-bg-orange-50">Conscientia runs this squad with its own fixed steps, so it can be 
+                    tested here but not changed.</div>}
+                {squad && <KnowledgeWarning squad={squad} knowledge={knowledge} />}
+                {squad && dirty && check.problems.length > 0 && 
+                    <div className="tw-p-2 tw-text-sm tw-bg-orange-50" data-problems>
+                        Before it can be saved: {check.problems.join(" ")}
+                    </div>}
+
+                {squad 
+                    ? <SquadCanvas squad={squad} checks={check.arrows} payload={payload} taskStatus={squadRun.taskStatus} selected={selected} showLead={showLead}
+                                    onSelect={setSelected} onConnect={connect} onDropItem={addItem}
+                                    onMove={(id, position) => change(({layout}) => ({layout: {...layout, [id]: position}}))} />
+                    : <div className="tw-flex-1 tw-p-6">{squadId && !error ? "Loading..." : "Choose a squad at the top left, or make a new one."}</div>}
+
+                {squad && 
+                    <div className="tw-max-h-[34vh] tw-min-h-[150px] tw-overflow-y-auto tw-p-3 tw-bg-white tw-border-0 tw-border-t-[1px] 
+                                    tw-border-solid tw-border-gray-300">
+                        <RunReport query={query} onQueryChange={setQuery} onRun={run} squadRun={squadRun}
+                                    disabled={saving || (dirty && check.problems.length > 0)} />
+                    </div>}
+            </div>
+
+            {squad && 
+                <div className="tw-w-[340px] tw-min-w-[340px] tw-box-border tw-p-4 tw-overflow-y-auto tw-bg-primaryBg" data-settings>
+                    {settings()}
+                </div>}
+        </div>
+    )
+}
+
+
+export default SquadDesigner
