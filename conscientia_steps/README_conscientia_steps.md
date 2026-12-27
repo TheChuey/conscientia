@@ -6,10 +6,38 @@ This component checks what models produce, using plain Python. Other components 
 
 | Module | What it holds |
 | --- | --- |
-| `schemas_conscientia_steps.py` | The data each side passes: `StepInput`, `StepOutput`, `ToolResult`, `ToolSpec`, `ToolCall`, `Verdict` and `BridgeRun`. It also holds the error policy `POLICY`. |
-| `logic_conscientia_steps.py` | The functions, in three sections:<br>• **toolspec**: reads what a tool promises from its signature and docstring: allowed values (`source: wikipedia (…), wikidata (…)`) and the return shape (`Returns JSON: {query, results: [{title, url}], error?}`);<br>• **checks**: three deterministic checks, each returning a `Verdict`: `check_input` (the arguments match the docstring), `check_output` (the output matches the documented shape), `check_claims` (a model's quotes, links and numbers are in the real output);<br>• **bridge**: the micro agent ↔ Python exchange (`run_micro_tool`) and Python steps under the policy (`run_step`). |
+| `schemas_conscientia_steps.py` | The data each side passes: `CONTRACTS` (every kind of data a step takes or gives), `StepInput`, `StepOutput`, `StepServices`, `ToolResult`, `ToolSpec`, `ToolCall`, `Verdict` and `BridgeRun`. It also holds the error policy `POLICY`. |
+| `logic_conscientia_steps.py` | The functions, in three sections:<br>• **toolspec**: reads what a tool promises from its signature and docstring: allowed values (`source: wikipedia (…), wikidata (…)`) and the return shape (`Returns JSON: {query, results: [{title, url}], error?}`);<br>• **checks**: three deterministic checks, each returning a `Verdict`: `check_input` (the arguments match the docstring), `check_output` (the output matches the documented shape), `check_claims` (a model's quotes, links and numbers are in the real output);<br>• **bridge**: the micro agent ↔ Python exchange (`run_micro_tool`) and Python steps under the policy (`run_step`), which refuses input of the wrong contract. |
 | `interface_conscientia_steps.py` | The only entry point. |
-| `steps/` | Built-in pipeline steps: Check citations, Build references, and their shared citation code (`citations.py`); Build topic plan (`build_topic_plan.py`), Topic Explorer's last step. |
+| `steps/` | The 12 built-in pipeline steps, one module each. |
+| `step_support.py` | What the steps share: settings in the Lead's task, safe workspace paths, numbered passages. |
+| `citations.py` | APA references and citation checks, used by the citation-checker micro agent's tools. |
+| `topic_plan_text.py` | Reads a TOPIC PLAN text back as data, for the Research Squad. |
+
+## The pipeline steps and their contracts
+
+| Step | Name | Takes | Gives | Kind |
+| --- | --- | --- | --- | --- |
+| `execute-search-queries` | Run web searches | `queries` | `urls` | input |
+| `fetch-and-parse-url` | Save web pages | `url` | `file_path` | input |
+| `parse-pdf-document` | Read a PDF | `pdf_url` | `passages` | input |
+| `chunk-passages` | Number the passages | `text` | `passages` | input |
+| `create-file` | Create a file | `text` | `file_path` | output |
+| `read-and-inspect-file` | Read a file | `file_path` | `text` | input |
+| `append-log-entry` | Add to a log | `note` | `file_path` | output |
+| `archive-delete-file` | Clean up files | `file_path` | `label` | output |
+| `knowledge-index` | Add to knowledge | `passages` | `document_id` | output |
+| `contract-validator` | Check the handoff | `contract` | `label` | check |
+| `check-evidence` | Check the evidence | `pick_line` | `verified_quote` | rewrite |
+| `assemble-deliverable` | Build the report | `verified_quote` | `text` | rewrite |
+
+A step gets a `StepInput` whose `input_contract` says what its `data` records hold, and returns a `StepOutput` with a
+`status` (`PASS` or `FAIL`), an `output_contract` and its own `data` for the next member. `CONTRACT_FEEDS` lists the
+kinds that fit although their names differ, such as `urls` into `url`. Conscientia fills the input in
+`LeadPattern.step_input`: `typed_input` finds the data, looking past checks and log lines.
+
+A step reads its settings from lines in the Lead's task, for example `path: reports/tea.md`. Web access, PDF reading
+and the knowledge base come from the host as `StepServices`, so the package stays standard library only.
 
 ## The bridge: a micro agent and Python
 
@@ -65,7 +93,7 @@ Later, the micro agents component will pass its own policy for each micro agent 
 
 ## The rule: standalone
 
-Modules here import only the Python standard library and each other, never Conscientia code. `Novous5-misc/tests/test_conscientia_steps.py` checks the whole package. This means the package, the squad folders and a small host can later be copied out as a standalone system.
+Modules here import only the Python standard library and each other, never Conscientia code. `tests/test_conscientia_steps.py` checks the whole package. This means the package, the squad folders and a small host can later be copied out as a standalone system.
 
 ## Adding a pipeline step
 
@@ -73,20 +101,24 @@ Modules here import only the Python standard library and each other, never Consc
    - `STEP_ID` and `NAME`;
    - `ROLE`, the line the Lead reads;
    - `SUMMARY`, the line the builder shows;
-   - `KIND`, either `"check"` or `"rewrite"`;
+   - `KIND`: `"input"`, `"rewrite"`, `"check"` (later steps look past it) or `"output"` (its result is not the squad's work);
+   - `INPUT_CONTRACT` and `OUTPUT_CONTRACT`, from `CONTRACTS`;
    - `run(step: StepInput) -> StepOutput`.
 
-   It imports the contract with `from ..schemas_conscientia_steps import …`.
-2. Optionally, add `brief(tool_results)` and `BRIEF_TITLE`, and `PROBLEMS_TITLE`.
+   For a problem with its input it raises `StepProblem`. It imports the contract with `from ..schemas_conscientia_steps import …`.
+2. Optionally, add:
+   - `ALSO_TAKES`: other contracts it accepts;
+   - `READS_TASK` or `READS_REQUEST`: one sentence, when the Lead's task or the user's request can hold its input;
+   - `FOLDER_USE`: the label of its folder setting in the builder;
+   - `PASSES_ON = True`: the next member gets the data from before this step;
+   - `brief(step_input)` and `BRIEF_TITLE`, for the agent whose arrow leads here, and `PROBLEMS_TITLE`.
 3. Register the step in `STEPS` in `interface_conscientia_steps.py`.
-4. Add the step to `CONSCIENTIA_STEPS` in `frontend/static/js/squads/pipeline_model.js`, so it can be added from the builder.
+4. Add the step to `CONSCIENTIA_STEPS` in `frontend/static/js/squads/pipeline_model.js`, so it can be added from the builder, and to `STEP_KINDS` in `views/inventory_view.js`.
 
 The builder's **View Python code** button shows the step's module and every package module it imports.
 
 ## Tests
 
-- `Novous5-misc/tests/test_conscientia_steps.py`: the citation steps and the standalone rule.
+- `tests/test_conscientia_steps.py`: every step, the contracts, the standalone rule and a whole research squad.
 - `Novous5-misc/tests/test_conscientia_steps_bridge.py`: the docstring reader, the checks, the bridge, the policy and the route.
 - `tests/test_research_pipeline.py`: the Research Squad's check tools, including quotes and numbers.
-- `tests/test_topic_explorer.py`: Build topic plan (the plan from accepted results only, the exact calls, the suggested
-  URLs, the rework message, the brief and the head's size), with Topic Explorer's tools, checker and graph.

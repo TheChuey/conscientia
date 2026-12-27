@@ -31,7 +31,17 @@ def _level(source, target):
     ("web-searcher", "file-reader", "break"),      # url is not a file path
     ("rag-retriever", "knowledge-doc-reader", "break"),
     ("page-reader", "save-file", "ok"),
-    ("page-reader", "check-citations", "check"),
+    ("START", "execute-search-queries", "ok"),     # the Lead writes the searches in its task
+    ("START", "fetch-and-parse-url", "check"),     # only when the request holds an address
+    ("START", "chunk-passages", "break"),
+    ("execute-search-queries", "fetch-and-parse-url", "ok"),
+    ("execute-search-queries", "page-reader", "ok"),
+    ("execute-search-queries", "pdf-reader", "check"),
+    ("fetch-and-parse-url", "chunk-passages", "break"),   # a path is not the text inside the file
+    ("fetch-and-parse-url", "read-and-inspect-file", "ok"),
+    ("page-reader", "chunk-passages", "ok"),
+    ("page-reader", "check-evidence", "break"),    # nobody picked anything
+    ("page-reader", "append-log-entry", "check"),  # it logs the Lead's note, not the passages
     ("file-finder", "command-runner", "break"),
     ("web-searcher", "FINISH", "check"),           # addresses only: the Lead may invent the content
     ("page-reader", "FINISH", "ok"),
@@ -39,6 +49,17 @@ def _level(source, target):
 ])
 def test_arrow_levels(source, target, level):
     assert _level(source, target) == level
+
+
+def test_a_check_or_log_step_lets_the_data_before_it_through():
+    def levels(*members):
+        edges = list(zip(["START", *members], [*members, "FINISH"]))
+        return [arrow["level"] for arrow in squad_architect.check_arrows(
+            ArrowCheckRequest(members=list(members), edges=edges))["arrows"]]
+
+    assert levels("web-searcher", "contract-validator", "page-reader") == ["ok", "ok", "ok", "ok"]
+    assert levels("web-searcher", "contract-validator", "file-reader")[2] == "break"
+    assert levels("page-reader", "append-log-entry", "chunk-passages")[2] == "ok"
 
 
 def test_an_agent_that_is_not_saved_yet_can_be_checked():

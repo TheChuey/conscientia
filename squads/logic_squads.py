@@ -454,8 +454,20 @@ class SquadArchitect:
     def list_steps(self) -> list[dict[str, str]]:
         """The Conscientia steps a Lead squad can use: id, name and what each one does."""
         return [{"id": step_id, "name": name, "description": summary.removeprefix("Conscientia step: "),
-                 "folder_use": "Saves the file in" if step_id == "save-file" else ""}
+                 "folder_use": "Saves the file in" if step_id == "save-file"
+                 else getattr(conscientia_steps.get(step_id), "FOLDER_USE", ""),
+                 **self._step_contracts(step_id)}
                 for step_id, (name, summary) in CONSCIENTIA_STEP_INFO.items()]
+
+    @staticmethod
+    def _step_contracts(step_id: str) -> dict[str, dict[str, str]]:
+        """What a standalone step takes and returns, in the same shape as a part's contracts."""
+        step = conscientia_steps.get(step_id)
+        if step is None:
+            return {}
+        return {key: {"kind": kind, "description": conscientia_steps.CONTRACTS[kind][:1].upper()
+                      + conscientia_steps.CONTRACTS[kind][1:] + "."}
+                for key, kind in (("input_contract", step.INPUT_CONTRACT), ("output_contract", step.OUTPUT_CONTRACT))}
 
     def step_code(self, step_id: str) -> dict[str, Any]:
         """The Python a Conscientia step runs, for the builder's "View Python code": a standalone step's
@@ -487,7 +499,7 @@ class SquadArchitect:
         if agent_id in CONSCIENTIA_STEP_IDS:
             name, role = CONSCIENTIA_STEP_INFO.get(agent_id, (agent_id, ""))
             return {"id": agent_id, "kind": "programmatic", "name": name, "in_folder": False,
-                    "description": role}
+                    "description": role, **self._step_contracts(agent_id)}
         node = self._describe_or_none(agent_id)
         if node is None:
             return {"id": agent_id, "missing": True}

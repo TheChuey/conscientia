@@ -40,7 +40,7 @@ def test_part_nodes_carry_model_and_prompt_and_are_not_in_the_squad_folder(squad
 
 def test_every_listed_step_has_code():
     steps = squad_architect.list_steps()
-    assert {"save-file", "check-citations"} <= {step["id"] for step in steps}
+    assert {"save-file", "rag-retriever", "questionnaire", "check-evidence"} <= {step["id"] for step in steps}
     for step in steps:
         assert step["name"] and step["description"]
         assert squad_architect.step_code(step["id"])["files"]

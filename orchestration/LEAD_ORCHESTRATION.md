@@ -1053,36 +1053,32 @@ field of `RUN_STARTED` also accepts `lead`.
     without the notes block) to `squad_reports/<squad>_<topic words>_<date>.txt` in the file-manager
     folder (`LeadPattern.report_file_name`), never over an existing file (`-2`, `-3`), and reads it back.
     It fails when the step before it did not finish. It saves the last agent result (`LeadPattern.last_work`),
-    past a passed citation check, and removes Markdown heading marks when "plain text" was asked for.
-  - `check-citations` (Check citations) Conscientia step, in `conscientia_steps/check_citations.py`. It checks every
-    REFERENCES entry's DOI or URL against the run's raw tool results. It also finds entries listed twice and
-    in-text citations with no entry. A failed check still moves the position, so a pipeline edge back to
-    the writer opens a loop; `member_sections` shows the writer the problems.
+    past a check, and removes Markdown heading marks when "plain text" was asked for.
+  - `check-evidence` (Check the evidence) Conscientia step: every `PICK 2 b` line has to name a passage that exists, and
+    every quote has to be in it word for word. A failed check still moves the position, so a pipeline edge
+    back to the agent opens a loop; `member_sections` shows the agent the problems.
 - **Standalone Conscientia steps (`conscientia_steps/`):**
   - Code that keeps models in check lives in its own package. It imports only the standard library, never
     Conscientia, so it can later be copied out with the squads as a standalone system.
-    `Novous5-misc/tests/test_conscientia_steps.py` enforces this.
+    `tests/test_conscientia_steps.py` enforces this.
   - The contract is in `conscientia_steps/schemas_conscientia_steps.py`:
     - each step module has `STEP_ID`, `NAME`, `ROLE` (what the Lead reads), `SUMMARY` (what the builder
-      shows) and `KIND`;
+      shows), `KIND`, `INPUT_CONTRACT` and `OUTPUT_CONTRACT`;
     - `run(StepInput) -> StepOutput`;
-    - optionally `brief(tool_results)`, which is added to the task of the agent whose pipeline edge leads
+    - optionally `brief(step_input)`, which is added to the task of the agent whose pipeline edge leads
       to the step.
-  - `KIND` is either `check` or `rewrite`. A `check` step is looked past by later steps (`WORK_CHECK_STEPS`).
+  - `KIND` is `input`, `rewrite`, `check` or `output`. Later steps look past `check` and `output` steps to the
+    work before them (`WORK_CHECK_STEPS`).
     A `rewrite` step returns a new version of the work: it becomes that task's output, which later steps act
     on and Save to file saves.
   - The host is `LeadPattern._run_conscientia_step`. It builds the `StepInput` with `step_input`: the Lead's
-    task, the request, the last work and every tool result of the run.
+    task, the request, the last work, every tool result of the run, and the records of the member before the
+    step with their contract (`typed_input`). `step_services` gives it the box's folder, the web, PDFs and the
+    knowledge branch. A step's records go on to the next step or part.
+  - `contract-validator` stops the run (outcome `blocked`) when the box before it does not give what the box after
+    it takes.
   - Tool results are recorded with the tool's name (`record_tool_evidence`, `tool_results`). Squad notepad
     reads are not evidence, because models wrote them.
-  - `build-references` (Build references) is a `rewrite` step:
-    - Its `brief` gives the writer every source from `factual_lookup` and `scrape_urls`, each with the exact
-      in-text citation to use.
-    - It matches the writer's citations to those sources, corrects their form and writes the REFERENCES list
-      in APA 7 from the tool data (`conscientia_steps/citations.py`).
-    - The literature-review pipeline ends review_writer → build-references → check-citations → FINISH, with
-      edges from both steps back to the writer (no save-file step). Before the writer, the Lead picks one of
-      five database finders, with OpenAlex as the backup, and the page reader reads the finder's `Read:` links.
   - **View Python code** in the builder's inspector shows a step's code (`GET /api/conscientia-steps/{id}/code`,
     `SquadArchitect.step_code`). For a standalone step, that is its module and the package modules it uses.
     For a built-in step, it is the `LeadPattern` methods.

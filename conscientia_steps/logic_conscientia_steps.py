@@ -22,7 +22,10 @@ import re
 import unicodedata
 from typing import Any, Iterable
 
-from .schemas_conscientia_steps import Ask, BridgeRun, CallTool, ERROR, FAIL, Field, PASS, POLICY, StepInput, StepOutput, ToolCall, ToolSpec, Verdict
+from .schemas_conscientia_steps import (
+    CONTRACT_FEEDS, CONTRACTS, ERROR, FAIL, PASS, POLICY, Ask, BridgeRun, CallTool, Field, StepInput, StepOutput,
+    StepProblem, ToolCall, ToolSpec, Verdict,
+)
 
 
 # === toolspec ========================================================================================
@@ -446,17 +449,38 @@ def run_micro_tool(task: str, specs: dict[str, ToolSpec], ask: Ask, call_tool: C
     return give_up(problems, attempts)
 
 
+def contract_feeds(produced: str, needed: str, also: Iterable[str] = ()) -> bool:
+    """Whether a member that gives ``produced`` can feed one that needs ``needed`` (or takes one of ``also``)."""
+    return needed in ("", "any") or any(produced == kind or (produced, kind) in CONTRACT_FEEDS for kind in (needed, *also))
+
+
+def step_takes(step: Any, produced: str) -> bool:
+    return contract_feeds(produced, step.INPUT_CONTRACT, getattr(step, "ALSO_TAKES", ()))
+
+
 def run_step(step: Any, step_input: StepInput, policy: dict[str, Any] | None = None) -> StepOutput:
     """A Python pipeline step under the policy: an exception is retried; after the last attempt the
     step reports an error instead of raising. A failed result (ok False) is not retried: that is the
-    work failing, and the squad's own loop sends it back."""
+    work failing, and the squad's own loop sends it back. Input of a kind the step does not take is refused
+    before the step runs."""
+    def failed(message: str, error: bool = False) -> StepOutput:
+        return StepOutput(False, message, error=error, output_contract=step.OUTPUT_CONTRACT)
+
+    given = step_input.input_contract
+    if given not in CONTRACTS:
+        return failed(f"{step.NAME} was given no input contract." if not given
+                      else f"There is no contract '{given}'. The contracts are: {', '.join(CONTRACTS)}.")
+    if not step_takes(step, given):
+        return failed(f"Contract mismatch: {step.NAME} needs '{step.INPUT_CONTRACT}', but was given '{given}'.")
     policy = {**POLICY, **(policy or {})}
     attempts = max(1, int(policy["attempts"]))
     last: Exception | None = None
     for _ in range(attempts):
         try:
             return step.run(step_input)
+        except StepProblem as exc:
+            return failed(str(exc))
         except Exception as exc:
             last = exc
-    return StepOutput(False, f"The {step.NAME} step stopped with an error after {attempts} attempt"
-                             f"{'s' if attempts != 1 else ''}: {last}", error=policy["on_exhausted"] == ERROR)
+    return failed(f"The {step.NAME} step stopped with an error after {attempts} attempt"
+                  f"{'s' if attempts != 1 else ''}: {last}", error=policy["on_exhausted"] == ERROR)

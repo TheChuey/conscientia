@@ -356,15 +356,13 @@ function leadRules(ctx) {
     rules.push('To ask the user something, the Lead delegates to the Ask the user step and writes the questions in its '
       + 'task, one per line.');
   }
-  if (ctx.buildStep) {
-    rules.push('After the writer, the Lead delegates to the Build references step: Conscientia writes the reference list '
-      + 'from the tools’ data, so the Lead never asks the writer for one. When the step fails, the Lead sends the '
-      + 'writer back to fix the listed problems.');
-  }
   if (ctx.checkStep) {
-    rules.push(`After ${ctx.buildStep ? 'Build references' : 'the writer'}, the Lead delegates to the Check citations `
-      + 'step. When the check fails, the Lead sends the writer back to fix the listed citations; when it passes, the '
-      + 'Lead moves on.');
+    rules.push('After the agent that picks passages, the Lead delegates to the Check the evidence step. When it fails, '
+      + 'the Lead sends that agent back to fix the listed picks; when it passes, the Lead moves on.');
+  }
+  if (ctx.buildStep) {
+    rules.push('After Check the evidence, the Lead delegates to the Build the report step: Conscientia writes the '
+      + 'report from the checked quotes, so the Lead never asks an agent for quotes, addresses or sources.');
   }
   if (ctx.saveStep) {
     rules.push('To keep a result as a file, the Lead delegates to the Save to file step right after the agent that '

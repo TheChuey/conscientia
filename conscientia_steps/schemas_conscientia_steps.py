@@ -20,7 +20,53 @@ POLICY: dict[str, Any] = {"attempts": 2, "on_exhausted": "error"}
 PASS, FAIL, ERROR = "pass", "fail", "error"
 
 
+# --- Contracts: what one member of a squad hands to the next ---------------------------------------
+
+# Every kind of data a step (and a part, see parts.schemas_parts.Contract) can take or return.
+CONTRACTS: dict[str, str] = {
+    "queries": "search strings, one on each line",
+    "query": "one search string",
+    "urls": "web addresses",
+    "url": "one web address",
+    "pdf_url": "the address of a PDF",
+    "file_path": "paths of files in the workspace folder",
+    "text": "plain text",
+    "passages": "numbered passages with their source",
+    "pick_line": "PICK lines that name passages, such as PICK 2 b",
+    "verified_quote": "quotes that Python found word for word in the passages",
+    "note": "a line for a log",
+    "document_id": "documents in the knowledge base",
+    "contract": "what the member before a box gives and what the member after it takes",
+    "label": "a short result, such as PASS",
+}
+# What a member that needs the second kind can also be given: one address or a list of them, and the plain text
+# an agent writes for a step that reads lines out of it.
+CONTRACT_FEEDS = frozenset({
+    ("url", "urls"), ("urls", "url"), ("url", "pdf_url"), ("urls", "pdf_url"),
+    ("query", "queries"), ("queries", "query"),
+    ("text", "queries"), ("text", "pick_line"), ("text", "note"),
+})
+
+
+class StepProblem(ValueError):
+    """Raised by a step for a problem with its input that another attempt cannot fix: the step then fails
+    with this text, and is not run again."""
+
+
 # --- Pipeline steps -------------------------------------------------------------------------------
+
+@dataclass(frozen=True)
+class StepServices:
+    """What a step can use of the host. The package itself has only the standard library, so web access, PDF
+    reading and the knowledge base come from the host; a step says so and fails when one is missing."""
+
+    workspace: str = ""   # the full path of the folder files are read from and written to
+    run_id: str = ""      # names the run's own scratch folder
+    search: Callable[[str], list[dict[str, Any]]] | None = None        # query -> [{url, title}], best first
+    fetch: Callable[[str], tuple[str, str, Any]] | None = None         # url -> (final url, "html" | "pdf", text or bytes)
+    pdf_pages: Callable[[bytes], tuple[str, list[str]]] | None = None  # a PDF's bytes -> (title, the text of each page)
+    index: Callable[[str, str], str] | None = None                     # (title, text) -> the document's id
+
 
 class ToolResult(NamedTuple):
     """One tool call's raw result, recorded by the host while the squad ran."""
@@ -40,6 +86,10 @@ class StepInput:
     work_text: str = ""     # the latest agent result the step acts on ("" when there is none)
     work_label: str = ""    # how messages name that result, for example "T4 (review_writer)"
     tool_results: tuple[ToolResult, ...] = ()  # every tool result recorded in this run, oldest first
+    input_contract: str = ""  # what ``data`` holds: one of CONTRACTS. A step refuses a kind it does not take
+    data: tuple[dict[str, Any], ...] = ()      # the records of the member before it, for example {"url", "title"}
+    passages: tuple[dict[str, Any], ...] = ()  # the numbered passages an agent last picked from
+    services: StepServices = field(default_factory=StepServices)
 
 
 @dataclass(frozen=True)
@@ -50,6 +100,13 @@ class StepOutput:
     message: str             # what the Lead (and an agent sent back) reads
     text: str | None = None  # a new version of the work: later steps act on it and Save to file saves it
     error: bool = False      # True: the step itself broke (after every attempt), not the work
+    output_contract: str = ""  # what ``data`` holds: one of CONTRACTS
+    data: tuple[dict[str, Any], ...] = ()  # the records handed to the next member
+    halt: bool = False       # True: the squad itself is wired wrong, so the run stops here
+
+    @property
+    def status(self) -> str:
+        return "PASS" if self.ok else "FAIL"
 
 
 # --- Tools: what a tool's docstring promises ------------------------------------------------------

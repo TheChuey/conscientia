@@ -17,9 +17,18 @@ const HINTS = {
     "questionnaire": "Asks you questions, passes on your answers",
     "rag-retriever": "Question in, knowledge base passages out",
     "save-file": "Saves the last result as a text file",
-    "build-references": "Writes the list of sources",
-    "check-citations": "Checks each source against what was really found",
-    "build-topic-plan": "Topic breakdown in, research plan out",
+    "execute-search-queries": "Search strings in, web addresses out",
+    "fetch-and-parse-url": "Web addresses in, saved text files out",
+    "parse-pdf-document": "PDF in, passages with page numbers out",
+    "chunk-passages": "Text in, numbered passages out",
+    "create-file": "Text in, new file out",
+    "read-and-inspect-file": "File in, its text or size out",
+    "append-log-entry": "Adds a dated line to a log",
+    "archive-delete-file": "Archives files, deletes scratch files",
+    "knowledge-index": "Passages in, knowledge base document out",
+    "contract-validator": "Stops the run when two boxes don't fit",
+    "check-evidence": "Picks in, quotes checked word for word out",
+    "assemble-deliverable": "Checked quotes in, report with sources out",
 }
 
 export const hintOf = (id, description) => HINTS[id] || description

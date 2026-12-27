@@ -25,7 +25,18 @@ import {
 // What each Conscientia step does to the work, for the kind badge in the Steps section.
 const STEP_KINDS = {
   questionnaire: 'input', 'rag-retriever': 'input', 'save-file': 'output',
-  'build-references': 'rewrite', 'check-citations': 'check', 'build-topic-plan': 'rewrite',
+  'execute-search-queries': 'input',
+  'fetch-and-parse-url': 'input',
+  'parse-pdf-document': 'input',
+  'chunk-passages': 'input',
+  'create-file': 'output',
+  'read-and-inspect-file': 'input',
+  'append-log-entry': 'output',
+  'archive-delete-file': 'output',
+  'knowledge-index': 'output',
+  'contract-validator': 'check',
+  'check-evidence': 'rewrite',
+  'assemble-deliverable': 'rewrite',
 };
 
 const LIBRARIES = {
@@ -392,7 +403,7 @@ export function renderInventoryView(container, payload = null) {
   /** Conscientia steps: deterministic Python stages Conscientia runs itself, with no model. Listed read-only with
    * their role and a View Python code button (steps are code, so there is nothing to "test" like an agent). */
   function renderSteps() {
-    const KIND_LABEL = { input: 'runs before the agent', check: 'checks the result', rewrite: 'rewrites the result', output: 'finishes the run' };
+    const KIND_LABEL = { input: 'runs before the agent', check: 'checks the result', rewrite: 'rewrites the result', output: 'saves, logs or cleans up' };
     const entries = Object.entries(data.steps).filter(([id, step]) => matches(id, step.name, step.role));
     const rows = entries.map(([id, step]) => {
       const kind = STEP_KINDS[id] || 'step';
