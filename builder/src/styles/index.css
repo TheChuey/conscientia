@@ -103,6 +103,31 @@ button {
 	inset: calc(4vh / var(--pane-zoom)) calc(5vw / var(--pane-zoom));
 }
 
+/* a dialog of the same size, which scrolls under its title */
+.large-window.ant-modal {
+	top: 4vh;
+	max-width: none;
+	padding-bottom: 0;
+}
+
+.large-window .ant-modal-content {
+	display: flex;
+	flex-direction: column;
+	box-sizing: border-box;
+	height: 92vh;
+}
+
+.large-window .ant-modal-header {
+	zoom: var(--pane-zoom);
+}
+
+.large-window .ant-modal-body {
+	flex: 1;
+	min-height: 0;
+	overflow-y: auto;
+	zoom: var(--pane-zoom);
+}
+
 /* prompts, code and results: short in a side panel, whole when the panel is open large */
 .long-text {
 	max-height: 300px;
@@ -114,7 +139,8 @@ button {
 	max-height: 50vh;
 }
 
-.pane-large .long-text {
+.pane-large .long-text,
+.large-window .long-text {
 	max-height: none;
 	font-size: 15px;
 }

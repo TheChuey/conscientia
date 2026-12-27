@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react"
 
-import { Button, Drawer, Input, Modal, Popconfirm, Tag } from "antd"
+import { CompressOutlined } from "@ant-design/icons"
+import { Button, Input, Modal, Popconfirm, Tag } from "antd"
 
 import { request } from "./api"
 import { KIND_ICONS, functionIcon } from "./symbols"
@@ -20,14 +21,14 @@ function CodeFile({file, open, onToggle, text, onChange, onSave, saving}){
         <div data-file={file.path}>
             <div className="tw-flex tw-gap-2 tw-place-items-center">
                 <Button size="small" onClick={onToggle}>{open ? "Hide" : file.editable ? "Change" : "Show"}</Button>
-                <code className="tw-text-xs tw-break-all">{file.path}</code>
+                <code className="tw-text-sm tw-break-all">{file.path}</code>
             </div>
             {open && !file.editable && 
-                <pre className="tw-m-0 tw-mt-2 tw-max-h-[50vh] tw-overflow-auto tw-bg-gray-100 tw-p-2 tw-text-xs">{file.code}</pre>}
+                <pre className="tw-m-0 tw-mt-2 long-text tw-overflow-auto tw-bg-gray-100 tw-p-3">{file.code}</pre>}
             {open && file.editable && 
                 <div className="tw-flex tw-flex-col tw-gap-2 tw-mt-2">
-                    <Input.TextArea value={text ?? file.code} autoSize={{minRows: 6, maxRows: 28}} spellCheck={false} wrap="off" 
-                                    aria-label={file.name} style={{fontFamily: "monospace", fontSize: 12}} 
+                    <Input.TextArea value={text ?? file.code} autoSize={{minRows: 6}} spellCheck={false} wrap="off" 
+                                    aria-label={file.name} style={{fontFamily: "monospace", fontSize: 15, lineHeight: 1.5}} 
                                     onChange={(e) => onChange(e.target.value)} />
                     <div className="tw-flex tw-gap-2">
                         <Button type="primary" size="small" loading={saving} disabled={!changed} onClick={onSave}>Save</Button>
@@ -39,12 +40,12 @@ function CodeFile({file, open, onToggle, text, onChange, onSave, saving}){
 }
 
 /**
- * one stage of a part, or the only one of a step or tool. Its Code or Model button opens everything behind it at once.
+ * one stage of a part, or the only one of a step or tool. What is behind it shows at once, and its Code or Model button hides it.
  */
 function Stage({stage: {name, by, does, tools, files}, number, prompt, onOpenTool, fileProps}){
 
     const shown = by === "model" ? ["prompt"] : files.map(({path}) => path)
-    const [open, setOpen] = useState([])
+    const [open, setOpen] = useState(shown)
     const allOpen = shown.every(path => open.includes(path))
 
     const toggle = (path) => setOpen(open.includes(path) ? open.filter(other => other !== path) : [...open, path])
@@ -54,7 +55,7 @@ function Stage({stage: {name, by, does, tools, files}, number, prompt, onOpenToo
             <div className="tw-flex tw-gap-2 tw-place-items-center">
                 <b>{number}{name}</b>
                 <Button size="small" color={by === "model" ? "purple" : "primary"} variant="filled" icon={KIND_ICONS[DOERS[by].icon]} aria-expanded={allOpen}
-                        title={by === "model" ? "Show what the model is told" : "Show the code"} 
+                        title={`${allOpen ? "Hide" : "Show"} ${by === "model" ? "what the model is told" : "the code"}`} 
                         onClick={() => setOpen(allOpen ? open.filter(path => !shown.includes(path)) : [...new Set([...open, ...shown])])}>
                     {DOERS[by].label}
                 </Button>
@@ -63,7 +64,7 @@ function Stage({stage: {name, by, does, tools, files}, number, prompt, onOpenToo
             {open.includes("prompt") && 
                 <div className="tw-text-sm" data-prompt>
                     What the model is told, followed by the question and the list from the stage before:
-                    <pre className="tw-m-0 tw-mt-1 tw-max-h-[50vh] tw-overflow-auto tw-bg-gray-100 tw-p-2 tw-text-xs tw-whitespace-pre-wrap">{prompt}</pre>
+                    <pre className="tw-m-0 tw-mt-1 long-text tw-overflow-auto tw-bg-gray-100 tw-p-3 tw-whitespace-pre-wrap">{prompt}</pre>
                 </div>}
             {tools.length > 0 && 
                 <div className="tw-text-sm">Tools: {tools.map(tool => (
@@ -120,7 +121,7 @@ function SavedTests({partId, version}){
 }
 
 /**
- * what a part, step or tool is made of: its stages in order, the code of each, who uses it. A copy can be changed or deleted.
+ * a large window with what a part, step or tool is made of: its stages in order, the code of each, who uses it. A copy can be changed or deleted.
  * 
  * @param {{kind: string, id: string}} block
  * @param {string} prompt - what the model of a part is told
@@ -190,8 +191,12 @@ function LookInside({block, prompt, onDrawing, onOpen, onClose, onChanged}){
     const used = users.length > 0 || onDrawing
 
     return (
-        <Drawer open width="min(760px, 92vw)" onClose={() => leave(onClose)} 
-                title={inside ? <>{functionIcon(kind, inside.copied_from || id)} {inside.name}</> : "Look inside"}>
+        <Modal open className="large-window" width="90vw" footer={null} closable={false} onCancel={() => leave(onClose)}
+                title={
+                    <div className="tw-flex tw-gap-3 tw-place-items-center tw-justify-between">
+                        <span>{inside ? <>{functionIcon(kind, inside.copied_from || id)} {inside.name}</> : "Look inside"}</span>
+                        <Button size="small" icon={<CompressOutlined />} onClick={() => leave(onClose)}>Close</Button>
+                    </div>}>
             {dialogs}
             <div className="tw-flex tw-flex-col tw-gap-4" data-inside={id}>
                 {inside && <>
@@ -238,7 +243,7 @@ function LookInside({block, prompt, onDrawing, onOpen, onClose, onChanged}){
                         {inside.can_change && used && <span className="tw-text-sm tw-text-gray-600">To delete it, first take it out of what uses it.</span>}
                     </div>}
             </div>
-        </Drawer>
+        </Modal>
     )
 }
 
