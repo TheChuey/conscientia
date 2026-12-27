@@ -70,7 +70,7 @@ function PartTest({part, folder="", knowledgeBranch}){
                 <div className="tw-text-sm">
                     <Tag color={result.status === "success" ? "green" : "red"}>{result.status.replace(/_/g, " ")}</Tag>
                     {result.problems.map(problem => <div key={problem}>{problem}</div>)}
-                    <pre className="tw-max-h-[220px] tw-overflow-auto tw-bg-gray-100 tw-p-2 tw-text-xs tw-whitespace-pre-wrap">
+                    <pre className="long-text tw-overflow-auto tw-bg-gray-100 tw-p-2 tw-whitespace-pre-wrap">
                         {JSON.stringify(result.deliverable, null, 2)}
                     </pre>
                 </div>}
@@ -87,7 +87,7 @@ const AgentFields = ({agent, tools, onChange}) => (
             <Input value={agent.name} onChange={(e) => onChange({name: e.target.value})} />
         </Field>
         <Field label="Prompt">
-            <Input.TextArea rows={8} value={agent.prompt || ""} onChange={(e) => onChange({prompt: e.target.value})} />
+            <Input.TextArea rows={8} className="long-input" value={agent.prompt || ""} onChange={(e) => onChange({prompt: e.target.value})} />
         </Field>
         <Field label="Model">
             <Input value={agent.model} placeholder="Conscientia's default" onChange={(e) => onChange({model: e.target.value})} />
@@ -116,7 +116,7 @@ function StepCode({id}){
     return files.map(({path, code}) => (
         <div key={path}>
             <div className="tw-text-sm tw-font-medium tw-break-words">{path}</div>
-            <pre className="tw-max-h-[50vh] tw-overflow-auto tw-bg-gray-100 tw-p-2 tw-text-xs">{code}</pre>
+            <pre className="long-text long-code tw-overflow-auto tw-bg-gray-100 tw-p-2">{code}</pre>
         </div>
     ))
 }
@@ -156,7 +156,7 @@ function NodePanel({node, knowledgeBranch, folderUse, folderProblems, prompt, to
     const about = {
         prompt: kind === "agent" 
             ? <AgentFields agent={node} tools={tools} onChange={onChange} />
-            : <pre className="tw-m-0 tw-bg-gray-100 tw-p-2 tw-text-xs tw-whitespace-pre-wrap">{prompt}</pre>,
+            : <pre className="tw-m-0 long-text long-code tw-bg-gray-100 tw-p-2 tw-overflow-auto tw-whitespace-pre-wrap">{prompt}</pre>,
         code: <StepCode id={id} />,
         in: (
             <>

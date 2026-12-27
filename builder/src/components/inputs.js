@@ -17,7 +17,7 @@ export const SearchComponent = ({ onSearch, searchValue, onClear, ...props }) =>
             <input 
                 type="text" 
                 placeholder="Search" 
-                className="tw-outline-none tw-w-full tw-border-none" 
+                className="tw-outline-none tw-w-full tw-border-none tw-bg-transparent tw-text-black" 
                 id="" 
                 onInput={onSearch} 
                 value={searchValue} 

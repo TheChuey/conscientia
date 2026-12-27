@@ -111,6 +111,7 @@ Two lookups happen at call time on purpose:
 | `mcpServers` | interface, schemas, logic, README | `start`, `catalog_tools` |
 | `modelProfiles` | interface, schemas, logic, README | `model_profiles` |
 | `scratchpadMemory` | interface, schemas, logic, README | the four scratchpads, `available_scratchpad_pairs`, `match_scratchpad_entries` |
+| `app_preview` | interface, schemas, logic, README, `preview_runner.py` (runs as a separate process) | `app_preview` (closed by `server.py`; its routes serve the builder's Preview button) |
 | `path_change` | interface, schemas, logic, README (+ `paths.json`, the folder locations) | `app_paths` (no routes) |
 
 ## Orchestration Engine

@@ -36,7 +36,7 @@ function SquadTester({squads, squadId, onSquadChange, onOpenMenu, error, showTes
             {showTest && 
                 <Button icon={<ExperimentOutlined />} disabled={!squad} onClick={() => setOpen(true)}>Test squad</Button>}
 
-            <Drawer title={squad?.name} open={open} onClose={() => setOpen(false)} width={460}>
+            <Drawer title={squad?.name} open={open} onClose={() => setOpen(false)} width="min(760px, 92vw)">
                 <div className="tw-flex tw-flex-col tw-gap-3">
                     <span className="tw-text-gray-600">{squad?.description}</span>
                     <RunReport query={query} onQueryChange={setQuery} squadRun={squadRun}

@@ -1,8 +1,9 @@
-import { useEffect, useState } from "react"
+import { useCallback, useEffect, useState } from "react"
 
-import { ZoomInOutlined } from "@ant-design/icons"
+import { DeleteOutlined, ZoomInOutlined } from "@ant-design/icons"
 import { Button, Checkbox, Input, Modal, Tabs, Tooltip, message } from "antd"
 
+import SizablePane from "../components/sizablePane"
 import { request } from "./api"
 import ArrowPanel from "./arrowPanel"
 import { START, freePlace, fromDetail, fromPart, fromStep, newAgent, newSquad, slug, toCheck, toSave } from "./model"
@@ -26,9 +27,9 @@ function PaletteItem({item, name, icon, hint, description, used, onAdd, onLook})
                 <button type="button" draggable={!used} disabled={used} onClick={onAdd} data-item={name}
                         onDragStart={(e) => e.dataTransfer.setData("application/x-conscientia", JSON.stringify(item))}
                         className={`tw-w-full tw-text-left tw-p-2 tw-rounded-md tw-border-solid tw-border-[1px] tw-border-gray-300 tw-bg-white
-                                    tw-text-sm tw-text-black ${used ? "tw-opacity-40" : "tw-cursor-grab hover:tw-border-blue-500"}`}>
+                                    tw-text-[15px] tw-text-black ${used ? "tw-opacity-40" : "tw-cursor-grab hover:tw-border-blue-500"}`}>
                     <span className={`tw-block tw-truncate ${onLook ? "tw-pr-6" : ""}`}><span className="tw-mr-2">{icon}</span>{name}</span>
-                    {hint && <span className="tw-text-xs tw-text-gray-600 tw-line-clamp-2" data-hint>{hint}</span>}
+                    {hint && <span className="tw-text-[13px] tw-leading-snug tw-text-gray-700 tw-line-clamp-3" data-hint>{hint}</span>}
                 </button>
             </Tooltip>
             {onLook && 
@@ -63,7 +64,7 @@ function NameDialog({dialog, onClose}){
 /**
  * the screen to draw a squad from parts, steps, agents and tools, and to test it
  */
-function SquadDesigner({squadId, squads, onSaved, onDirtyChange, onSquadChange}){
+function SquadDesigner({squadId, squads, onSaved, onDeleted, onDirtyChange, onSquadChange}){
 
     const [catalog, setCatalog] = useState(EMPTY_CATALOG)
     const [squad, setSquad] = useState(null)
@@ -78,10 +79,15 @@ function SquadDesigner({squadId, squads, onSaved, onDirtyChange, onSquadChange})
     const knowledge = useKnowledge()
     const [showLead, setShowLead] = useState(false)
     const [looking, setLooking] = useState(null) // the part, step or tool that is open to look inside
+    const [large, setLarge] = useState(null) // the panel that is open over the whole screen: "details" or "run"
+    const showDetailsLarge = useCallback((open) => setLarge(open ? "details" : null), [])
+    const showRunLarge = useCallback((open) => setLarge(open ? "run" : null), [])
     const [version, setVersion] = useState(0) // counts the changes to parts and tools
     const [notify, notices] = message.useMessage()
+    const [modal, dialogs] = Modal.useModal()
 
-    const fixed = squads.find(({id}) => id === squadId)?.dedicated_pipeline // its steps are part of Conscientia's code
+    const stored = squads.find(({id}) => id === squadId)
+    const fixed = stored?.dedicated_pipeline // its steps are part of Conscientia's code
 
     useEffect(() => { onDirtyChange(dirty) }, [dirty, onDirtyChange])
 
@@ -226,6 +232,31 @@ function SquadDesigner({squadId, squads, onSaved, onDirtyChange, onSquadChange})
         }
     })
 
+    const deleteSquad = () => modal.confirm({
+        title: `Delete ${squad.name}?`,
+        content: stored 
+            ? "Its folder moves to library/.trash in your Conscientia folder. To get it back, move the folder to library/squads and take the date off its name."
+            : "This squad was never saved, so it can't be brought back.",
+        okText: "Delete",
+        okButtonProps: {danger: true},
+        onOk: async () => {
+            if (stored) {
+                try {
+                    await request("/squads/delete", {name: squad.id})
+                } catch (err) {
+                    return setError(err.message)
+                }
+            }
+            notify.success(`${squad.name} was deleted.`)
+            squadRun.reset()
+            setSquad(null)
+            setSelected(null)
+            setError("")
+            setDirty(false)
+            await onDeleted()
+        }
+    })
+
     const payload = squadRun.result?.result_payload
     const broken = check.arrows.filter(({level}) => level === "break").length
 
@@ -284,13 +315,19 @@ function SquadDesigner({squadId, squads, onSaved, onDirtyChange, onSquadChange})
     return (
         <div className="tw-w-full tw-h-[94vh] tw-flex">
             {notices}
+            {dialogs}
             {dialog && <NameDialog dialog={dialog} onClose={() => setDialog(null)} />}
             {looking && 
                 <LookInside block={looking} prompt={catalog.parts.find(({id}) => id === looking.id)?.prompt} onOpen={setLooking} onClose={() => setLooking(null)} onChanged={() => setVersion(count => count + 1)}
                             onDrawing={looking.id in (squad?.members || {}) || Object.values(squad?.members || {}).some(({tools}) => tools.includes(looking.id))} />}
 
-            <div className="tw-w-[230px] tw-min-w-[230px] tw-p-3 tw-bg-primaryBg tw-flex tw-flex-col tw-gap-2 tw-overflow-y-auto tw-box-border">
+            <div className="pane tw-w-[260px] tw-min-w-[260px] tw-p-3 tw-bg-primaryBg tw-flex tw-flex-col tw-gap-2 tw-overflow-y-auto tw-box-border">
                 <Button type="primary" className="tw-shrink-0" onClick={startNew} disabled={squadRun.running}>New squad</Button>
+                {squad && 
+                    <Tooltip title={stored?.builtin && "This squad comes with Conscientia, so it can't be deleted."} placement="right">
+                        <Button danger className="tw-shrink-0" icon={<DeleteOutlined />} onClick={deleteSquad}
+                                disabled={squadRun.running || saving || stored?.builtin}>Delete squad</Button>
+                    </Tooltip>}
                 <PaletteItem item={{type: "agent"}} name="New agent" icon={functionIcon("agent")} description="An agent you write yourself. You can give it tools." 
                                 onAdd={() => addItem({type: "agent"})} />
                 <Tabs size="small" tabBarGutter={14} items={[
@@ -325,22 +362,23 @@ function SquadDesigner({squadId, squads, onSaved, onDirtyChange, onSquadChange})
 
                 {squad 
                     ? <SquadCanvas squad={squad} checks={check.arrows} payload={payload} taskStatus={squadRun.taskStatus} selected={selected} showLead={showLead}
-                                    onSelect={setSelected} onConnect={connect} onDropItem={addItem}
+                                    onSelect={setSelected} onOpen={() => setLarge("details")} onConnect={connect} onDropItem={addItem}
                                     onMove={(id, position) => change(({layout}) => ({layout: {...layout, [id]: position}}))} />
                     : <div className="tw-flex-1 tw-p-6">{squadId && !error ? "Loading..." : "Choose a squad at the top left, or make a new one."}</div>}
 
                 {squad && 
-                    <div className="tw-max-h-[34vh] tw-min-h-[150px] tw-overflow-y-auto tw-p-3 tw-bg-white tw-border-0 tw-border-t-[1px] 
-                                    tw-border-solid tw-border-gray-300">
+                    <SizablePane edge="bottom" name="run" title="Test run" maxShare={0.7} className="tw-min-h-[150px] tw-bg-white"
+                                    large={large === "run"} onLargeChange={showRunLarge}>
                         <RunReport query={query} onQueryChange={setQuery} onRun={run} squadRun={squadRun}
                                     disabled={saving || (dirty && check.problems.length > 0)} />
-                    </div>}
+                    </SizablePane>}
             </div>
 
             {squad && 
-                <div className="tw-w-[340px] tw-min-w-[340px] tw-box-border tw-p-4 tw-overflow-y-auto tw-bg-primaryBg" data-settings>
+                <SizablePane edge="right" name="details" title="Details" defaultSize={340} maxShare={0.6} className="tw-bg-primaryBg" data-settings
+                                large={large === "details"} onLargeChange={showDetailsLarge}>
                     {settings()}
-                </div>}
+                </SizablePane>}
         </div>
     )
 }

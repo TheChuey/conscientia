@@ -152,7 +152,7 @@ function TrySearch({branches}){
             <div><ActionButton action={search} disabled={!query.trim()}>Search</ActionButton></div>
             {results?.length === 0 && <div>Nothing found.</div>}
             {results?.map(({path, content, score}, index) => (
-                <div key={index} className="tw-bg-gray-100 tw-p-2 tw-text-xs tw-break-words">
+                <div key={index} className="tw-bg-gray-100 tw-p-2 tw-text-sm tw-break-words">
                     <b>{path}</b> {typeof score === "number" && <span className="tw-text-gray-600">match {score.toFixed(2)}</span>}
                     <div className="tw-line-clamp-4">{content}</div>
                 </div>
@@ -200,7 +200,7 @@ function KnowledgePanel({knowledge}){
                 <b>RAG-Memory</b>
                 {connection && <Tag color={connected ? "green" : "red"} className="tw-m-0">{connected ? "running" : "off"}</Tag>}
                 <Button size="small" type="text" icon={<ReloadOutlined />} title="Refresh" aria-label="Refresh" onClick={refresh} />
-                {connection && <div className="tw-w-full tw-text-xs tw-text-gray-600 tw-break-all">{connection.health?.home || connection.target.folder || connection.target.url}</div>}
+                {connection && <div className="tw-w-full tw-text-gray-600 tw-break-all">{connection.health?.home || connection.target.folder || connection.target.url}</div>}
                 {connection?.problem && <div role="alert" className="tw-text-red-600 tw-break-words">{connection.problem}</div>}
                 {connection && !connected && <StartButton knowledge={knowledge} />}
                 {connection?.can_control && <ActionButton action={() => post("/rag/manager/open")}>RAG Manager</ActionButton>}
@@ -217,9 +217,9 @@ function KnowledgePanel({knowledge}){
                             <div key={id} title={path} data-branch={name}
                                     className="tw-p-2 tw-rounded-md tw-bg-white tw-border-solid tw-border-[1px] tw-border-gray-300 tw-flex tw-flex-col tw-gap-1">
                                 <div className="tw-break-words">{name} {selected && <Tag color="blue">default</Tag>}</div>
-                                <div className="tw-text-xs tw-text-gray-600">{count(documents, "document")}{state && `. ${state}`}</div>
+                                <div className="tw-text-sm tw-text-gray-600">{count(documents, "document")}{state && `. ${state}`}</div>
                                 {exists === false 
-                                    ? <div className="tw-text-xs tw-text-orange-700">Its folder is not there any more.</div>
+                                    ? <div className="tw-text-sm tw-text-orange-700">Its folder is not there any more.</div>
                                     : <div><ActionButton disabled={INDEXING.includes(job.status)} title="Read new and changed files in its folder"
                                                 action={async () => { await post(`/rag/reindex?base_id=${encodeURIComponent(id)}`); await refresh() }}>Index</ActionButton></div>}
                             </div>

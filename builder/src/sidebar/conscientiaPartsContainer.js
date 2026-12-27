@@ -10,14 +10,14 @@ import { fetchConscientiaParts } from "../frameworks/customtk/conscientia/parts"
 function PartCard({part}){
 
     const card = (
-        <div className={`tw-w-[230px] tw-p-3 tw-flex tw-flex-col tw-gap-1 tw-rounded-md tw-select-none
+        <div className={`tw-w-[240px] tw-p-3 tw-flex tw-flex-col tw-gap-1 tw-rounded-md tw-select-none
                             tw-border-solid tw-border-[1px] tw-border-gray-500 tw-shadow-md 
                             ${part.widgetClass ? "tw-bg-white" : "tw-bg-gray-100 tw-opacity-60"}`}>
             <span className="tw-text-black tw-text-lg">{part.name}</span>
-            <span className="tw-text-sm tw-text-gray-600">{part.description}</span>
-            <span className="tw-text-xs tw-text-blue-500">{part.takes} → {part.gives}</span>
+            <span className="tw-text-sm tw-text-gray-700">{part.description}</span>
+            <span className="tw-text-sm tw-text-blue-600">{part.takes} → {part.gives}</span>
             {!part.widgetClass && 
-                <span className="tw-text-xs tw-text-gray-600">Can't be used in a window yet</span>}
+                <span className="tw-text-sm tw-text-gray-600">Can't be used in a window yet</span>}
         </div>
     )
 

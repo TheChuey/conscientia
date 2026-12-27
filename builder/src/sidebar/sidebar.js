@@ -4,12 +4,7 @@
  */
 import { useEffect, useRef, useMemo, useState } from "react";
 
-import { BookOutlined, CloseCircleFilled, DiscordFilled, GithubFilled, InfoCircleOutlined, ShareAltOutlined } from "@ant-design/icons";
-
-import KO_FI from "../assets/logo/ko-fi.png"
-import Share from "./utils/share";
-import { Tooltip } from "antd";
-
+import { CloseCircleFilled, GithubFilled } from "@ant-design/icons";
 
 
 function Sidebar({tabs}){
@@ -53,7 +48,7 @@ function Sidebar({tabs}){
 
     return (
         <div className={`tw-relative tw-duration-[0.3s] tw-transition-all
-                        tw-max-w-[350px] tw-flex tw-h-full tw-z-10 tw-shadow-xl
+                        tw-max-w-[350px] tw-flex tw-h-full pane tw-z-10 tw-shadow-xl
                         ${sidebarOpen ? "tw-bg-white tw-min-w-[350px] tw-w-[350px] tw-shadow-lg": 
                             "tw-bg-primaryBg tw-min-w-[80px] tw-w-[80px]"}
                         `} 
@@ -62,11 +57,11 @@ function Sidebar({tabs}){
                 >
             
 
-            <div className="tw-min-w-[80px] tw-w-[80px] tw-bg-gray-100 tw-h-full tw-flex tw-flex-col tw-gap-4 tw-p-3 tw-place-items-center">
+            <div className="tw-min-w-[80px] tw-w-[80px] tw-bg-gray-100 tw-h-full tw-overflow-y-auto tw-overflow-x-hidden tw-flex tw-flex-col tw-gap-4 tw-p-3 tw-place-items-center">
                 {
                     sidebarTabs.map((tab, index) => {
                         return (
-                            <div className={`${activeTab === index ? "tw-text-blue-500" :  "tw-text-gray-600"} 
+                            <div className={`${activeTab === index ? "tw-text-blue-500" :  "tw-text-gray-700"} 
                                             tw-cursor-pointer hover:tw-text-blue-500 tw-flex tw-flex-col tw-gap-2 tw-place-items-center`}
                                     key={tab.name}
                                     onMouseEnter={() => {
@@ -80,7 +75,7 @@ function Sidebar({tabs}){
                                 <div className={`${activeTab === index && "tw-border-solid tw-border-[1px] tw-border-blue-500"} tw-bg-white  tw-shadow-lg tw-p-2 tw-rounded-md`}>
                                     {tab.icon}
                                 </div>
-                                <span className="tw-text-[12px] ">{tab.name}</span>
+                                <span className="tw-text-[13px] tw-text-center">{tab.name}</span>
                             </div>
 
                         )
@@ -88,50 +83,19 @@ function Sidebar({tabs}){
                 }
 
                 <div className="tw-flex tw-flex-col tw-place-content-items tw-place-items-center tw-gap-3 tw-mt-auto">
-                    
-                    <Tooltip title="About">
-                       <a href="https://about.pyuibuilder.com" target="_blank"
-                            title="about"
-                            rel="noopener noreferrer" className="tw-text-2xl tw-text-black tw-cursor-pointer">
-                            <InfoCircleOutlined />
-                        </a>
-                    </Tooltip>  
-                    <Tooltip title="Discord invite">
-                        <a href="https://discord.gg/dHXjrrCA7G" target="_blank"
-                            title="discord invite"
-                            rel="noopener noreferrer" className="tw-text-3xl tw-cursor-pointer tw-text-[#5562EA]">
-                            <DiscordFilled />
-                        </a>
-                    </Tooltip>
-
-                    <Share className="tw-cursor-pointer tw-text-xl">
-                        <Tooltip title="Share">
-                            <ShareAltOutlined />
-                        </Tooltip>
-                    </Share>
-
-                    <Tooltip title="Docs">
-                        <a className="tw-cursor-pointer tw-text-xl tw-text-gray-700" 
-                                href="https://docs.pyuibuilder.com/"
-                                target="_blank" rel="noopener noreferrer">
-                            <i className="bi bi-book-half"></i>
-                        </a>
-                    </Tooltip>
-                    <a href="https://github.com/PaulleDemon/PyUIBuilder" target="_blank"
+                    <a href="https://github.com/TheChuey/conscientia" target="_blank" title="Conscientia on GitHub" aria-label="Conscientia on GitHub"
                         rel="noopener noreferrer" className="tw-text-2xl tw-cursor-pointer tw-text-black">
                         <GithubFilled />
                     </a>
-                    {/* <a href="https://ko-fi.com/artpaul" className="tw-cursor-pointer ">
-                        <img src={KO_FI} alt="ko-fi" className="tw-w-[30px] tw-h-[30px]"/>
-                    </a> */}
                 </div>
             </div>
 
             <div className="tw-w-full tw-h-full tw-bg-inherit tw-rounded-lg
-                            tw-shadow-[rgb(207,207,207)] tw-shadow-[rgb(207,207,207,0.5)_-3px_0px_10px_] tw-flex tw-flex-col tw-overflow-x-hidden" 
+                            tw-shadow-[var(--pane-shadow)_-3px_0px_10px_] tw-flex tw-flex-col tw-overflow-x-hidden" 
                 ref={sideBarExtraRef}>
-                <div className="tw-w-full tw-h-[50px] tw-flex tw-place-content-end tw-p-1">
-                    <button className="tw-outline-none tw-bg-transparent tw-border-none tw-text-gray-600 tw-cursor-pointer tw-text-xl"
+                <div className="tw-w-full tw-h-[50px] tw-shrink-0 tw-flex tw-place-items-center tw-justify-between tw-px-3">
+                    <b className="tw-text-base">{tabs[activeTab > -1 ? activeTab : hoverIndex]?.name}</b>
+                    <button aria-label="Close" className="tw-outline-none tw-bg-transparent tw-border-none tw-text-gray-600 tw-cursor-pointer tw-text-xl"
                             onClick={closeSidebar}
                             >
                         <CloseCircleFilled />

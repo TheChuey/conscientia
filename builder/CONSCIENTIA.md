@@ -13,10 +13,17 @@ canvas and code generator are for non-commercial use.
 - **Parts** lists your Conscientia parts. Drag one onto the window.
 - **Files** sets the folder that Conscientia reads files from. It changes the same setting as Conscientia's own File Manager.
 - **Steps** shows the steps Conscientia runs inside a squad, and their code.
+- **Preview** runs the window as a real Python app on this computer, and opens it again about two seconds after each change to
+  the design. It uses the Python that runs Conscientia, so that one needs `customtkinter`. If something is missing, the builder
+  shows the command that installs it.
+- The two **A** buttons change the text size of the side panels. The moon turns on night mode. The browser remembers both. The
+  window on the canvas keeps its own colors, because those are what the exported window looks like.
 - **Export code** downloads the window as Python. Run `pip install -r requirements.txt`, then `python main.py`.
 
 ## The Squad screen
 
+- **Delete squad** moves the open squad's folder to `library/.trash`. To get it back, move the folder to `library/squads` and take
+  the date off its name. `code-squad` and `rag-squad` come with Conscientia and can't be deleted.
 - Drag parts, steps and agents onto the drawing. Drop a tool on an agent. Drag from the dot on a box to another box to connect them.
 - The buttons on a box open its prompt or code, its parameters and its return. The Lead has **Description** and **Steps**.
 - A box that uses files has a **Folder** in its side panel. Paste a Windows path or choose **Browse**. Left empty, it uses the
@@ -31,6 +38,8 @@ canvas and code generator are for non-commercial use.
 - **RAG** shows RAG-Memory, which Conscientia finds and connects to: whether it runs, its branches, and a search to try. You can
   start it, open the RAG Manager, index a branch and add a folder of documents. Choose the branch of a squad in the squad's own side
   panel. If RAG-Memory is somewhere other than `C:\Rag-memory`, set `rag_folder` in Conscientia's `path_change/paths.json`.
+- Drag the border of the panel at the right (**Details**) or at the bottom (**Test run**) to change its size. **Open large** shows
+  it over the whole screen, and so does a double-click on a box. Escape closes it.
 - Click an arrow to see what goes in and out. Green works, orange is not guarded, red will break.
 - After a test run each arrow also shows the real data. **To check** marks numbers, addresses, file names and quotes that are in
   none of the data the model was given. Words that only reword the data are not checked.

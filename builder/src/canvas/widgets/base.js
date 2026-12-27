@@ -1524,7 +1524,7 @@ function ResizeHandle({elementRef, show, canvasRect,
                 <EditableDiv value={widgetName} onChange={setWidgetName}
                     maxLength={40}
                     openEdit={enableRename}
-                    className="tw-text-sm tw-w-fit tw-max-w-[160px] tw-text-clip tw-min-w-[150px] 
+                    className="tw-text-sm tw-text-canvasLabel tw-w-fit tw-max-w-[160px] tw-text-clip tw-min-w-[150px] 
                                             tw-overflow-hidden tw-absolute tw--top-6 tw-h-6"
                 />
 

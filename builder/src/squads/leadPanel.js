@@ -82,7 +82,7 @@ function LeadPanel({squad, tab="description", onTabChange, onChange, onConnect})
                                 <Input value={lead.name} onChange={(e) => onChange({name: e.target.value})} />
                             </Field>
                             <Field label="What should this Lead do?">
-                                <Input.TextArea rows={14} value={lead.prompt} onChange={(e) => onChange({prompt: e.target.value})} />
+                                <Input.TextArea rows={14} className="long-input" value={lead.prompt} onChange={(e) => onChange({prompt: e.target.value})} />
                             </Field>
                             <Field label="Model">
                                 <Input value={lead.model} placeholder="Conscientia's default" onChange={(e) => onChange({model: e.target.value})} />

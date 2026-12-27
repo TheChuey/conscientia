@@ -49,7 +49,7 @@ function ConscientiaStepsContainer(){
                 <div key={step.id} className="tw-p-3 tw-flex tw-flex-col tw-gap-1 tw-rounded-md tw-bg-white
                                                 tw-border-solid tw-border-[1px] tw-border-gray-500 tw-shadow-md">
                     <span className="tw-text-black tw-text-lg">{step.name}</span>
-                    <span className="tw-text-gray-600">{step.description}</span>
+                    <span className="tw-text-gray-700">{step.description}</span>
                     <Button size="small" onClick={() => openCode(step)}>View code</Button>
                 </div>
             ))}

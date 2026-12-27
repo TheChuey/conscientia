@@ -1403,7 +1403,7 @@ class Canvas extends React.Component {
                                         onDrop={this.handleDropEvent}>
                                         {/* <DragWidgetProvider> */}
                                         <Dropdown trigger={['contextMenu']} mouseLeaveDelay={0} menu={{ items: this.state.contextMenuItems, }}>
-                                            <div className="tw-w-full tw-h-full tw-outline-none tw-flex tw-relative tw-bg-[#f2f2f2] tw-overflow-hidden"
+                                            <div className="tw-w-full tw-h-full tw-outline-none tw-flex tw-relative tw-bg-canvas tw-overflow-hidden"
                                                 ref={this.canvasContainerRef}
                                                 style={{
                                                     transition: " transform 0.3s ease-in-out",
@@ -1413,7 +1413,7 @@ class Canvas extends React.Component {
                                                 }}
                                                 tabIndex={0} // allow focus
                                             >
-                                                <DotsBackground
+                                                <DotsBackground className="canvas-dots"
                                                     style={{
                                                         width: '100%',
                                                         height: '100%',

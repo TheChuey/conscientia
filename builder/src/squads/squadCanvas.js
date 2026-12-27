@@ -8,10 +8,10 @@ const NODE = {width: 172, height: 84}
 const END = {width: 84, height: 40}
 
 export const LEVELS = {
-    ok: {color: "#15803d", sign: "✓", label: "Works"},
-    check: {color: "#b45309", sign: "!", label: "Check"},
-    break: {color: "#dc2626", sign: "✕", label: "Will break"},
-    unknown: {color: "#6b7280", sign: "?", label: "Not checked yet"}
+    ok: {color: "var(--level-ok)", sign: "✓", label: "Works"},
+    check: {color: "var(--level-check)", sign: "!", label: "Check"},
+    break: {color: "var(--level-break)", sign: "✕", label: "Will break"},
+    unknown: {color: "var(--level-unknown)", sign: "?", label: "Not checked yet"}
 }
 
 const KINDS = {
@@ -32,7 +32,7 @@ const clamp = (value, max) => Math.max(50, Math.min(max - 30, value))
 /**
  * the drawing of a squad: nodes to move and connect, and arrows to click
  */
-function SquadCanvas({squad, checks, payload, taskStatus, selected, showLead, onSelect, onMove, onConnect, onDropItem}){
+function SquadCanvas({squad, checks, payload, taskStatus, selected, showLead, onSelect, onOpen, onMove, onConnect, onDropItem}){
 
     const area = useRef(null)
     const gesture = useRef(null) // the node being moved or the arrow being drawn
@@ -142,7 +142,7 @@ function SquadCanvas({squad, checks, payload, taskStatus, selected, showLead, on
         const {width, height} = sizeOf(id)
         const {x, y} = at(id)
         return (
-            <div key={id} data-node={id} onPointerDown={grab(id)}
+            <div key={id} data-node={id} onPointerDown={grab(id)} onDoubleClick={id === START || id === FINISH ? undefined : onOpen}
                     className={`tw-absolute tw-box-border tw-flex tw-flex-col tw-place-content-center tw-px-2
                                 tw-border-solid tw-border-2 tw-select-none tw-cursor-move tw-touch-none tw-text-sm ${className}`}
                     style={{left: x - width / 2, top: y - height / 2, width, height}}>
@@ -191,7 +191,7 @@ function SquadCanvas({squad, checks, payload, taskStatus, selected, showLead, on
     return (
         <div ref={frame} className="tw-relative tw-flex-1 tw-overflow-auto tw-bg-white" onDragOver={(e) => e.preventDefault()} onDrop={drop}>
             <div ref={area} className="tw-relative" style={{width: AREA.width * scale, height: AREA.height * scale,
-                        backgroundImage: "radial-gradient(#d1d5db 1px, transparent 1px)", backgroundSize: "20px 20px"}}
+                        backgroundImage: "radial-gradient(var(--squad-dot) 1px, transparent 1px)", backgroundSize: "20px 20px"}}
                     onPointerDown={(e) => { if (e.target === area.current) onSelect(null) }}>
 
                 <svg className="tw-absolute tw-inset-0 tw-pointer-events-none" width="100%" height="100%">
@@ -214,7 +214,7 @@ function SquadCanvas({squad, checks, payload, taskStatus, selected, showLead, on
                                 data-lead-line={id} className="tw-pointer-events-auto tw-cursor-pointer"
                                 onClick={() => onSelect(select)} onKeyDown={openWithKeyboard(select)}>
                                 <line {...line} stroke="transparent" strokeWidth={14} />
-                                <line {...line} stroke={active ? "#7c3aed" : "#9ca3af"} strokeWidth={active ? 3 : 1.5} 
+                                <line {...line} stroke={active ? "var(--lead-line-active)" : "var(--lead-line)"} strokeWidth={active ? 3 : 1.5} 
                                         strokeDasharray="6 5" />
                             </g>
                         )
@@ -231,7 +231,7 @@ function SquadCanvas({squad, checks, payload, taskStatus, selected, showLead, on
 
                     {drawn && gesture.current?.type === "connect" && 
                         <line x1={at(gesture.current.id).x + sizeOf(gesture.current.id).width / 2} y1={at(gesture.current.id).y} 
-                                x2={drawn.x} y2={drawn.y} stroke="#6b7280" strokeWidth={2} strokeDasharray="4 4" />}
+                                x2={drawn.x} y2={drawn.y} stroke="var(--level-unknown)" strokeWidth={2} strokeDasharray="4 4" />}
                 </svg>
 
                 {box(START, "tw-rounded-full tw-border-gray-500 tw-bg-gray-100 tw-font-medium tw-text-center", START)}

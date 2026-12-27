@@ -12,6 +12,7 @@ import { QueryClient, QueryClientProvider } from "react-query";
 import "./styles/tailwind.css";
 import "./styles/index.css";
 
+import { AppearanceProvider } from "./contexts/appearanceContext";
 import { FileUploadProvider } from "./contexts/fileUploadContext";
 
 window.React = React
@@ -72,9 +73,11 @@ root.render(
 		<React.StrictMode>
             <Provider store={store}>
                 <QueryClientProvider client={queryClient} >
-					<FileUploadProvider>
-						<App />
-					</FileUploadProvider>
+					<AppearanceProvider>
+						<FileUploadProvider>
+							<App />
+						</FileUploadProvider>
+					</AppearanceProvider>
 				</QueryClientProvider>
             </Provider>
 		</React.StrictMode>
