@@ -38,6 +38,8 @@ canvas and code generator are for non-commercial use.
 - **RAG** shows RAG-Memory, which Conscientia finds and connects to: whether it runs, its branches, and a search to try. You can
   start it, open the RAG Manager, index a branch and add a folder of documents. Choose the branch of a squad in the squad's own side
   panel. If RAG-Memory is somewhere other than `C:\Rag-memory`, set `rag_folder` in Conscientia's `path_change/paths.json`.
+- Drag the border of the panel at the right (**Details**) or at the bottom (**Test run**) to change its size. **Open large** shows
+  it over the whole screen, and so does a double-click on a box. Escape closes it.
 - Click an arrow to see what goes in and out. Green works, orange is not guarded, red will break.
 - After a test run each arrow also shows the real data. **To check** marks numbers, addresses, file names and quotes that are in
   none of the data the model was given. Words that only reword the data are not checked.

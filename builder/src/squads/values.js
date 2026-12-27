@@ -1,5 +1,5 @@
 export const Data = ({children}) => (
-    <pre className="tw-m-0 tw-max-h-[220px] tw-overflow-auto tw-bg-gray-100 tw-p-2 tw-text-xs tw-whitespace-pre-wrap tw-break-words">
+    <pre className="tw-m-0 long-text tw-overflow-auto tw-bg-gray-100 tw-p-2 tw-whitespace-pre-wrap tw-break-words">
         {children || "(empty)"}
     </pre>
 )

@@ -96,6 +96,33 @@ button {
 	zoom: var(--pane-zoom);
 }
 
+/* a side panel that is open over the whole screen */
+.pane-large {
+	position: fixed;
+	z-index: 901;
+	inset: calc(4vh / var(--pane-zoom)) calc(5vw / var(--pane-zoom));
+}
+
+/* prompts, code and results: short in a side panel, whole when the panel is open large */
+.long-text {
+	max-height: 300px;
+	font-size: 13px;
+	line-height: 1.5;
+}
+
+.long-code {
+	max-height: 50vh;
+}
+
+.pane-large .long-text {
+	max-height: none;
+	font-size: 15px;
+}
+
+.pane-large .long-input {
+	min-height: 45vh;
+}
+
 body {
 	margin: 0;
 	color: rgb(var(--ink));

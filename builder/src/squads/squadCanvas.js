@@ -32,7 +32,7 @@ const clamp = (value, max) => Math.max(50, Math.min(max - 30, value))
 /**
  * the drawing of a squad: nodes to move and connect, and arrows to click
  */
-function SquadCanvas({squad, checks, payload, taskStatus, selected, showLead, onSelect, onMove, onConnect, onDropItem}){
+function SquadCanvas({squad, checks, payload, taskStatus, selected, showLead, onSelect, onOpen, onMove, onConnect, onDropItem}){
 
     const area = useRef(null)
     const gesture = useRef(null) // the node being moved or the arrow being drawn
@@ -142,7 +142,7 @@ function SquadCanvas({squad, checks, payload, taskStatus, selected, showLead, on
         const {width, height} = sizeOf(id)
         const {x, y} = at(id)
         return (
-            <div key={id} data-node={id} onPointerDown={grab(id)}
+            <div key={id} data-node={id} onPointerDown={grab(id)} onDoubleClick={id === START || id === FINISH ? undefined : onOpen}
                     className={`tw-absolute tw-box-border tw-flex tw-flex-col tw-place-content-center tw-px-2
                                 tw-border-solid tw-border-2 tw-select-none tw-cursor-move tw-touch-none tw-text-sm ${className}`}
                     style={{left: x - width / 2, top: y - height / 2, width, height}}>

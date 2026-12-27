@@ -26,7 +26,7 @@ function RunReport({query, onQueryChange, onRun, disabled=false, squadRun}){
                     </div>
                     <div className="tw-whitespace-pre-wrap tw-break-words tw-text-sm">{result.final_answer}</div>
                     {result.result_payload?.code && 
-                        <pre className="tw-overflow-auto tw-bg-gray-100 tw-p-2 tw-text-xs">{result.result_payload.code}</pre>}
+                        <pre className="long-text tw-overflow-auto tw-bg-gray-100 tw-p-2">{result.result_payload.code}</pre>}
                     {result.result_payload?.error && 
                         <div className="tw-text-sm tw-text-red-500">{result.result_payload.error}</div>}
                 </div>}
