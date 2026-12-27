@@ -4,13 +4,14 @@ import { Button, Drawer, Select } from "antd"
 import { ExperimentOutlined } from "@ant-design/icons"
 
 import RunReport from "../squads/runReport"
+import TestRuns from "../squads/testRuns"
 import useSquadRun from "../squads/useSquadRun"
 
 
 /**
  * the menu of Conscientia squads, with a panel to test the chosen one
  */
-function SquadTester({squads, squadId, onSquadChange, onOpenMenu, error, showTest=true}){
+function SquadTester({squads, squadId, onSquadChange, onOpenMenu, onShowRun, error, showTest=true}){
 
     const [open, setOpen] = useState(false)
     const [query, setQuery] = useState("")
@@ -35,6 +36,7 @@ function SquadTester({squads, squadId, onSquadChange, onOpenMenu, error, showTes
                     disabled={squadRun.running} />
             {showTest && 
                 <Button icon={<ExperimentOutlined />} disabled={!squad} onClick={() => setOpen(true)}>Test squad</Button>}
+            <TestRuns squads={squads} squadId={squadId} onShowOnDrawing={onShowRun} />
 
             <Drawer title={squad?.name} open={open} onClose={() => setOpen(false)} width="min(760px, 92vw)">
                 <div className="tw-flex tw-flex-col tw-gap-3">

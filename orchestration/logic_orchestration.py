@@ -133,7 +133,7 @@ MEMBER_BLOCKED_RE = re.compile(r"\A[\s#>*_`\"'-]{0,6}BLOCKED\b")
 
 
 class PipelineCancelled(Exception):
-    """Raised inside the code-squad pipeline when the user stops the run."""
+    """Raised inside the code-squad pipeline or a sequential squad when the user stops the run."""
 
 
 def _write_json_atomic(path: Path, data: dict[str, Any]) -> None:
@@ -689,6 +689,11 @@ class OrchestrationRunResults:
             except Exception:
                 return None
         return None
+
+    def forget(self, trace_id: str) -> None:
+        """Drop a result from memory (its archived copy is deleted by the run list)."""
+        with self._lock:
+            self._results.pop(trace_id, None)
 
     def latest_for_squad(self, squad_id: str) -> dict[str, Any] | None:
         with self._lock:
@@ -3486,6 +3491,7 @@ class BasePattern(ABC):
                     "Retrieved latest sub-agent payload from scratchpad",
                 )
                 if run.primary_id:
+                    self._check_cancel(run)
                     final_answer = self._synthesize(run, context)
                 else:
                     final_answer = context or str(
@@ -3497,6 +3503,11 @@ class BasePattern(ABC):
                         "orchestrator", "SKIP_SYNTHESIS", "SUCCESS",
                         "No lead agent; using last member's output as final answer.",
                     )
+        except (PipelineCancelled, AgentTurnStopped):
+            status, final_answer = "cancelled", "The run was cancelled."
+            run.add_step("orchestrator", "CANCELLED", "SUCCESS", "Run cancelled by the user.")
+            squad_scratchpad.post(run.trace_id, "orchestrator", "note", "Run cancelled", "Cancelled by the user.")
+            scratchpad_entry, scratchpad_snapshot = {}, {}
         except Exception as exc:
             status = "error"
             final_answer = f"Workflow failed: {exc}"
@@ -3512,10 +3523,15 @@ class BasePattern(ABC):
             payload = {**extra_payload, "scratchpad_payload": payload}
         return self._finish(run, status, final_answer, payload, scratchpad_snapshot)
 
+    @staticmethod
+    def _check_cancel(run: _PatternRun) -> None:
+        if codebuilder_run_state.is_cancelled(run.trace_id):
+            raise PipelineCancelled()
+
     def _run_member(
         self, run: _PatternRun, member_id: str, previous_member: str | None = None
     ) -> tuple[str | None, Exception | None]:
-        """Run one member turn with telemetry; never raises."""
+        """Run one member turn with telemetry; raises only when the user stopped the run."""
         _print_trace(f" ├── Executing member '\033[93m{member_id}\033[0m'...")
         telemetry_bus.log_event(
             run.trace_id, "AGENT_MESSAGE", "orchestrator", member_id,
@@ -3538,10 +3554,13 @@ class BasePattern(ABC):
             )
         try:
             output = subagent_runner.run_agent_turn(
-                member_id, prompt, request.parameters, trace_id=run.trace_id
+                member_id, prompt, request.parameters, trace_id=run.trace_id,
+                should_stop=lambda: codebuilder_run_state.is_cancelled(run.trace_id),
             )
             if not output or not output.strip():
                 raise RuntimeError(f"Sub-agent '{member_id}' returned an empty result.")
+        except AgentTurnStopped:
+            raise
         except Exception as exc:
             squad_scratchpad.post(run.trace_id, member_id, "note", "Member failed", str(exc))
             _print_trace(f" │   \033[91m[ERROR]\033[0m Member '{member_id}' failed: {exc}")
@@ -3586,7 +3605,10 @@ class BasePattern(ABC):
         )
         if context:
             prompt += f"\n\n{context}"
-        final_answer = subagent_runner.run_agent_turn(run.primary_id, prompt, trace_id=run.trace_id)
+        final_answer = subagent_runner.run_agent_turn(
+            run.primary_id, prompt, trace_id=run.trace_id,
+            should_stop=lambda: codebuilder_run_state.is_cancelled(run.trace_id),
+        )
         squad_scratchpad.post(run.trace_id, run.primary_id, "summary", "Primary synthesis", final_answer)
         run.add_step(
             run.primary_id, "PRIMARY_SYNTHESIS", "SUCCESS",
@@ -3645,6 +3667,7 @@ class SequentialPattern(BasePattern):
     def run_members(self, run: _PatternRun) -> tuple[str, dict[str, Any] | None]:
         previous_member = None
         for member_id in run.members:
+            self._check_cancel(run)
             handler_name = self._PROGRAMMATIC_STEPS.get(member_id)
             if handler_name:
                 method = getattr(self, handler_name, None)
@@ -6604,6 +6627,8 @@ class OrchestrationRunService:
     def __init__(self, max_workers: int = 1, capacity: int = 10):
         self._executor = ThreadPoolExecutor(max_workers=max_workers, thread_name_prefix="orchestration")
         self._capacity = BoundedSemaphore(capacity)
+        self._waiting: dict[str, OrchestrationRequest] = {}  # accepted runs the worker has not started yet
+        self._waiting_lock = threading.Lock()
 
     def start_rule_flow(self, squad_id: str, query: str, flow: dict,
                         profiles: dict[str, AgentProfile], max_steps: int) -> dict[str, str]:
@@ -6754,15 +6779,53 @@ class OrchestrationRunService:
                 editor_path=str(request.parameters.get("editor_path") or ""),
             )
             telemetry_bus.initialize_trace(request.trace_id)
+            self._archive_queued(request)
+            with self._waiting_lock:
+                self._waiting[request.trace_id] = request
             self._executor.submit(partial(self._run_background, runner=runner), request)
         except Exception:
+            self._take_waiting(request.trace_id)
             # If trace initialization fails, do not leave a stale editor buffer behind.
             codebuilder_run_state.discard(request.trace_id)
             self._capacity.release()
             raise
 
+    @staticmethod
+    def _archive_queued(request: OrchestrationRequest) -> None:
+        try:
+            telemetry_suite.record_queued(request.trace_id or "", request.squad_id or request.primary_agent,
+                                          request.model_dump(exclude={"trace_id"}))
+        except Exception:
+            pass  # archiving must never break a run
+
+    def _take_waiting(self, trace_id: str) -> OrchestrationRequest | None:
+        """Whoever takes a waiting run (the worker, or a cancel) is the only one that deals with it."""
+        with self._waiting_lock:
+            return self._waiting.pop(trace_id, None)
+
+    def cancel_waiting(self, trace_id: str) -> bool:
+        """End a run that has not started, without waiting for the runs before it. False when it already started."""
+        request = self._take_waiting(trace_id)
+        if request is None:
+            return False
+        try:
+            run_results.save(trace_id, {
+                "trace_id": trace_id, "squad_id": request.squad_id, "pattern": request.pattern,
+                "query": request.user_query, "status": "cancelled",
+                "final_answer": "The run was cancelled before it started.",
+                "result_payload": None, "execution_trace": [],
+            })
+            telemetry_bus.log_event(trace_id, "RUN_COMPLETE", "orchestrator", request.squad_id or "orchestrator",
+                                    {"status": "cancelled", "duration_ms": 0})
+            telemetry_bus.finish_trace(trace_id)
+        finally:
+            self._capacity.release()
+        return True
+
     def _run_background(self, request: OrchestrationRequest,
                         runner: Callable[[OrchestrationRequest], OrchestrationResponse] | None = None) -> None:
+        if self._take_waiting(request.trace_id or "") is None:
+            return  # cancelled while it waited
         try:
             self.run_guarded(request, runner)
         finally:
@@ -6785,6 +6848,7 @@ class OrchestrationRunService:
                 {
                     "trace_id": request.trace_id,
                     "squad_id": request.squad_id,
+                    "query": request.user_query,
                     "status": "error",
                     "final_answer": "Workflow failed. See the execution trace for details.",
                     "result_payload": None,

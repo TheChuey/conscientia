@@ -70,6 +70,7 @@ function App() {
 	const [squadsError, setSquadsError] = useState("")
 	const [squadId, setSquadId] = useState(localStorage.getItem(SAVED_SQUAD))
 	const [squadChanged, setSquadChanged] = useState(false) // the squad on screen has unsaved changes
+	const [shownRun, setShownRun] = useState(null) // a past run to show on the drawing of its squad
 
 	const {uploadedAssets, setUploadedAssets} = useFileUploadContext()
 
@@ -102,6 +103,15 @@ function App() {
 			okButtonProps: {danger: true},
 			onOk: change
 		})
+	}
+
+	const showRun = (run) => {
+		const show = () => {
+			setView("squad")
+			setShownRun(run)
+		}
+		if (run.squad_id === squadId) show()
+		else handleSquadChange(run.squad_id, show)
 	}
 
 	const handleSquadSaved = async (id) => {
@@ -310,7 +320,7 @@ function App() {
 					projectName={projectName} onProjectNameChange={setProjectName}
 					framework={UIFramework} onFrameworkChange={designs.changeFramework} designs={designs}
 					view={view} onViewChange={setView}
-					squadMenu={{squads, squadId, onSquadChange: handleSquadChange, onOpenMenu: loadSquads, error: squadsError}}/>
+					squadMenu={{squads, squadId, onSquadChange: handleSquadChange, onOpenMenu: loadSquads, onShowRun: showRun, error: squadsError}}/>
 			
 			{/* <Modal title={"FrameWork Change"} open={isModalOpen} onClose={handleCancel}
                     okText={"Yes"}
@@ -322,7 +332,8 @@ function App() {
 			{/* both stay mounted, so switching keeps the window and the squad */}
 			<div className={view === "squad" ? "" : "tw-hidden"}>
 				<SquadDesigner squadId={squadId} squads={squads} onSaved={handleSquadSaved} onDeleted={handleSquadDeleted}
-								onDirtyChange={setSquadChanged} onSquadChange={handleSquadChange} />
+								onDirtyChange={setSquadChanged} onSquadChange={handleSquadChange}
+								shownRun={shownRun} onRunShown={() => setShownRun(null)} />
 			</div>
 
 			<WidgetContextProvider>

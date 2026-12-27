@@ -48,6 +48,7 @@ from orchestration.logic_manager import (
     manager_definition,
     manager_runs,
 )
+from orchestration.logic_runs import RunNotFound, RunStillActive, squad_runs
 from orchestration.schemas_orchestration import (
     ManagerRunRequest,
     ManagerSave,
@@ -313,6 +314,37 @@ def delete_micro_agent(micro_id: str, squad_id: str | None = None):
     return {"deleted": True, "id": micro_id}
 
 
+@router.get("/runs")
+def list_squad_runs():
+    """Squad runs, newest first: waiting, running and done."""
+    return {"runs": squad_runs.list()}
+
+
+@router.post("/runs/{trace_id}/again")
+def run_squad_again(trace_id: str):
+    try:
+        return squad_runs.run_again(trace_id)
+    except RunNotFound as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except RunCapacityError as exc:
+        raise HTTPException(status_code=429, detail=str(exc)) from exc
+
+
+@router.delete("/runs/{trace_id}")
+def delete_squad_run(trace_id: str):
+    try:
+        squad_runs.delete(trace_id)
+    except RunNotFound as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except (RunStillActive, ValueError) as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    except OSError as exc:
+        raise HTTPException(status_code=500, detail=f"The run could not be deleted: {exc}") from exc
+    return {"deleted": True, "trace_id": trace_id}
+
+
 @router.get("/runs/{trace_id}")
 def get_orchestration_run_result(trace_id: str):
     result = run_results.get(trace_id)
@@ -325,6 +357,7 @@ def get_orchestration_run_result(trace_id: str):
 def cancel_orchestration_run(trace_id: str):
     if not codebuilder_run_state.cancel(trace_id):
         raise HTTPException(status_code=404, detail="Workflow run not found.")
+    run_service.cancel_waiting(trace_id)
     # A Manager run waits on one squad run at a time: the cancel reaches that run too.
     manager_runs.cancel_child(trace_id)
     return {"cancelled": True, "trace_id": trace_id}
