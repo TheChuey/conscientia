@@ -8,12 +8,12 @@ const Chip = ({children}) => (
 )
 
 /**
- * one line: what goes in or what comes out
+ * what goes in or what comes out, on one line unless it may wrap
  */
-export const DataLine = ({side, label}) => (
+export const DataLine = ({side, label, wrap=false}) => (
     <span className="tw-flex tw-gap-1.5 tw-place-items-center tw-min-w-0 tw-text-xs" title={`${side}: ${label}`} data-side={side}>
         <Chip>{side}</Chip>
-        <span className="tw-truncate">{label}</span>
+        <span className={wrap ? "tw-break-words tw-min-w-0" : "tw-truncate"}>{label}</span>
     </span>
 )
 

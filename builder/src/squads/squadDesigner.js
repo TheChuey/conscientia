@@ -31,12 +31,12 @@ function PaletteItem({item, name, icon, hint, data, description, used, onAdd, on
                         onDragStart={(e) => e.dataTransfer.setData("application/x-conscientia", JSON.stringify(item))}
                         className={`tw-w-full tw-text-left tw-p-2 tw-rounded-md tw-border-solid tw-border-[1px] tw-border-gray-300 tw-bg-white
                                     tw-text-[15px] tw-text-black ${used ? "tw-opacity-40" : "tw-cursor-grab hover:tw-border-blue-500"}`}>
-                    <span className={`tw-block tw-truncate ${onLook ? "tw-pr-6" : ""}`}><span className="tw-mr-2">{icon}</span>{name}</span>
+                    <span className={`tw-block tw-break-words ${onLook ? "tw-pr-6" : ""}`}><span className="tw-mr-2">{icon}</span>{name}</span>
                     {hint && <span className="tw-text-[13px] tw-leading-snug tw-text-gray-700 tw-line-clamp-3" data-hint>{hint}</span>}
                     {data && 
                         <span className="tw-flex tw-flex-col tw-gap-0.5 tw-mt-1 tw-text-gray-700">
-                            <DataLine side="In" label={data.takes.label} />
-                            <DataLine side="Out" label={data.gives.label} />
+                            <DataLine side="In" label={data.takes.label} wrap />
+                            <DataLine side="Out" label={data.gives.label} wrap />
                         </span>}
                 </button>
             </Tooltip>
@@ -351,7 +351,7 @@ function SquadDesigner({squadId, squads, onSaved, onDeleted, onDirtyChange, onSq
                 <LookInside block={looking} member={items.find(({kind, id}) => kind === looking.kind && id === looking.id)} prompt={catalog.parts.find(({id}) => id === looking.id)?.prompt} onOpen={setLooking} onClose={() => setLooking(null)} onChanged={() => setVersion(count => count + 1)}
                             onDrawing={looking.id in (squad?.members || {}) || Object.values(squad?.members || {}).some(({tools}) => tools.includes(looking.id))} />}
 
-            <div className="pane tw-w-[260px] tw-min-w-[260px] tw-p-3 tw-bg-primaryBg tw-flex tw-flex-col tw-gap-2 tw-overflow-y-auto tw-box-border">
+            <div className="pane tw-w-[calc(260px/var(--pane-zoom))] tw-shrink-0 tw-p-3 tw-bg-primaryBg tw-flex tw-flex-col tw-gap-2 tw-overflow-y-auto tw-box-border">
                 <Button type="primary" className="tw-shrink-0" onClick={startNew} disabled={squadRun.running}>New squad</Button>
                 {squad && 
                     <Tooltip title={stored?.builtin && "This squad comes with Conscientia, so it can't be deleted."} placement="right">
@@ -397,7 +397,7 @@ function SquadDesigner({squadId, squads, onSaved, onDeleted, onDirtyChange, onSq
                     : <div className="tw-flex-1 tw-p-6">{squadId && !error ? "Loading..." : "Choose a squad at the top left, or make a new one."}</div>}
 
                 {squad && 
-                    <SizablePane edge="bottom" name="run" title="Test run" maxShare={0.7} className="tw-min-h-[150px] tw-bg-white"
+                    <SizablePane edge="bottom" name="run" title="Test run" maxShare={0.7} className="tw-bg-white"
                                     large={large === "run"} onLargeChange={showRunLarge}>
                         <RunReport query={query} onQueryChange={setQuery} onRun={run} squadRun={squadRun}
                                     disabled={saving || (dirty && check.problems.length > 0)} />
