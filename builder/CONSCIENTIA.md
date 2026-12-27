@@ -13,6 +13,9 @@ canvas and code generator are for non-commercial use.
 - **Parts** lists your Conscientia parts. Drag one onto the window.
 - **Files** sets the folder that Conscientia reads files from. It changes the same setting as Conscientia's own File Manager.
 - **Steps** shows the steps Conscientia runs inside a squad, and their code.
+- **Save** keeps the window under its name in `library/windows/`, with the uploaded files. **Designs** opens, deletes or starts one.
+  The design that was open comes back when the page is loaded again. A red dot on Save means there are unsaved changes, and those are
+  lost on a reload. Deleted and replaced designs move to `library/.trash`.
 - **Preview** runs the window as a real Python app on this computer, and opens it again about two seconds after each change to
   the design. It uses the Python that runs Conscientia, so that one needs `customtkinter`. If something is missing, the builder
   shows the command that installs it.

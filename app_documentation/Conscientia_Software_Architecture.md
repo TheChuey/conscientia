@@ -112,6 +112,7 @@ Two lookups happen at call time on purpose:
 | `modelProfiles` | interface, schemas, logic, README | `model_profiles` |
 | `scratchpadMemory` | interface, schemas, logic, README | the four scratchpads, `available_scratchpad_pairs`, `match_scratchpad_entries` |
 | `app_preview` | interface, schemas, logic, README, `preview_runner.py` (runs as a separate process) | `app_preview` (closed by `server.py`; its routes serve the builder's Preview button) |
+| `window_designs` | interface, schemas, logic, README (its files are in `library/windows/`) | nothing beyond its routes: the builder's saved windows |
 | `path_change` | interface, schemas, logic, README (+ `paths.json`, the folder locations) | `app_paths` (no routes) |
 
 ## Orchestration Engine

@@ -3,17 +3,11 @@ import { useEffect, useRef, useState } from "react"
 import { Typography, message, notification } from "antd"
 
 import { request } from "../squads/api"
+import { toBase64 } from "../utils/file"
 
 const CHECK_EVERY = 1000 // ms
 const PREVIEW_URL = "/app-preview"
 const NOTICE = "app-preview" // one notice at a time
-
-const toBase64 = (data) => new Promise((resolve, reject) => {
-    const reader = new FileReader()
-    reader.onload = () => resolve(reader.result.split(",")[1] || "")
-    reader.onerror = () => reject(new Error("A file of the design could not be read."))
-    reader.readAsDataURL(new Blob([data]))
-})
 
 const send = async (files) => request(PREVIEW_URL, {
     files: await Promise.all(files.map(async ({fileName, folder, fileData}) => ({name: fileName, folder, content: await toBase64(fileData)})))

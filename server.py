@@ -32,6 +32,7 @@ from skill_verifier.interface_skill_verifier import router as skill_verifier_rou
 from tools.interface_tools import router as tools_router
 from agent_diagnostics.interface_agent_diagnostics import router as agent_diagnostics_router
 from project_launcher.interface_project_launcher import router as project_launcher_router
+from window_designs.interface_window_designs import router as window_designs_router
 # The Orchestration Engine's capabilities (artifacts, telemetry, ...) through its root interface.
 from orchestration_engine import interface as orchestration_engine
 
@@ -92,6 +93,7 @@ app.include_router(library_router)
 app.include_router(subagent_library_router)
 app.include_router(project_launcher_router)
 app.include_router(app_preview_router)
+app.include_router(window_designs_router)
 for engine_router in orchestration_engine.routers:
     app.include_router(engine_router)
 
