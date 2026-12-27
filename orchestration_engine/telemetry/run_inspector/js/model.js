@@ -150,7 +150,7 @@ export function taskSpans(events) {
 const TASK_KINDS = new Set(['member', 'squad', 'step']);
 export const isTask = step => TASK_KINDS.has(step?.kind);
 
-const NO_CALL_NOTE = 'Run by Conscientia code (a step such as build-references, the knowledge search or the save-file '
+const NO_CALL_NOTE = 'Run by Conscientia code (a step such as create-file, the knowledge search or the save-file '
   + 'step): this task made no model call, so it had no context window or exact request.';
 
 /** Entries in posting order: by `seq`, then timestamp (as squad_context_model.js `chronological`). */

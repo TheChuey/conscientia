@@ -79,7 +79,8 @@ export const fromPart = (part) => ({
     gives: part.output_contract, tools: part.tools, settings: {}
 })
 
-export const fromStep = (step) => ({id: step.id, name: step.name, kind: "step", description: step.description, tools: [], settings: {}})
+export const fromStep = (step) => ({id: step.id, name: step.name, kind: "step", description: step.description, takes: step.input_contract, 
+                                    gives: step.output_contract, tools: [], settings: {}})
 
 function fromNode(node, settings){
     const {agent, ...rest} = settings

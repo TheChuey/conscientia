@@ -1395,18 +1395,32 @@ export function renderSquadDeveloper(container, payload = null) {
         'save-file': 'Put it after the agent whose result should be kept (for example the writer). It saves that '
           + 'result word for word as a .txt file in squad_reports/ inside the file manager folder, named from your '
           + 'request and today’s date, and never overwrites an older file. No model is involved, so it cannot skip the save.',
-        'build-references': 'Put it right after the writer, with edges on to Check citations and back to the writer. '
-          + 'The writer is given the sources the tools returned, each with the in-text citation to use. This step '
-          + 'matches the writer’s citations to those sources, corrects their form and writes the REFERENCES list in '
-          + 'APA 7 from the tools’ data, so no reference is written by a model. No model is involved.',
-        'check-citations': 'Put it between the writer (or Build references) and Save to file, and add an edge from it '
-          + 'back to the writer. It compares every reference’s DOI or URL with what the tools really returned in this '
-          + 'run, and finds references listed twice and in-text citations with no reference. On any problem the task '
-          + 'fails and the Lead can send the writer back: the writer is shown the list of problems. No model is involved.',
-        'build-topic-plan': 'Put it last, before FINISH, with an edge into it from the agent that chooses sources and '
-          + 'edges back to that agent and to the subtopic planner. The source planner is given each subtopic with its '
-          + 'candidate sources. It writes the topic plan from the breakdown and choices the tools accepted, so no call '
-          + 'or URL is written by a model, and fails when a subtopic has no sources. No model is involved.',
+        'execute-search-queries': 'Put it first, or after an agent that writes search strings, one on each line. Up to 5 '
+          + 'searches run and at most 10 addresses go on. Follow it with Save web pages, Read a PDF or '
+          + 'Page Reader.',
+        'fetch-and-parse-url': 'Put it after Run web searches or Web Searcher, or first when your request holds the '
+          + 'addresses. The text of each page is saved in scratch/ and the next step gets the file paths.',
+        'parse-pdf-document': 'Put it after a step that gives PDF addresses, or first when your request holds one. Follow '
+          + 'it with Number the passages before an agent picks. Scanned PDFs have no text to read.',
+        'chunk-passages': 'Put it right before the agent that picks passages. Long text is cut down to at most 10 '
+          + 'groups of 10 passages, keeping the ones that share the most words with your request.',
+        'create-file': 'Put it after Build the report or a writer. The Lead names the file in its task with a line '
+          + 'such as path: reports/tea.md. An older file is kept unless the task says overwrite: yes.',
+        'read-and-inspect-file': 'Put it after a step that gives file paths, or let the Lead name a file with path: notes.md. '
+          + 'The lines lines: 10-40 and show: info read only a part, or only the size and counts.',
+        'append-log-entry': 'Put it anywhere. The Lead’s task becomes one dated line in logs/squad_log.txt, and the data '
+          + 'of the step before it goes on to the step after it.',
+        'archive-delete-file': 'Put it last. With files: scratch in its task it moves this run’s scratch files to archive/. '
+          + 'With action: delete it deletes them. Only scratch files can be deleted.',
+        'knowledge-index': 'Put it after Check the evidence, a reader or Number the passages. Each source becomes one '
+          + 'document in the squad’s knowledge branch (in the squad settings).',
+        'contract-validator': 'Put it between two boxes. When the first does not give what the second takes, the run stops. '
+          + 'When it does, the first box’s data goes on unchanged.',
+        'check-evidence': 'Put it right after the agent that picks, with an edge back to that agent. The agent is shown '
+          + 'the numbered passages. A pick that does not exist, or a quote that is not in its passage '
+          + 'word for word, fails the task and sends the agent back with the problems.',
+        'assemble-deliverable': 'Put it after Check the evidence. It writes every quote, page and address from the checked '
+          + 'data, so no model writes any of them.',
       }[agent.agent_id];
       return `${inspectorHead(step ? step.name : agent.agent_id, agent, false)}
         <p class="small text-muted">${step ? esc(step.role) : 'A programmatic step: Conscientia runs it itself, so it has no prompt or tools.'}</p>

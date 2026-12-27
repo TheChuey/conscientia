@@ -22,6 +22,7 @@ from collections import OrderedDict, deque
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager, nullcontext
 from contextvars import ContextVar
+from dataclasses import replace
 from datetime import datetime, timezone
 from functools import partial
 from pathlib import Path
@@ -3762,13 +3763,13 @@ LEAD_CONSCIENTIA_STEPS = {
                       "returns the matching passages",
     "save-file": "Conscientia step: saves the previous step's full result as a .txt file named from the user's "
                  "request and today's date; a short task such as 'Save the review' is enough",
-    # The standalone steps in conscientia_steps/ (Build references, Check citations), by their own words.
+    # The standalone steps in conscientia_steps/, by their own words.
     **{step_id: module.ROLE for step_id, module in conscientia_steps.STEPS.items()},
 }
 SAVE_FILE_STEP = "save-file"
 # Steps that act on another step's work without making a new version of it: they look past each
-# other to the last agent result (or the last version a rewrite step such as Build references made).
-WORK_CHECK_STEPS = (SAVE_FILE_STEP, *conscientia_steps.ids_of_kind("check"))
+# other to the last agent result (or the last version a rewrite step such as Build the report made).
+WORK_CHECK_STEPS = (SAVE_FILE_STEP, *conscientia_steps.ids_of_kind("check"), *conscientia_steps.ids_of_kind("output"))
 # Where the Save to file step writes, inside the active file-manager folder.
 SAVE_FILE_FOLDER = "squad_reports"
 # Words left out of a saved report's name, so it is named after the topic of the request.
@@ -3846,6 +3847,7 @@ class _LeadState:
         # The new version of the work a rewrite step (conscientia_steps, KIND "rewrite") made, by task id,
         # until _delegate stores it as that task's output.
         self.work_texts: dict[str, str] = {}
+        self.halted = ""  # why a step stopped the whole run (its squad is wired wrong)
         # Artifact ids (orchestration_engine artifacts) of each task's result (what the Lead saw) and own
         # output, and of the Manager's input copied into this run; prompts that cut a text point to them.
         self.result_artifacts: dict[str, str] = {}
@@ -4131,12 +4133,19 @@ class LeadPattern(BasePattern):
                     state.outcome = decision["outcome"]
                     break
                 self._delegate(state, decision)
+                if state.halted:
+                    state.outcome = "blocked"
+                    state.run.add_step("orchestrator", "CONTRACT_CHECK", "ERROR", "Run stopped by a step",
+                                       error_reason=state.halted)
+                    break
             self._check_cancel(state)
         except LeadRunCancelled:
             return self._cancelled(state)
         final_answer = self._consolidate(state)
         if retry_failure:
             final_answer += f"\n\nSearch retry stopped: {retry_failure}"
+        if state.halted:
+            final_answer += f"\n\nThe run was stopped: {state.halted}"
         complete = state.outcome == "complete" and not state.final_failed
         return ("success" if complete else "incomplete"), final_answer
 
@@ -4672,8 +4681,12 @@ class LeadPattern(BasePattern):
             return state.part_items.get(task["id"], [])
         if agent in ("questionnaire", RAG_RETRIEVER_ID) or previous is None:
             return []
+        if agent == SAVE_FILE_STEP:
+            work = LeadPattern.last_work(state)
+            return [{"work_text": state.outputs.get(work["id"], "") if work else ""}]
         if agent in LEAD_CONSCIENTIA_STEPS:
-            return [{"work_text": LeadPattern.step_input(state, task).work_text}]
+            given = LeadPattern.step_input(state, task)
+            return [dict(record) for record in given.data] or [{"work_text": given.work_text}]
         return [{"previous_result": state.results.get(previous["id"], "")}]
 
     @staticmethod
@@ -4898,6 +4911,13 @@ class LeadPattern(BasePattern):
                 return None, RuntimeError(
                     f"Contract mismatch: {previous['agent']} produces '{prev_out.kind}', but {agent} needs "
                     f"'{pdef.input_contract.kind}'. Fix the squad order or the parts.")
+        elif previous and conscientia_steps.get(previous["agent"]) and pdef.input_contract.kind != "query":
+            # A step hands its records on like a part does; a check or a log step lets the data before it through.
+            kind, _, previous = self.typed_input(state, lambda given: conscientia_steps.contract_feeds(
+                given, pdef.input_contract.kind))
+            if previous and not conscientia_steps.contract_feeds(kind, pdef.input_contract.kind):
+                return None, RuntimeError(f"Contract mismatch: {previous['agent']} produces '{kind}', but {agent} needs "
+                                          f"'{pdef.input_contract.kind}'. Fix the squad order.")
         try:
             part = part_api.load_part(agent)
         except part_api.PartError as exc:
@@ -5256,15 +5276,15 @@ class LeadPattern(BasePattern):
     @staticmethod
     def new_work_since(state: _LeadState, task: dict[str, Any]) -> bool:
         """Whether an agent's work finished after ``task``. A Conscientia step acts on the latest work, so the
-        same task words then mean a new job (Build references again on the writer's fixed draft)."""
+        same task words then mean a new job (Check the evidence again on the agent's new picks)."""
         work = LeadPattern.last_work(state)
         return work is not None and state.tasks.index(work) > state.tasks.index(task)
 
     @staticmethod
     def repeat_is_new_job(state: _LeadState, agent: str, repeat: dict[str, Any]) -> bool:
         """The same task words are a new job in two cases: a Conscientia step acts on work that finished after
-        its earlier task (Build references on the fixed draft), and an agent is sent back after a Conscientia
-        step ran on its later work ("Fix the citations the step listed", now with that step's new list)."""
+        its earlier task (Check the evidence on the new picks), and an agent is sent back after a Conscientia
+        step ran on its later work ("Fix the picks the step listed", now with that step's new list)."""
         if conscientia_steps.get(agent):
             return LeadPattern.new_work_since(state, repeat)
         finished = state.finished()
@@ -5273,24 +5293,134 @@ class LeadPattern(BasePattern):
                 and state.tasks.index(last) > state.tasks.index(repeat))
 
     @staticmethod
+    def produced_contract(state: _LeadState, agent: str) -> str:
+        """The kind of data a member hands on. An agent or a built-in step hands on plain text."""
+        if agent in state.part_members:
+            return state.part_defs[agent].output_contract.kind
+        step = conscientia_steps.get(agent)
+        return step.OUTPUT_CONTRACT if step else "text"
+
+    @staticmethod
+    def typed_input(state: _LeadState, takes: Callable[[str], bool]) -> tuple[str, tuple[dict[str, Any], ...],
+                                                                              dict[str, Any] | None]:
+        """The data for the next member: (its contract, the records, the task it comes from), or ("", (), None)
+        when nothing ran yet. Looks past checks, logs, saves and questionnaires, and past a file step whose own
+        result the member does not take, to the work before them."""
+        for task in reversed(state.tasks):
+            agent = task["agent"]
+            if task["status"] != "done" or agent in (SAVE_FILE_STEP, "questionnaire"):
+                continue
+            step = conscientia_steps.get(agent)
+            kind = LeadPattern.produced_contract(state, agent)
+            if step and (step.KIND == "check" or hasattr(step, "PASSES_ON") or (step.KIND == "output" and not takes(kind))):
+                continue
+            records = state.part_deliverables.get(task["id"])
+            if records is None:
+                text = str(state.outputs.get(task["id"]) or "").strip()
+                records = [{"text": text}] if text else []
+            return kind, tuple(records), task
+        return "", (), None
+
+    @staticmethod
+    def last_passages(state: _LeadState) -> tuple[dict[str, Any], ...]:
+        """The numbered passages an agent last saw: from a step when one made them, else from a part."""
+        made = [task for task in reversed(state.tasks) if task["status"] == "done"
+                and LeadPattern.produced_contract(state, task["agent"]) == "passages"]
+        made.sort(key=lambda task: conscientia_steps.get(task["agent"]) is None)
+        records = state.part_deliverables.get(made[0]["id"], []) if made else []
+        return tuple(record for record in records if record.get("group_id") and record.get("letter") and record.get("quote"))
+
+    @staticmethod
+    def handoffs_around(state: _LeadState, agent: str) -> tuple[dict[str, Any], ...]:
+        """What Check the handoff compares: the member whose data is waiting, with each member an arrow leads to
+        from ``agent``. An arrow that goes back to an earlier member is not a handoff."""
+        def leads_to(start: str, goal: str) -> bool:
+            seen, queue = {start}, [start]
+            while queue:
+                here = queue.pop()
+                for source, target in state.edges:
+                    if source == here and target == goal:
+                        return True
+                    if source == here and target not in seen:
+                        seen.add(target)
+                        queue.append(target)
+            return False
+
+        after = [target for source, target in state.edges if source == agent and target != LEAD_FINISH]
+        found = []
+        for consumer in [member for member in after if not leads_to(member, agent)] or after:
+            step = conscientia_steps.get(consumer)
+            if consumer in state.part_members:
+                takes, also = state.part_defs[consumer].input_contract.kind, ()
+                takes = "any" if takes == "query" else takes  # it searches with the user's request
+            elif step:
+                takes, also = step.INPUT_CONTRACT, getattr(step, "ALSO_TAKES", ())
+                takes = "any" if hasattr(step, "READS_TASK") else takes  # the Lead's task can hold its input
+            else:
+                takes, also = "any", ()  # an agent reads whatever it is given
+            kind, _, source = LeadPattern.typed_input(state, lambda given: conscientia_steps.contract_feeds(given, takes, also))
+            if source is not None:
+                found.append({"producer": source["agent"], "output_contract": kind, "consumer": consumer,
+                              "input_contract": takes, "also_takes": also})
+        return tuple(found)
+
+    @staticmethod
     def step_input(state: _LeadState, task: dict[str, Any]) -> conscientia_steps.StepInput:
         """What a standalone Conscientia step is given: the Lead's task, the user's request, the last
-        agent result (or the last version a rewrite step made) and every tool result of the run."""
+        agent result (or the last version a rewrite step made), every tool result of the run, and the
+        records of the member before it with their contract."""
         work = LeadPattern.last_work(state)
+        step = conscientia_steps.get(task["agent"])
+        if step.INPUT_CONTRACT == "contract":
+            kind, data = "contract", LeadPattern.handoffs_around(state, task["agent"])
+        else:
+            kind, data, _ = LeadPattern.typed_input(state, lambda given: conscientia_steps.step_takes(step, given))
+            if not kind or (hasattr(step, "READS_TASK") and not conscientia_steps.step_takes(step, kind)):
+                kind, data = step.INPUT_CONTRACT, ()  # the step reads its input from the task or the request
         return conscientia_steps.StepInput(
             task=str(task.get("task") or ""), request=state.objective,
             work_text=state.outputs.get(work["id"], "") if work else "",
             work_label=f"{work['id']} ({work['agent']})" if work else "",
             tool_results=tool_results(state.run.trace_id),
+            input_contract=kind, data=data, passages=LeadPattern.last_passages(state),
         )
+
+    @staticmethod
+    def step_services(state: _LeadState, agent: str) -> conscientia_steps.StepServices:
+        """What the steps can use of Conscientia: the box's folder, web search and pages, PDFs and the knowledge
+        branch. Called inside the box's own folder."""
+        from file_manager.interface_file_manager import file_backend
+        from tools.interface_tools import web_documents
+
+        def search(query: str) -> list[dict[str, Any]]:
+            args = {"search_term": query, "search": "general", "max_results": "6"}
+            output = steps_host.call_tool("internet_Search_URL_finder", args)
+            record_live_tool_result(state.run.trace_id, agent, "internet_Search_URL_finder", args, output)
+            reply = json.loads(output)
+            if reply.get("error") and not reply.get("results"):
+                raise RuntimeError(reply["error"])
+            return reply.get("results") or []
+
+        def index(title: str, text: str) -> str:
+            reply = rag.add_text(title, text, state.knowledge_branch or None)
+            return str((reply or {}).get("path") or f"manual:{title}")
+
+        return conscientia_steps.StepServices(
+            workspace=str(file_backend.workspace_root()), run_id=state.run.trace_id, search=search,
+            fetch=web_documents().fetch_document, pdf_pages=web_documents().pdf_raw_pages, index=index)
 
     def _run_conscientia_step(self, state: _LeadState, task: dict[str, Any]) -> tuple[str | None, Exception | None]:
         """Run a step from conscientia_steps/ (plain Python, no model): a failed StepOutput fails the task;
-        a rewrite step's new text becomes the work later steps act on and Save to file saves. The
-        component's error policy retries a step that raised and then reports the error."""
-        out = conscientia_steps.run_step(task["agent"], self.step_input(state, task))
+        a rewrite step's new text becomes the work later steps act on and Save to file saves, and its records
+        go to the next member. The component's error policy retries a step that raised and then reports the
+        error. A step that finds the squad wired wrong stops the run."""
+        agent = task["agent"]
+        out = conscientia_steps.run_step(agent, replace(self.step_input(state, task),
+                                                        services=self.step_services(state, agent)))
         if not out.ok:
+            state.halted = out.message if out.halt else ""
             return None, RuntimeError(out.message)
+        state.part_deliverables[task["id"]] = [dict(record) for record in out.data]
         if out.text is None:
             return out.message, None
         state.work_texts[task["id"]] = out.text
@@ -5412,11 +5542,11 @@ class LeadPattern(BasePattern):
             sections.append((f"{title} ({before['id']}); fix exactly these, using only sources the earlier steps found:",
                              _lead_cap(problems, LEAD_CAPS["latest"])
                              + LeadPattern.rest_line(state, task, problems, state.result_artifacts.get(before["id"]))))
-        # A step this member's result goes to next can brief it, e.g. Build references lists the
-        # sources the writer may cite, each with the in-text citation to use.
+        # A step this member's result goes to next can brief it, e.g. Check the evidence lists the
+        # numbered passages the member may pick from.
         for step_id, step in conscientia_steps.STEPS.items():
             if hasattr(step, "brief") and (task["agent"], step_id) in state.edges:
-                brief = step.brief(tool_results(state.run.trace_id))
+                brief = step.brief(LeadPattern.step_input(state, {"agent": step_id, "task": ""}))
                 if brief:
                     sections.append((step.BRIEF_TITLE, brief))
         folders = LeadPattern.skill_folders_section(state, task)

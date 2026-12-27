@@ -357,6 +357,7 @@ class _ManagerState(_LeadState):
         self.results = {}
         self.outputs = {}
         self.work_texts = {}
+        self.halted = ""
         # Artifact ids (orchestration_engine artifacts), as in _LeadState.
         self.result_artifacts, self.output_artifacts, self.input_artifact = {}, {}, None
         self.notes = []

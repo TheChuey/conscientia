@@ -1,6 +1,6 @@
 """APA 7 references built in code from the tools' own data, and in-text citation parsing.
 
-Shared by the Build references and Check citations steps. Sources come only from tool results
+Behind the citation-checker micro agent's tools (check_citations, list_citable_sources). Sources come only from tool results
 (factual_lookup and scrape_urls), never from a model's reply, so a reference built here cannot be
 invented. A page read from a database record's own link (a report's PDF, a filing) merges into that
 record, so it is cited once with the record's data. Standard library only.
@@ -15,7 +15,7 @@ from dataclasses import dataclass, field, fields
 from typing import Callable, Iterable
 from urllib.parse import urlparse
 
-from ..schemas_conscientia_steps import ToolResult
+from .schemas_conscientia_steps import ToolResult
 
 # Tools whose results are sources a review can cite: database lookups and pages that were read.
 # Search results (titles and URLs only) are not: nobody read those pages.
@@ -607,3 +607,41 @@ def entry_matches(citation: Citation, entry: str) -> bool:
     if not name or (f"({year}" not in folded.replace(" ", "") and f"({year_base(year)}" not in folded.replace(" ", "")):
         return False
     return re.search(rf"(?<!\w){re.escape(name)}(?!\w)", folded) is not None
+
+
+def run_evidence(results: Iterable[ToolResult]) -> str:
+    """What the tools really returned in this run, without notepad reads (models wrote those)."""
+    return "\n".join(result.content for result in results
+                     if "scratchpad" not in result.tool and str(result.content or "").strip())
+
+
+def citation_problems(text: str, evidence: str) -> tuple[list[str], int]:
+    """(problems, references checked)."""
+    body, heading, block = split_references(text)
+    if not heading:
+        return ["There is no REFERENCES section to check."], 0
+    entries = reference_entries(block)
+    plain_evidence = re.sub(r"https?://(www\.)?", "", evidence.lower())
+    problems: list[str] = []
+    seen: dict[str, str] = {}
+    for entry in entries:
+        dois = [doi.rstrip(".,;:").lower() for doi in DOI_RE.findall(entry)]
+        urls = [plain_url(url) for url in URL_RE.findall(entry) if "doi.org/" not in url.lower()]
+        label = entry[:110] + ("…" if len(entry) > 110 else "")
+        identity = (dois or urls or [fold(entry)])[0]
+        if identity in seen:
+            problems.append(f"- {label}: is listed twice; keep one entry.")
+            continue
+        seen[identity] = entry
+        if not dois and not urls:
+            problems.append(f"- {label}: has no DOI or URL, so it cannot be checked; remove it or use a listed source.")
+            continue
+        unknown = [d for d in dois if d not in plain_evidence] + [u for u in urls if u not in plain_evidence]
+        if unknown:
+            problems.append(f"- {label}: {', '.join(unknown)} was not returned by any tool in this run; "
+                            "this reference is not one the earlier steps found.")
+    _, found = scan(body)
+    for citation in dict.fromkeys(c.text for c in found if not any(entry_matches(c, e) for e in entries)):
+        problems.append(f"- The in-text citation {citation} has no entry in REFERENCES; cite only sources the earlier "
+                        "steps found, exactly as listed.")
+    return problems, len(entries)

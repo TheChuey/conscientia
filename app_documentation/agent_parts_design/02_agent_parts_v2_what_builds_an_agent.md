@@ -56,7 +56,7 @@ A reusable preparer is a named function with a fixed signature, such as `prepare
 | Checks: check tools | `check_web_results`, `check_pdf_results`, `check_evidence_notes`, `check_topic_readings`, `check_topic_breakdown`, `choose_topic_sources` | A generic `check_choices` that accepts `PICK` and `NONE` lines against any numbered option list |
 | Checks: micro tools | `verify_quotes`, `verify_numbers`, `check_links`, `search_evidence`, `audit_tool_calls`, `check_claimed_tools`, `check_citations`, `diff_facts`, `check_python_syntax`, and 9 more | None |
 | Checks: micro agents | `fact-checker`, `citation-checker`, `code-reviewer`, `editor`, `tool-call-tester`, and 16 squad micro agents | None; prefer `pass_when` and `fail_when` over new model checkers |
-| Output assembler | `build_topic_plan`, `build_references`, `check_citations` steps; the research report assembly | `assemble_from_picks`: turns accepted `PICK` lines into quotes, URLs and titles for any agent |
+| Output assembler | the `assemble-deliverable` step; the research report assembly | `assemble_from_picks`: turns accepted `PICK` lines into quotes, URLs and titles for any agent |
 | Model and limits | `model`, `max_tool_rounds`, `policy`, `require_tool_call`, `MAX_CHECK_CORRECTIONS` | A per-agent `reliability_bar` that Agent Diagnostics reads |
 
 The three generic parts to build are `prepare_*`, `check_choices` and `assemble_from_picks`. Together they turn the Resource Finder’s lesson 37 pattern into something any agent can reuse.

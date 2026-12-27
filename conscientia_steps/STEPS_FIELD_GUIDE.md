@@ -16,16 +16,17 @@ or save it.
 Every step is one function, `run(step_input) -> step_output`:
 
 - **What it receives** (`StepInput`): the Lead's task text, the user's request, the **latest result so
-  far** (`work_text` — what the previous agent or step produced), and **every tool result** recorded in
-  the run.
+  far** (`work_text`), and the **records of the member before it** (`data`) with a tag that says what they
+  hold (`input_contract`, such as `urls` or `passages`). A step refuses data of a kind it does not take.
 - **What it returns** (`StepOutput`): `ok` (pass/fail — `False` sends the task back), a `message` the Lead
-  reads, and optionally `text` — a **new version of the work** that later steps act on and `save-file`
-  saves.
+  reads, optionally `text` — a **new version of the work** that later steps act on and `save-file`
+  saves — and its own records with an `output_contract` tag for the next member.
 
-The standalone steps come in two formal kinds:
-- **check** — judges the work and reports problems; it does **not** replace the work (later steps look
-  past it to the real result).
+The standalone steps come in four kinds:
+- **input** — fetches or prepares material before an agent reads it.
 - **rewrite** — produces a **new version** of the work that later steps build on.
+- **check** — judges the handoff; the data before it goes on to the next member.
+- **output** — saves, logs, indexes or cleans up; the squad's result stays what it was.
 
 ## How steps interact with the LLM  — they don't
 
@@ -34,11 +35,9 @@ pure Python and is forbidden from importing the model or the rest of the app. A 
 to the LLM is *timing*:
 
 - **Before the agents** — a step prepares what the LLM will work on
-  (e.g. `questionnaire` collects the user's answers; `rag-retriever` fetches passages from the knowledge
-  base).
+  (e.g. `rag-retriever` fetches passages from the knowledge base; `execute-search-queries` finds pages).
 - **After the agents** — a step processes or inspects what the LLM produced
-  (e.g. `check-citations` inspects the result; `build-references` rewrites it; `build-topic-plan`
-  assembles the plan; `save-file` saves it).
+  (e.g. `check-evidence` checks its picks; `assemble-deliverable` builds the report; `create-file` saves it).
 
 So in a squad: **parts and sub-agents do the thinking (they use the model); steps are the deterministic
 glue before and after them.**
@@ -49,55 +48,70 @@ Both — it depends on the step's role and where the Lead places it in the pipel
 receives `work_text` = the latest result so far; a **before** step runs when there is none yet and
 produces the material, a **after** step runs on the agent's output.
 
-- **Input steps run BEFORE the agent** (they build what the LLM reads): `questionnaire`, `rag-retriever`.
-- **Check / rewrite / output steps run AFTER the agent** (they act on what it produced):
-  `check-citations`, `build-references`, `build-topic-plan`, `save-file`.
+- **Input steps run BEFORE the agent**: `questionnaire`, `rag-retriever`, `execute-search-queries`,
+  `fetch-and-parse-url`, `parse-pdf-document`, `read-and-inspect-file`, `chunk-passages`.
+- **Rewrite and output steps run AFTER the agent**: `check-evidence`, `assemble-deliverable`, `create-file`,
+  `knowledge-index`, `append-log-entry`, `archive-delete-file`, `save-file`.
+- **`contract-validator` goes between any two boxes.**
 
 ### A worked pipeline
 
-Say the Lead lines up `questionnaire → rag-retriever → [writer agent] → check-citations → build-references → save-file`:
+`execute-search-queries → fetch-and-parse-url → read-and-inspect-file → chunk-passages → [picker agent] → check-evidence → assemble-deliverable → create-file`
 
-1. **questionnaire** *(step, before)* — pops up questions to the **user**, returns their answers. No LLM.
-2. **rag-retriever** *(step, before)* — searches the knowledge base with the task text, returns the
-   matching passages. No LLM. Now real source material is waiting.
-3. **writer agent** *(the LLM's turn)* — the part/sub-agent reads what steps 1–2 produced and does its one
-   job. **This is the only LLM step.**
-4. **check-citations** *(step, after)* — does every citation trace to a DOI/URL a tool really returned?
-   If not it returns `ok = False`, and **the Lead sends the agent back to fix it**. No LLM.
-5. **build-references** *(step, after)* — rewrites the REFERENCES list in exact APA 7 from the tools'
-   real sources, replacing the agent's version. No LLM.
-6. **save-file** *(step, after)* — saves the final result as a dated `.txt`. No LLM.
-
-The LLM performs its task at step 3; steps 1–2 set it up and steps 4–6 verify and finish.
+1. **execute-search-queries** — searches the web for the strings the Lead writes and gives the addresses.
+2. **fetch-and-parse-url** — saves the text of each page in `scratch/`.
+3. **read-and-inspect-file** — reads those files.
+4. **chunk-passages** — numbers the text: 1, 2, 3 with passages a, b, c.
+5. **picker agent** *(the LLM's turn)* — answers with lines such as `PICK 2 b`. **This is the only LLM step.**
+6. **check-evidence** — does every pick exist, and is every quote in its passage word for word? If not, the task
+   fails and **the Lead sends the agent back** with the problems. Draw an arrow from this step back to the agent.
+7. **assemble-deliverable** — writes the report from the checked quotes, with sources.
+8. **create-file** — writes it to the file the Lead names, for example `path: reports/tea.md`.
 
 ## How steps help agents
 
-1. **Feed the agent clean, real input** — `questionnaire`, `rag-retriever`. The model works from facts the
-   app fetched, not from guesses.
-2. **Do the deterministic one-right-answer work** — `build-references` (exact formatting),
-   `build-topic-plan` (assembling the plan). That stays in code, out of the model's hands.
-3. **Catch the model's mistakes and force a redo** — `check-citations` fails the task when a citation is
-   fabricated, so the Lead sends the agent back. This is how a step *guards* an agent.
-4. **Finish the job reliably** — `save-file` always saves the same way.
-5. **Keep the agent's job small** — because steps handle input, formatting, checking and saving, the LLM
-   is left with just the judgment call. A smaller job is a more reliable agent.
-
-In one line: **steps surround the agent — setting it up beforehand, and verifying/finishing its work
-afterward — so the LLM only has to do the one thing it's good at.**
+1. **Feed the agent clean, real input** — the model works from text the app fetched, not from guesses.
+2. **Do the work that has one right answer** — quotes, addresses and page numbers are copied by code.
+3. **Catch the model's mistakes and force a redo** — `check-evidence` refuses a pick or quote that is not there.
+4. **Finish the job reliably** — files, logs and the knowledge base are written the same way every time.
+5. **Keep the agent's job small** — the model only makes the choice. A smaller job is a more reliable agent.
 
 ## The inventory of steps
 
-| Step | Role | What it does (all in code) | Uses the LLM? |
-| --- | --- | --- | --- |
-| **questionnaire** | input | Pops up the questions you write (one per line) to the **user** and returns their answers. | No — it asks the user, not the model. |
-| **rag-retriever** | input | Searches the knowledge base using your task text as the query and returns the matching passages. | No — a mechanical search. |
-| **build-topic-plan** | rewrite | Builds the TOPIC PLAN from this run's accepted breakdown and source choices. Topic Explorer's last step (it plans; it never searches). | No. |
-| **build-references** | rewrite | Rewrites the result's REFERENCES list in code (APA 7) from the sources the tools actually returned. | No. |
-| **check-citations** | check | Checks that every reference in the result carries a DOI or URL a tool really returned, and flags the ones that don't. | No. |
-| **save-file** | output | Saves the previous step's full result as a `.txt`, named from the user's request and today's date. | No. |
+No step uses the LLM.
 
-*(Formal `KIND`: `build-references` and `build-topic-plan` are `rewrite`; `check-citations` is `check`.
-`questionnaire`, `rag-retriever` and `save-file` are built-in programmatic steps in `orchestration/`.)*
+| Step | Kind | Takes → gives | What it does (all in code) |
+| --- | --- | --- | --- |
+| **questionnaire** | input | the Lead's questions → text | Pops up the questions (one per line) to the **user** and returns their answers. |
+| **rag-retriever** | input | the Lead's task → text | Searches the knowledge base and returns the matching passages. |
+| **save-file** | output | text → text | Saves the last result as a `.txt`, named from the user's request and today's date. |
+| **execute-search-queries** | input | queries → urls | Searches the web for each search string, one on each line, and passes on the web addresses found, each one once. |
+| **fetch-and-parse-url** | input | url → file_path | Downloads web pages, takes the readable text out of each and saves it as a file in the scratch folder. |
+| **parse-pdf-document** | input | pdf_url → passages | Reads a PDF from the web or the workspace folder page by page and passes on its passages with their page numbers. |
+| **chunk-passages** | input | text → passages | Cuts text into a numbered list of passages (1 to 10, each with a to j) that an agent can pick from. When the text is long, the passages closest to the request stay. |
+| **create-file** | output | text → file_path | Writes the latest text, word for word, to the file named in the task. An existing file is only replaced when the task says so. |
+| **read-and-inspect-file** | input | file_path → text | Reads a text file, or only some of its lines, or only its size, line count and row count, and passes that on. |
+| **append-log-entry** | output | note → file_path | Adds the Lead's note as one dated line at the end of a log file, and never changes older lines. |
+| **archive-delete-file** | output | file_path → label | Moves files to the archive folder, or deletes them when they are scratch files. Other files can't be deleted. |
+| **knowledge-index** | output | passages → document_id | Adds the latest passages, text or files to the squad's knowledge branch, one document for each source, so later runs can search them. |
+| **contract-validator** | check | contract → label | Checks that the box before it gives the kind of data the box after it takes, and stops the run when it doesn't. |
+| **check-evidence** | rewrite | pick_line → verified_quote | Checks that every passage the agent picked exists and that every quote is in it word for word. On a failure the agent is sent back with the problems. |
+| **assemble-deliverable** | rewrite | verified_quote → text | Builds the report from the quotes that passed the evidence check, each with its source number, page and address. No model writes any of it. |
+
+`questionnaire`, `rag-retriever` and `save-file` are built into `orchestration/`; the others are modules in
+`conscientia_steps/steps/`.
+
+### What the Lead can write in its task
+
+| Step | Lines it reads |
+| --- | --- |
+| execute-search-queries | the search strings, one on each line |
+| create-file | `path: reports/tea.md`, `overwrite: yes` |
+| read-and-inspect-file | `path: notes.md`, `lines: 10-40`, `show: info` |
+| append-log-entry | the note itself; `path: logs/other.txt` |
+| archive-delete-file | `files: scratch` or `path: <file>`; `action: delete` (scratch files only) |
+| parse-pdf-document | `path: report.pdf` for a PDF in the workspace folder |
+| assemble-deliverable, knowledge-index | `title: ...` |
 
 ## Part vs step, at a glance
 
@@ -112,7 +126,7 @@ afterward — so the LLM only has to do the one thing it's good at.**
 ## Adding a step (for reference)
 
 Unlike a part, you can't add a step by dropping a folder — it's code. A new step module in
-`conscientia_steps/steps/` defines `STEP_ID`, `NAME`, `ROLE`, `SUMMARY`, `KIND` (`check` or `rewrite`) and
+`conscientia_steps/steps/` defines `STEP_ID`, `NAME`, `ROLE`, `SUMMARY`, `KIND`, `INPUT_CONTRACT`, `OUTPUT_CONTRACT` and
 `run(step) -> StepOutput`, is registered in `STEPS` in `interface_conscientia_steps.py`, and is listed in
 `frontend/static/js/squads/pipeline_model.js` so the builder can offer it. See
 [README_conscientia_steps.md](README_conscientia_steps.md).

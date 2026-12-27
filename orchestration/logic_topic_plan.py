@@ -10,7 +10,7 @@ the plan, and the value is how many exact calls one of its tasks can run. The pl
 4. a TOPIC PLAN text pasted in the request.
 
 A plan is read back from the run's archived result (``last_work``), not from its tool results, which
-live only in memory. ``build_topic_plan.parse`` reads the text build() wrote, so no model writes a call
+live only in memory. ``topic_plan_text.parse`` reads the text build() wrote, so no model writes a call
 or a URL here either.
 
 The module has two parts:
@@ -416,7 +416,7 @@ def role_of(roles: dict[str, str], agent: str) -> str:
 
 def request_plan(query: str) -> dict[str, Any]:
     """The plan of a request with no topic plan: one subtopic, S0, searched in general, factual and scholarly
-    sources, in the same shape as build_topic_plan.parse()."""
+    sources, in the same shape as topic_plan_text.parse()."""
     text = " ".join(str(query or "").split())
     phrase = " ".join(text.split()[:REQUEST_PHRASE_WORDS]) or "the request"
     calls = [{**call, "text": conscientia_steps.topic_call_text(call)}

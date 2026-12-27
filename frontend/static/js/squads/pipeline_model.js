@@ -323,18 +323,54 @@ export const CONSCIENTIA_STEPS = {
     name: 'Save to file',
     role: 'Conscientia step: saves the previous step’s full result as a .txt file in squad_reports/, named from the user’s request and today’s date.',
   },
-  // The three below are standalone Python modules in conscientia_steps/ (their SUMMARY says the same).
-  'build-references': {
-    name: 'Build references',
-    role: 'Conscientia step: writes the REFERENCES list in code from the tools’ data (APA 7) and corrects the in-text citations to match it.',
+  // The steps below are standalone Python modules in conscientia_steps/steps/ (their SUMMARY says the same).
+  'execute-search-queries': {
+    name: 'Run web searches',
+    role: 'Conscientia step: searches the web for each search string, one on each line, and passes on the web addresses found, each one once.',
   },
-  'check-citations': {
-    name: 'Check citations',
-    role: 'Conscientia step: checks every reference’s DOI or URL against what the tools returned in this run, finds references listed twice and in-text citations with no reference; on a failure the writer is sent back with the problems.',
+  'fetch-and-parse-url': {
+    name: 'Save web pages',
+    role: 'Conscientia step: downloads web pages, takes the readable text out of each and saves it as a file in the scratch folder.',
   },
-  'build-topic-plan': {
-    name: 'Build topic plan',
-    role: 'Conscientia step: builds the topic plan in code from the accepted breakdown and source choices (search phrases, sources, exact calls, suggested URLs) and sends the source planner back for subtopics without sources.',
+  'parse-pdf-document': {
+    name: 'Read a PDF',
+    role: 'Conscientia step: reads a PDF from the web or the workspace folder page by page and passes on its passages with their page numbers.',
+  },
+  'chunk-passages': {
+    name: 'Number the passages',
+    role: 'Conscientia step: cuts text into a numbered list of passages (1 to 10, each with a to j) that an agent can pick from. When the text is long, the passages closest to the request stay.',
+  },
+  'create-file': {
+    name: 'Create a file',
+    role: 'Conscientia step: writes the latest text, word for word, to the file named in the task. An existing file is only replaced when the task says so.',
+  },
+  'read-and-inspect-file': {
+    name: 'Read a file',
+    role: 'Conscientia step: reads a text file, or only some of its lines, or only its size, line count and row count, and passes that on.',
+  },
+  'append-log-entry': {
+    name: 'Add to a log',
+    role: 'Conscientia step: adds the Lead’s note as one dated line at the end of a log file, and never changes older lines.',
+  },
+  'archive-delete-file': {
+    name: 'Clean up files',
+    role: 'Conscientia step: moves files to the archive folder, or deletes them when they are scratch files. Other files can’t be deleted.',
+  },
+  'knowledge-index': {
+    name: 'Add to knowledge',
+    role: 'Conscientia step: adds the latest passages, text or files to the squad’s knowledge branch, one document for each source, so later runs can search them.',
+  },
+  'contract-validator': {
+    name: 'Check the handoff',
+    role: 'Conscientia step: checks that the box before it gives the kind of data the box after it takes, and stops the run when it doesn’t.',
+  },
+  'check-evidence': {
+    name: 'Check the evidence',
+    role: 'Conscientia step: checks that every passage the agent picked exists and that every quote is in it word for word. On a failure the agent is sent back with the problems.',
+  },
+  'assemble-deliverable': {
+    name: 'Build the report',
+    role: 'Conscientia step: builds the report from the quotes that passed the evidence check, each with its source number, page and address. No model writes any of it.',
   },
 };
 

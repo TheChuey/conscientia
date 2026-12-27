@@ -21,13 +21,20 @@ from tools.logic_tools import (
 from tools.schemas_tools import RegisterToolRequest, ToolPromptRequest, ToolTitleRequest, UpdateToolRequest
 
 __all__ = ["ToolConflictError", "ToolNotFoundError", "ToolReadOnlyError", "ask_user_window", "code_change_preview",
-           "research_checks", "router", "tool_registry", "workspace_files"]
+           "research_checks", "router", "web_documents", "tool_registry", "workspace_files"]
 
 
 def research_checks():
     """The plugin module tools/research_checks.py (check_web_lines, accepted_sources, accepted_notes, ...),
     taken at call time for the same reason as ask_user_window: the catalog may re-execute plugin files."""
     from tools import research_checks as current
+
+    return current
+
+
+def web_documents():
+    """The plugin module tools/web_tools.py (fetch_document, pdf_raw_pages), taken at call time like research_checks."""
+    from tools import web_tools as current
 
     return current
 
