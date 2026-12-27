@@ -29,9 +29,9 @@ canvas and code generator are for non-commercial use.
 - A box that uses files has a **Folder** in its side panel. Paste a Windows path or choose **Browse**. Left empty, it uses the
   folder set in **Files**. A tool of an agent can have its own folder. A box can't reach anything outside its folder.
 - **Lead's lines** shows the lines from the Lead to every box. Selecting the Lead or a box shows them too.
-- The magnifier on a part, step or tool, or **Look inside** in its side panel, opens a large window with its stages in order, which ones are code and
-  which one asks the model, the file behind each stage, and what uses it. **Code** opens the code of a stage, **Model** opens
-  what the model is told.
+- The magnifier on a part, step or tool, or **Look inside** in its side panel, opens a large window with its stages in order,
+  which ones are code and which one asks the model, the file behind each stage, and what uses it. The code and what the model is
+  told show at once. **Code** and **Model** hide them or show them again. Press Escape or choose **Close** to go back.
 - Parts that come with Conscientia can't be changed. **Make a copy** makes one that can: change a file and choose **Save**. A change
   that would stop the part from loading is refused, and the tests saved with the part run after each save.
 - A copy is a folder in `library/agents`. **Delete** moves it to `library/.trash`. It is refused while something uses the copy.
