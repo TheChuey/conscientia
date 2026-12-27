@@ -3,8 +3,6 @@ import { useEffect, useState } from "react"
 import { CompressOutlined, ExpandOutlined } from "@ant-design/icons"
 import { Button } from "antd"
 
-import { useAppearance } from "../contexts/appearanceContext"
-
 const MIN_SIZE = 260
 const KEY_STEP = 40
 
@@ -24,13 +22,12 @@ function SizablePane({edge, name, title, defaultSize=null, maxShare, large, onLa
 
     const savedAs = `conscientia-size-${name}`
     const [size, setSize] = useState(() => Number(localStorage.getItem(savedAs)) || defaultSize)
-    const zoom = useAppearance().textSize / 100 // the sizes are the ones before the zoom of the panel
 
     const isRight = edge === "right"
 
     const resize = (wanted) => {
         const screen = isRight ? window.innerWidth : window.innerHeight
-        const changed = Math.round(Math.max(Math.min(MIN_SIZE, screen * maxShare / zoom), Math.min(wanted, screen * maxShare / zoom)))
+        const changed = Math.round(Math.max(Math.min(MIN_SIZE, screen * maxShare), Math.min(wanted, screen * maxShare)))
         setSize(changed)
         localStorage.setItem(savedAs, changed)
     }
@@ -38,7 +35,7 @@ function SizablePane({edge, name, title, defaultSize=null, maxShare, large, onLa
     const drag = (event) => {
         if (!event.currentTarget.hasPointerCapture(event.pointerId)) return
         const {right, bottom} = event.currentTarget.parentElement.getBoundingClientRect()
-        resize((isRight ? right - event.clientX : bottom - event.clientY) / zoom)
+        resize(isRight ? right - event.clientX : bottom - event.clientY)
     }
 
     const resizeWithKeyboard = (event) => {
@@ -46,7 +43,7 @@ function SizablePane({edge, name, title, defaultSize=null, maxShare, large, onLa
         if (!direction) return
         event.preventDefault()
         const {width, height} = event.currentTarget.parentElement.getBoundingClientRect()
-        resize((isRight ? width : height) / zoom + direction * KEY_STEP)
+        resize((isRight ? width : height) + direction * KEY_STEP)
     }
 
     useEffect(() => {
@@ -59,8 +56,12 @@ function SizablePane({edge, name, title, defaultSize=null, maxShare, large, onLa
         return () => window.removeEventListener("keydown", closeWithKey)
     }, [large, onLargeChange])
 
-    const limit = `calc(${maxShare * 100}${isRight ? "vw" : "vh"} / var(--pane-zoom))`
-    const sized = isRight ? {width: size, maxWidth: limit} : size ? {height: size, maxHeight: limit} : {maxHeight: "calc(34vh / var(--pane-zoom))"}
+    // the panel takes the same room on the screen at every text size, so larger text never covers what is next to it
+    const onScreen = (length) => `calc(${length} / var(--pane-zoom))`
+    const limit = onScreen(`${maxShare * 100}${isRight ? "vw" : "vh"}`)
+    const sized = isRight ? {width: onScreen(`${size}px`), maxWidth: limit} 
+                    : size ? {height: onScreen(`${size}px`), maxHeight: limit} 
+                    : {minHeight: onScreen("150px"), maxHeight: onScreen("34vh / var(--pane-zoom)")}
 
     return (
         <>

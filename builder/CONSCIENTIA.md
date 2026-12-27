@@ -20,7 +20,7 @@ To run the builder on its own, run `npm install` once in this folder, then `npm 
 - **Preview** runs the window as a real Python app on this computer, and opens it again about two seconds after each change to
   the design. It uses the Python that runs Conscientia, so that one needs `customtkinter`. If something is missing, the builder
   shows the command that installs it.
-- The two **A** buttons change the text size of the side panels. The moon turns on night mode. The browser remembers both. The
+- The two **A** buttons change the text size of the side panels, which keep their size on the screen. The moon turns on night mode. The browser remembers both. The
   window on the canvas keeps its own colors, because those are what the exported window looks like.
 - **Export code** downloads the window as Python. Run `pip install -r requirements.txt`, then `python main.py`.
 
