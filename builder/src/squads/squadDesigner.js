@@ -64,7 +64,7 @@ function NameDialog({dialog, onClose}){
 /**
  * the screen to draw a squad from parts, steps, agents and tools, and to test it
  */
-function SquadDesigner({squadId, squads, onSaved, onDeleted, onDirtyChange, onSquadChange}){
+function SquadDesigner({squadId, squads, onSaved, onDeleted, onDirtyChange, onSquadChange, shownRun, onRunShown}){
 
     const [catalog, setCatalog] = useState(EMPTY_CATALOG)
     const [squad, setSquad] = useState(null)
@@ -118,6 +118,16 @@ function SquadDesigner({squadId, squads, onSaved, onDeleted, onDirtyChange, onSq
         return () => { current = false }
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [squadId])
+
+    // a run from the list of test runs, once its squad is open
+    const runIsReady = Boolean(shownRun) && squad?.id === shownRun.squad_id
+    useEffect(() => {
+        if (!runIsReady) return
+        setQuery(shownRun.query)
+        squadRun.open(shownRun)
+        onRunShown()
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [runIsReady])
 
     // Conscientia has the rules, so a changed squad is sent to it
     const toCheckText = squad && JSON.stringify(toCheck(squad))

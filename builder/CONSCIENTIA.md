@@ -9,6 +9,12 @@ canvas and code generator are for non-commercial use.
 
 - The **squad menu** at the top left lists your Conscientia squads. **Test squad** runs the chosen one and shows its
   progress and result. The customtk and tkinter menu is at the top right.
+- **Test runs** lists the runs of every squad, also after a restart. Start a run there, follow it, stop it, run the same request
+  again or delete it. Conscientia runs one squad at a time, so the others wait. The number on the button counts the runs that
+  are waiting or running. **Show on the drawing** opens the run's squad with the data that went over its arrows. Conscientia
+  keeps the newest 300 runs.
+- **Run Inspector** opens a run in Conscientia's Run Inspector, in its own browser tab. The button is in **Test runs** and next to
+  **Run** and **Stop** wherever a squad is tested.
 - **Window** and **Squad** switch between designing a GUI and designing a squad.
 - **Parts** lists your Conscientia parts. Drag one onto the window.
 - **Files** sets the folder that Conscientia reads files from. It changes the same setting as Conscientia's own File Manager.
