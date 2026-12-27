@@ -20,16 +20,11 @@ python -m pip install -r requirements.txt
 python server.py
 ```
 
-In a second PowerShell window:
+This starts both halves. The first time, it also installs the builder's libraries, which can take a few minutes. When the
+window says `Builder: ready`, open [http://localhost:3000](http://localhost:3000).
+[builder/CONSCIENTIA.md](builder/CONSCIENTIA.md) explains its screens. Ctrl+C stops both halves.
 
-```powershell
-cd builder
-npm install
-npm run start:conscientia
-```
-
-The two install commands are needed only the first time. Then open the builder at
-[http://localhost:3000](http://localhost:3000). [builder/CONSCIENTIA.md](builder/CONSCIENTIA.md) explains its screens.
+The `pip install` command is needed only the first time and after updates that change `requirements.txt`.
 
 Conscientia's own pages are at [http://127.0.0.1:8000](http://127.0.0.1:8000). Configure `PROJECT_MANAGER_HOST` and
 `PROJECT_MANAGER_PORT` to change the default host and port.
@@ -71,6 +66,7 @@ and component rules.
 | `file_manager/`, `editor/` | Sandboxed workspace operations and read-only file viewing |
 | `ragMemory/`, `scratchpadMemory/` | Knowledge retrieval and run-scoped memory |
 | `builder/` | The drag-and-drop builder |
+| `builder_launcher/` | Starts and stops the builder with `server.py` |
 | `app_preview/` | Runs the window designed in the builder, for its Preview button |
 | `window_designs/` | Saves the windows designed in the builder, in `library/windows/` |
 | `app_documentation/` | Only the lessons learned and the blueprint of the app |
