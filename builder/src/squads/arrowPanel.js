@@ -1,7 +1,8 @@
 import { Button, Collapse, Tag } from "antd"
 
 import { FINISH, LEAD, exchangesFor, nodeName } from "./model"
-import { LEVELS, dataLabel } from "./squadCanvas"
+import { dataOf, guideOf } from "./guide"
+import { LEVELS } from "./levels"
 import { Data, Values } from "./values"
 
 const TASK_COLORS = {done: "green", failed: "red", timed_out: "red", cancelled: "default", incomplete: "orange"}
@@ -74,11 +75,12 @@ function Exchange({squad, exchange}){
     )
 }
 
-const EndOfArrow = ({title, name, data}) => (
+const EndOfArrow = ({title, name, data, shown=dataOf(data.kind)}) => (
     <Section title={title}>
         <div className="tw-text-sm">
-            {name} <Tag className="tw-ml-1">{dataLabel(data.kind)}</Tag>
+            {name} <Tag className="tw-ml-1">{shown.label}</Tag>
             <div className="tw-text-gray-600">{data.description}</div>
+            {shown.example && <div className="tw-text-gray-600 tw-whitespace-pre-wrap tw-break-words">Example: {shown.example}</div>}
         </div>
     </Section>
 )
@@ -112,8 +114,10 @@ function ArrowPanel({squad, arrow, check, payload, finalAnswer, onRemove}){
                     {check?.loop && <div>This arrow is part of a loop. It can repeat until a box reaches its Most runs.</div>}
                 </div>}
 
-            {check && <EndOfArrow title="Sends" name={nodeName(squad, from)} data={check.gives} />}
-            {check && <EndOfArrow title="Takes" name={target} data={check.takes} />}
+            {check && <EndOfArrow title="Sends" name={nodeName(squad, from)} data={check.gives} 
+                                    shown={squad.members[from] && guideOf(squad.members[from]).gives} />}
+            {check && <EndOfArrow title="Takes" name={target} data={check.takes} 
+                                    shown={squad.members[to] && guideOf(squad.members[to]).takes} />}
             {check && to !== FINISH && 
                 <div className="tw-text-sm tw-text-gray-600">{target} also gets a task written by the Lead.</div>}
 

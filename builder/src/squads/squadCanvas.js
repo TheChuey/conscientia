@@ -1,18 +1,15 @@
 import { useEffect, useRef, useState } from "react"
 
-import { BOX_BUTTONS, KIND_ICONS, KIND_NAMES, functionIcon } from "./symbols"
+import { dataLabel, guideOf } from "./guide"
+import { DataLine } from "./inOut"
+import { LEVELS } from "./levels"
+import { BOX_BUTTONS, KIND_NAMES, functionIcon } from "./symbols"
 import { routeArrows } from "./routes"
 import { AREA, FINISH, LEAD, START, exchangesFor, flagsFor } from "./model"
 
-const NODE = {width: 172, height: 84}
+const NODE = {width: 196, height: 134}
+const LEAD_BOX = {width: 172, height: 84}
 const END = {width: 84, height: 40}
-
-export const LEVELS = {
-    ok: {color: "var(--level-ok)", sign: "✓", label: "Works"},
-    check: {color: "var(--level-check)", sign: "!", label: "Check"},
-    break: {color: "var(--level-break)", sign: "✕", label: "Will break"},
-    unknown: {color: "var(--level-unknown)", sign: "?", label: "Not checked yet"}
-}
 
 const KINDS = {
     part: "tw-border-blue-500 tw-bg-blue-50",
@@ -23,47 +20,59 @@ const KINDS = {
 
 const STATUS = {running: "Running...", done: "Done", failed: "Failed", timed_out: "Timed out", cancelled: "Cancelled"}
 
-export const dataLabel = (kind) => (kind || "data").replace(/_/g, " ")
-
-const sizeOf = (id) => id === START || id === FINISH ? END : NODE
-
 const clamp = (value, max) => Math.max(50, Math.min(max - 30, value))
 
 /**
  * the drawing of a squad: nodes to move and connect, and arrows to click
  */
-function SquadCanvas({squad, checks, payload, taskStatus, selected, showLead, onSelect, onOpen, onMove, onConnect, onDropItem}){
+function SquadCanvas({squad, checks, payload, taskStatus, selected, showLead, onSelect, onOpen, onMove, onConnect, onTryConnect, onDropItem}){
 
     const area = useRef(null)
     const gesture = useRef(null) // the node being moved or the arrow being drawn
     const [drawn, setDrawn] = useState(null) // the end of the arrow being drawn
+    const [fits, setFits] = useState(null) // while an arrow is drawn: how well each box can take it, by id
+    const [over, setOver] = useState(null) // the box the arrow is held over
     const frame = useRef(null)
     const [scale, setScale] = useState(1)
 
     // the whole squad fits the width of the screen, down to the size where boxes stay readable
     useEffect(() => {
         const observer = new ResizeObserver(([{contentRect}]) => {
-            if (contentRect.width) setScale(Math.max(1, Math.min(1.6, contentRect.width / AREA.width)))
+            if (contentRect.width) setScale(Math.max(1.1, Math.min(1.6, contentRect.width / AREA.width)))
         })
         observer.observe(frame.current)
         return () => observer.disconnect()
     }, [])
 
-    const at = (id) => ({x: squad.layout[id].x * scale, y: squad.layout[id].y * scale})
+    // the boxes are taller than the ones the positions were made for
+    const scaleY = Math.max(1.35, scale)
+
+    const sizeOf = (id) => id === START || id === FINISH ? END : id === squad.lead.id ? LEAD_BOX : NODE
+
+    const at = (id) => ({x: squad.layout[id].x * scale, y: squad.layout[id].y * scaleY})
 
     const pointIn = ({clientX, clientY}) => {
         const {left, top} = area.current.getBoundingClientRect()
         return {x: clientX - left, y: clientY - top}
     }
 
-    const toLayout = ({x, y}) => ({x: clamp(x / scale, AREA.width), y: clamp(y / scale, AREA.height)})
+    const toLayout = ({x, y}) => ({x: clamp(x / scale, AREA.width), y: clamp(y / scaleY, AREA.height)})
+
+    const nodeAt = ({clientX, clientY}) => document.elementFromPoint(clientX, clientY)?.closest("[data-node]")?.dataset.node
 
     useEffect(() => {
         const move = (event) => {
             const {current} = gesture
             if (!current) return
             const point = pointIn(event)
-            if (current.type === "connect") return setDrawn(point)
+            if (current.type === "connect") {
+                setOver(nodeAt(event))
+                // the drawing moves along when the arrow is held at its edge
+                const {left, right} = frame.current.getBoundingClientRect()
+                if (event.clientX > right - 30) frame.current.scrollLeft += 20
+                if (event.clientX < left + 30) frame.current.scrollLeft -= 20
+                return setDrawn(point)
+            }
             if (!current.moved && Math.hypot(point.x - current.start.x, point.y - current.start.y) < 4) return
             current.moved = true
             onMove(current.id, toLayout({x: point.x - current.offset.x, y: point.y - current.offset.y}))
@@ -73,7 +82,9 @@ function SquadCanvas({squad, checks, payload, taskStatus, selected, showLead, on
             gesture.current = null
             if (current?.type !== "connect") return
             setDrawn(null)
-            const target = document.elementFromPoint(event.clientX, event.clientY)?.closest("[data-node]")?.dataset.node
+            setFits(null)
+            setOver(null)
+            const target = nodeAt(event)
             if (target) onConnect(current.id, target)
         }
         window.addEventListener("pointermove", move)
@@ -96,23 +107,27 @@ function SquadCanvas({squad, checks, payload, taskStatus, selected, showLead, on
         event.stopPropagation()
         gesture.current = {type: "connect", id}
         setDrawn(pointIn(event))
+        onTryConnect(id).then(found => {
+            // the arrow can be let go before the answer is here
+            if (gesture.current?.type === "connect" && gesture.current.id === id) setFits(found)
+        })
     }
 
     /**
-     * what a node is, in a symbol and a name, and the buttons that open its details
+     * the name of the Lead and the buttons that open its details
      */
-    const face = (id, name, kind, icon, note, buttons, select) => (
+    const leadFace = ({id, name}) => (
         <>
             <div className="tw-flex tw-gap-2 tw-place-items-center tw-min-w-0">
-                <span className="tw-text-xl">{icon}</span>
+                <span className="tw-text-xl">{functionIcon("lead")}</span>
                 <span className="tw-flex tw-flex-col tw-min-w-0 tw-text-left">
                     <b className="tw-truncate" title={name}>{name}</b>
-                    <span className="tw-text-xs tw-opacity-70">{kind !== "lead" && KIND_ICONS[kind]} {note}</span>
+                    <span className="tw-text-xs tw-opacity-70">picks who runs next</span>
                 </span>
             </div>
             <div className="tw-flex tw-gap-1 tw-mt-1">
-                {buttons.map(({tab, label}) => (
-                    <button key={tab} type="button" onPointerDown={(e) => e.stopPropagation()} onClick={() => onSelect({...select, tab})}
+                {BOX_BUTTONS.lead.map(({tab, label}) => (
+                    <button key={tab} type="button" onPointerDown={(e) => e.stopPropagation()} onClick={() => onSelect({type: "lead", tab})}
                             data-open={`${id} ${tab}`}
                             className="tw-flex-1 tw-px-1 tw-py-[1px] tw-text-xs tw-rounded tw-border-solid tw-border-[1px] tw-border-gray-400
                                         tw-bg-white tw-text-gray-800 tw-cursor-pointer hover:tw-border-blue-500 hover:tw-text-blue-600">
@@ -122,6 +137,36 @@ function SquadCanvas({squad, checks, payload, taskStatus, selected, showLead, on
             </div>
         </>
     )
+
+    /**
+     * the face of a part, step or agent: its name, what it does, what goes in and what comes out
+     */
+    const memberFace = (member) => {
+        const {id, name, kind} = member
+        const {takes, does, gives} = guideOf(member)
+        const [first] = BOX_BUTTONS[kind]
+        const open = (tab, content, className) => (
+            <button key={tab} type="button" onPointerDown={(e) => e.stopPropagation()} onClick={() => onSelect({type: "node", id, tab})} data-open={`${id} ${tab}`}
+                    className={`tw-border-solid tw-border-[1px] tw-border-gray-300 tw-bg-white tw-text-gray-800 tw-rounded tw-cursor-pointer
+                                hover:tw-border-blue-500 ${className}`}>
+                {content}
+            </button>
+        )
+        return (
+            <div className="tw-flex tw-flex-col tw-gap-1 tw-min-w-0">
+                <div className="tw-flex tw-gap-1.5 tw-place-items-center tw-min-w-0">
+                    <span className="tw-text-lg tw-leading-none" title={KIND_NAMES[kind]}>{functionIcon(kind, id)}</span>
+                    <b className="tw-truncate tw-flex-1" title={name}>{name}</b>
+                    {first && open(first.tab, first.label, "tw-shrink-0 tw-px-1 tw-text-[11px]")}
+                </div>
+                <span className="tw-text-xs tw-leading-tight tw-h-[30px] tw-line-clamp-2" title={does}>
+                    {STATUS[taskStatus[id]] ? <b>{STATUS[taskStatus[id]]}</b> : kind === "missing" ? KIND_NAMES.missing : does || KIND_NAMES[kind]}
+                </span>
+                {kind !== "missing" && open("in", <DataLine side="In" label={takes.label} />, "tw-px-0.5 tw-py-[1px]")}
+                {kind !== "missing" && open("out", <DataLine side="Out" label={gives.label} />, "tw-px-0.5 tw-py-[1px]")}
+            </div>
+        )
+    }
 
     const openWithKeyboard = (selection) => (event) => {
         if (event.key === "Enter" || event.key === " ") {
@@ -141,12 +186,20 @@ function SquadCanvas({squad, checks, payload, taskStatus, selected, showLead, on
     const box = (id, className, content, connectable=true) => {
         const {width, height} = sizeOf(id)
         const {x, y} = at(id)
+        const fit = fits?.[id]
         return (
             <div key={id} data-node={id} onPointerDown={grab(id)} onDoubleClick={id === START || id === FINISH ? undefined : onOpen}
                     className={`tw-absolute tw-box-border tw-flex tw-flex-col tw-place-content-center tw-px-2
                                 tw-border-solid tw-border-2 tw-select-none tw-cursor-move tw-touch-none tw-text-sm ${className}`}
-                    style={{left: x - width / 2, top: y - height / 2, width, height}}>
+                    style={{left: x - width / 2, top: y - height / 2, width, height, 
+                            ...(fit && {boxShadow: `0 0 0 ${over === id ? 6 : 3}px ${LEVELS[fit.level].color}`})}}>
                 {content}
+                {fit && 
+                    <b className="tw-absolute tw-left-1/2 tw-top-[-13px] tw-translate-x-[-50%] tw-z-10 tw-whitespace-nowrap tw-rounded-full tw-bg-white tw-px-2 
+                                    tw-text-xs tw-leading-5 tw-border-solid tw-border-[1px] tw-pointer-events-none" 
+                            style={{color: LEVELS[fit.level].color, borderColor: LEVELS[fit.level].color}} data-fit={fit.level}>
+                        {LEVELS[fit.level].sign} {LEVELS[fit.level].fit}
+                    </b>}
                 {connectable && 
                     <span onPointerDown={connect(id)} title="Drag to another box to connect them" data-connect={id}
                             className="tw-absolute tw-right-[-9px] tw-top-1/2 tw-translate-y-[-50%] tw-w-[16px] tw-h-[16px] tw-box-border
@@ -158,6 +211,8 @@ function SquadCanvas({squad, checks, payload, taskStatus, selected, showLead, on
 
     const isSelected = (type, from, to) => selected?.type === type && selected.from === from && selected.to === to
 
+    const labelOf = (from, check) => squad.members[from] && squad.members[from].kind !== "missing" ? guideOf(squad.members[from]).gives.label : dataLabel(check?.gives.kind)
+
     const arrows = squad.edges.map(([from, to]) => {
         const check = checks.find(arrow => arrow.from === from && arrow.to === to)
         const flags = flagsFor(payload, {from, to}).length
@@ -165,7 +220,7 @@ function SquadCanvas({squad, checks, payload, taskStatus, selected, showLead, on
             from, to, check, flags,
             level: LEVELS[check?.level || "unknown"],
             runs: to === FINISH ? 0 : exchangesFor(payload, {from, to}).length,
-            labelWidth: (from === to ? 7 : dataLabel(check?.gives.kind).length) * 7 + (flags ? 120 : 45)
+            labelWidth: (from === to ? 7 : labelOf(from, check).length) * 7 + (flags ? 120 : 45)
         }
     })
 
@@ -173,7 +228,7 @@ function SquadCanvas({squad, checks, payload, taskStatus, selected, showLead, on
                                         .map(id => [id, {...at(id), ...sizeOf(id)}]))
     // an arrow from a box to itself is a label on the box's lower edge
     const loopLabel = (id) => ({x: boxes[id].x, y: boxes[id].y + NODE.height / 2 + 12})
-    const routes = routeArrows(arrows, boxes, AREA.height * scale, 
+    const routes = routeArrows(arrows, boxes, AREA.height * scaleY, 
                                 arrows.filter(({from, to}) => from === to).map(({from}) => ({...loopLabel(from), width: 94, height: 22})))
 
     // with an arrow selected the others step back
@@ -189,8 +244,15 @@ function SquadCanvas({squad, checks, payload, taskStatus, selected, showLead, on
     const nameOf = (id) => squad.members[id]?.name || id
 
     return (
+        <div className="tw-relative tw-flex-1 tw-min-h-0 tw-flex">
+        {drawn && gesture.current?.type === "connect" && 
+            <div className="tw-absolute tw-z-20 tw-top-2 tw-left-1/2 tw-translate-x-[-50%] tw-w-[min(560px,90%)] tw-p-2 tw-text-sm tw-text-center tw-rounded-md 
+                            tw-bg-white tw-shadow-lg tw-border-solid tw-border-[1px] tw-border-gray-300 tw-pointer-events-none" data-connect-help>
+                <b>{nameOf(gesture.current.id)} sends {labelOf(gesture.current.id, {gives: {kind: "request"}})}.</b>
+                <div>{fits?.[over]?.message || "Let go on a box marked ✓."}</div>
+            </div>}
         <div ref={frame} className="tw-relative tw-flex-1 tw-overflow-auto tw-bg-white" onDragOver={(e) => e.preventDefault()} onDrop={drop}>
-            <div ref={area} className="tw-relative" style={{width: AREA.width * scale, height: AREA.height * scale,
+            <div ref={area} className="tw-relative" style={{width: AREA.width * scale, height: AREA.height * scaleY,
                         backgroundImage: "radial-gradient(var(--squad-dot) 1px, transparent 1px)", backgroundSize: "20px 20px"}}
                     onPointerDown={(e) => { if (e.target === area.current) onSelect(null) }}>
 
@@ -206,7 +268,7 @@ function SquadCanvas({squad, checks, payload, taskStatus, selected, showLead, on
 
                     {leadLines.map(id => {
                         const from = at(squad.lead.id), to = at(id)
-                        const line = {x1: from.x, y1: from.y + NODE.height / 2, x2: to.x, y2: to.y - NODE.height / 2}
+                        const line = {x1: from.x, y1: from.y + LEAD_BOX.height / 2, x2: to.x, y2: to.y - NODE.height / 2}
                         const active = isSelected("lead-line", LEAD, id)
                         const select = {type: "lead-line", from: LEAD, to: id}
                         return (
@@ -238,11 +300,11 @@ function SquadCanvas({squad, checks, payload, taskStatus, selected, showLead, on
                 {box(FINISH, "tw-rounded-full tw-border-gray-500 tw-bg-gray-100 tw-font-medium tw-text-center", FINISH, false)}
                 {box(squad.lead.id, `tw-rounded-md tw-border-gray-700 tw-bg-gray-800 tw-text-white 
                                     ${selected?.type === "lead" ? "tw-shadow-xl" : ""}`, 
-                    face(squad.lead.id, squad.lead.name, "lead", functionIcon("lead"), "picks who runs next", BOX_BUTTONS.lead, {type: "lead"}), false)}
+                    leadFace(squad.lead), false)}
 
-                {Object.values(squad.members).map(({id, name, kind}) => box(id, 
-                    `tw-rounded-md ${KINDS[kind]} ${selected?.type === "node" && selected.id === id ? "tw-shadow-xl" : "tw-shadow-sm"}`,
-                    face(id, name, kind, functionIcon(kind, id), STATUS[taskStatus[id]] || KIND_NAMES[kind], BOX_BUTTONS[kind], {type: "node", id})))}
+                {Object.values(squad.members).map((member) => box(member.id, 
+                    `tw-rounded-md ${KINDS[member.kind]} ${selected?.type === "node" && selected.id === member.id ? "tw-shadow-xl" : "tw-shadow-sm"}`,
+                    memberFace(member)))}
 
                 {arrows.map(({from, to, check, level, runs, flags}) => (
                     <button key={`${from} ${to}`} type="button" onClick={() => onSelect({type: "arrow", from, to})}
@@ -253,11 +315,12 @@ function SquadCanvas({squad, checks, payload, taskStatus, selected, showLead, on
                                         ${isSelected("arrow", from, to) ? "tw-shadow-lg tw-font-medium" : ""}`}
                             style={{left: labelAt(from, to).x, top: labelAt(from, to).y, color: level.color, borderColor: level.color, 
                                     opacity: faded(from, to)}}>
-                        {level.sign} {from === to ? "↻ again" : dataLabel(check?.gives.kind)}{runs > 1 && ` ×${runs}`}
+                        {level.sign} {from === to ? "↻ again" : labelOf(from, check)}{runs > 1 && ` ×${runs}`}
                         {flags > 0 && <span className="tw-ml-1 tw-bg-red-600 tw-text-white tw-rounded-full tw-px-1">{flags} to check</span>}
                     </button>
                 ))}
             </div>
+        </div>
         </div>
     )
 }

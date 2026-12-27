@@ -137,14 +137,15 @@ function toPath(points){
 
 /**
  * the place on the line where a label covers the least
+ * @param {number} above - how far over the line a label is clear of the boxes at its ends
  */
-function placeLabel(points, label, boxes, labels, taken){
+function placeLabel(points, label, boxes, labels, taken, above){
     const options = segmentsOf(points).flatMap(segment => [0.5, 0.35, 0.65, 0.2, 0.8].flatMap(part => {
         const x = segment[0].x + part * (segment[1].x - segment[0].x)
         const y = segment[0].y + part * (segment[1].y - segment[0].y)
         const length = Math.hypot(segment[1].x - segment[0].x, segment[1].y - segment[0].y)
         // on the line, or above a line that is too short for it
-        return [{x, y, off: 0, length}, ...(isFlat(segment) ? [{x, y: y - 58, off: 1, length}] : [])]
+        return [{x, y, off: 0, length}, ...(isFlat(segment) ? [{x, y: y - above, off: 1, length}] : [])]
     }))
     const covers = (at, box, margin) => meets([at.x - label.width / 2, at.x + label.width / 2], [box.x - box.width / 2, box.x + box.width / 2], margin) &&
         meets([at.y - label.height / 2, at.y + label.height / 2], [box.y - box.height / 2, box.y + box.height / 2], margin)
@@ -185,7 +186,7 @@ export function routeArrows(arrows, boxes, height, obstacles=[]){
         const own = segmentsOf(points)
         const size = {width: arrow.labelWidth, height: 22}
         const {x, y} = placeLabel(points, size, all, labels, taken.filter(segment => 
-            !own.some(([a, b]) => a === segment[0] && b === segment[1])))
+            !own.some(([a, b]) => a === segment[0] && b === segment[1])), Math.max(boxes[arrow.from].height, boxes[arrow.to].height) / 2 + 16)
         labels.push({x, y, ...size})
         return [`${arrow.from} ${arrow.to}`, {path: toPath(points), label: {x, y}}]
     }))

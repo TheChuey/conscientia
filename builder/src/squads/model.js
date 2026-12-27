@@ -96,9 +96,9 @@ function fromNode(node, settings){
  */
 export function freePlace(layout){
     const boxes = Object.entries(layout).map(([id, spot]) => ({...spot, room: id === START || id === FINISH ? 140 : 190}))
-    for (const y of [290, 395, 185]){
+    for (const y of [290, 410, 170]){
         for (const x of [235, 450, 665]){
-            if (!boxes.some(box => Math.abs(box.x - x) < box.room && Math.abs(box.y - y) < 95)) return {x, y}
+            if (!boxes.some(box => Math.abs(box.x - x) < box.room && Math.abs(box.y - y) < 110)) return {x, y}
         }
     }
     return {x: 235 + (boxes.length % 4) * 143, y: 475}
@@ -123,7 +123,7 @@ function arrange(ids, edges, layout, leadId){
     const place = (id, column) => {
         if (placed[id]) return
         rows[column] = (rows[column] || 0) + 1
-        placed[id] = {x: 70 + column * (AREA.width - 140) / columns, y: 290 + (rows[column] - 1) * 90}
+        placed[id] = {x: 70 + column * (AREA.width - 140) / columns, y: 290 + (rows[column] - 1) * 120}
     }
     place(START, 0)
     ids.forEach(id => place(id, depth[id] || 1))
