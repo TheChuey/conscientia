@@ -33,7 +33,7 @@ To run the builder on its own, run `npm install` once in this folder, then `npm 
 - A box that uses files has a **Folder** in its side panel. Paste a Windows path or choose **Browse**. Left empty, it uses the
   folder set in **Files**. A tool of an agent can have its own folder. A box can't reach anything outside its folder.
 - **Lead's lines** shows the lines from the Lead to every box. Selecting the Lead or a box shows them too.
-- The magnifier on a part, step or tool, or **Look inside** in its side panel, shows its stages in order, which ones are code and
+- The magnifier on a part, step or tool, or **Look inside** in its side panel, opens a large window with its stages in order, which ones are code and
   which one asks the model, the file behind each stage, and what uses it. **Code** opens the code of a stage, **Model** opens
   what the model is told.
 - Parts that come with Conscientia can't be changed. **Make a copy** makes one that can: change a file and choose **Save**. A change
