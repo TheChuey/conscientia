@@ -3,11 +3,11 @@ import { useEffect, useRef, useState } from "react"
 import { dataLabel, guideOf } from "./guide"
 import { DataLine } from "./inOut"
 import { LEVELS } from "./levels"
-import { BOX_BUTTONS, KIND_NAMES, functionIcon } from "./symbols"
+import { BOX_BUTTONS, KIND_ICONS, KIND_NAMES, KIND_NOTES, functionIcon } from "./symbols"
 import { routeArrows } from "./routes"
 import { AREA, FINISH, LEAD, START, exchangesFor, flagsFor } from "./model"
 
-const NODE = {width: 196, height: 134}
+const NODE = {width: 196, height: 150}
 const LEAD_BOX = {width: 172, height: 84}
 const END = {width: 84, height: 40}
 
@@ -159,8 +159,12 @@ function SquadCanvas({squad, checks, payload, taskStatus, selected, showLead, on
                     <b className="tw-truncate tw-flex-1" title={name}>{name}</b>
                     {first && open(first.tab, first.label, "tw-shrink-0 tw-px-1 tw-text-[11px]")}
                 </div>
+                {kind !== "missing" && 
+                    <span className="tw-text-[11px] tw-leading-none tw-text-gray-700" data-kind={kind}>
+                        {KIND_ICONS[kind]} <b>{KIND_NAMES[kind]}</b>: {KIND_NOTES[kind]}
+                    </span>}
                 <span className="tw-text-xs tw-leading-tight tw-h-[30px] tw-line-clamp-2" title={does}>
-                    {STATUS[taskStatus[id]] ? <b>{STATUS[taskStatus[id]]}</b> : kind === "missing" ? KIND_NAMES.missing : does || KIND_NAMES[kind]}
+                    {STATUS[taskStatus[id]] ? <b>{STATUS[taskStatus[id]]}</b> : kind === "missing" ? KIND_NAMES.missing : does || "Does what its prompt says"}
                 </span>
                 {kind !== "missing" && open("in", <DataLine side="In" label={takes.label} />, "tw-px-0.5 tw-py-[1px]")}
                 {kind !== "missing" && open("out", <DataLine side="Out" label={gives.label} />, "tw-px-0.5 tw-py-[1px]")}

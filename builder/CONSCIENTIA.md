@@ -29,7 +29,7 @@ To run the builder on its own, run `npm install` once in this folder, then `npm 
 - **Delete squad** moves the open squad's folder to `library/.trash`. To get it back, move the folder to `library/squads` and take
   the date off its name. `code-squad` and `rag-squad` come with Conscientia and can't be deleted.
 - Drag parts, steps and agents onto the drawing. Drop a tool on an agent. Drag from the dot on a box to another box to connect them.
-- Every part, step and agent shows what it does, with **In** for what goes in and **Out** for what comes out. Click a box to see an
+- Every box says if it is a part (code and a prompt), a step (code, no prompt) or an agent (your own prompt), and what it does, with **In** for what goes in and **Out** for what comes out. Click a box to see an
   example of both, where the data comes from and goes to, and which other boxes would fit.
 - While you drag from a dot, each box is marked ✓ (fits), ! (runs, but check it) or ✕ (doesn't fit). Hold the arrow over a box to
   read why.

@@ -82,7 +82,7 @@ function InOut({member, squad, checks=[], items=[]}){
             </Block>
             <Down />
             <Block title="What it does">
-                <b>{does || "What its prompt says"}</b>
+                <b>{does || "Does what its prompt says"}</b>
                 {squad && member.kind === "step" && member.description !== does && 
                     <div className="tw-text-gray-600 first-letter:tw-uppercase">{member.description}</div>}
             </Block>

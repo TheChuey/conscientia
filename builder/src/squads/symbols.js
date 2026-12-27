@@ -39,7 +39,10 @@ export const KIND_ICONS = {
     tool: <ToolOutlined />, missing: <WarningOutlined />
 }
 
-export const KIND_NAMES = {part: "Part", step: "Python step", agent: "Agent", missing: "Not found"}
+export const KIND_NAMES = {part: "Part", step: "Step", agent: "Agent", missing: "Not found"}
+
+// how each kind does its work: only parts and agents have a prompt
+export const KIND_NOTES = {part: "code and a prompt", step: "code, no prompt", agent: "your own prompt"}
 
 export const functionIcon = (kind, id) => (kind !== "tool" && FUNCTION_ICONS[id]) || KIND_ICONS[kind]
 

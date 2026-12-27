@@ -9,7 +9,7 @@ import { Values } from "./values"
 import { lastExchange } from "./model"
 import { dataLabel } from "./guide"
 import InOut from "./inOut"
-import { KIND_NAMES, functionIcon } from "./symbols"
+import { KIND_NAMES, KIND_NOTES, functionIcon } from "./symbols"
 
 
 export const Field = ({label, children}) => (
@@ -190,7 +190,7 @@ function NodePanel({node, squad, checks, items, knowledgeBranch, folderUse, fold
         <div className="tw-flex tw-flex-col tw-gap-3">
             <div>
                 <div className="tw-text-lg tw-font-medium">{functionIcon(kind, id)} {node.name}</div>
-                <div className="tw-text-sm tw-text-gray-600">{kind === "missing" ? node.description : KIND_NAMES[kind]}</div>
+                <div className="tw-text-sm tw-text-gray-600">{kind === "missing" ? node.description : `${KIND_NAMES[kind]}: ${KIND_NOTES[kind]}`}</div>
             </div>
 
             {kind !== "missing" && <InOut member={node} squad={squad} checks={checks} items={items} />}
