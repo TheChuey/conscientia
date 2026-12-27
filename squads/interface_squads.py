@@ -15,7 +15,8 @@ Runs go through /api/orchestration/run/start. Agents run skills with the run_ski
 
 Public API for other components (orchestration reads squad folders through these):
     squad_architect, squad_manager, DEFINITION_FILE,
-    normalize_pipeline(pipeline), derive_linear_pipeline(members), validate_pipeline(...)
+    normalize_pipeline(pipeline), derive_linear_pipeline(members), validate_pipeline(...),
+    squad_memory, logic_squad_memory (the notes a squad keeps between runs)
 """
 
 from pathlib import Path
@@ -33,6 +34,8 @@ from squads.logic_squad_folders import (
     squad_manager,
     validate_pipeline,
 )
+from squads import logic_squad_memory
+from squads.logic_squad_memory import squad_memory
 from squads.logic_squads import squad_architect
 from squads.schemas_squads import (
     AgentPromptRequest,
@@ -42,6 +45,9 @@ from squads.schemas_squads import (
     BlueprintValidation,
     FolderPickRequest,
     MemberCreateRequest,
+    MemoryNote,
+    MemoryNoteChange,
+    MemoryNoteIds,
     SquadBlueprint,
     SquadDraftSave,
     SquadFolderSave,
@@ -54,8 +60,8 @@ from squads.schemas_squads import (
     ToolAssignmentRequest,
 )
 
-__all__ = ["DEFINITION_FILE", "derive_linear_pipeline", "folders_router", "normalize_pipeline",
-           "prompt_starter_router", "router", "skills_router", "squad_architect", "squad_manager",
+__all__ = ["DEFINITION_FILE", "derive_linear_pipeline", "folders_router", "logic_squad_memory", "normalize_pipeline",
+           "prompt_starter_router", "router", "skills_router", "squad_architect", "squad_manager", "squad_memory",
            "validate_pipeline"]
 
 router = APIRouter(prefix="/api/squads-architect", tags=["Squads"])
@@ -200,6 +206,35 @@ def api_save_squad_draft(squad_id: str, req: SquadDraftSave):
 @folders_router.delete("/api/squads/{squad_id}/draft")
 def api_delete_squad_draft(squad_id: str):
     return {"deleted": _invoke(squad_manager.delete_draft, squad_id)}
+
+
+@folders_router.get("/api/squads/{squad_id}/memory")
+def api_squad_memory(squad_id: str):
+    """The notes a squad keeps between runs, newest first."""
+    return {"notes": _invoke(squad_memory.notes, squad_id)}
+
+
+@folders_router.post("/api/squads/{squad_id}/memory", status_code=201)
+def api_add_memory_note(squad_id: str, note: MemoryNote):
+    added = _invoke(squad_memory.add, squad_id, [note.model_dump()])
+    if not added:
+        raise HTTPException(status_code=409, detail="The memory already has a note like this.")
+    return added[0]
+
+
+@folders_router.post("/api/squads/{squad_id}/memory/approve")
+def api_approve_memory_notes(squad_id: str, req: MemoryNoteIds):
+    return {"approved": _invoke(squad_memory.approve, squad_id, req.note_ids)}
+
+
+@folders_router.post("/api/squads/{squad_id}/memory/delete")
+def api_delete_memory_notes(squad_id: str, req: MemoryNoteIds):
+    return {"deleted": _invoke(squad_memory.delete, squad_id, req.note_ids)}
+
+
+@folders_router.patch("/api/squads/{squad_id}/memory/{note_id}")
+def api_change_memory_note(squad_id: str, note_id: str, change: MemoryNoteChange):
+    return _invoke(squad_memory.change, squad_id, note_id, change.model_dump(exclude_unset=True))
 
 
 @folders_router.get("/api/conscientia-steps")

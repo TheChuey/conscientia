@@ -40,6 +40,8 @@
 	--level-unknown: #6b7280;
 	--lead-line: #9ca3af;
 	--lead-line-active: #7c3aed;
+	--memory: #0f766e;
+	--memory-tint: #f0fdfa;
 	color-scheme: light;
 }
 
@@ -75,6 +77,8 @@
 	--level-unknown: #9aa1ad;
 	--lead-line: #717989;
 	--lead-line-active: #b794ff;
+	--memory: #5eead4;
+	--memory-tint: #17332f;
 	color-scheme: dark;
 }
 

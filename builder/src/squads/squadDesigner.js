@@ -6,10 +6,11 @@ import { Button, Checkbox, Input, Modal, Tabs, Tooltip, message } from "antd"
 import SizablePane from "../components/sizablePane"
 import { request } from "./api"
 import ArrowPanel from "./arrowPanel"
-import { FINISH, START, freePlace, fromDetail, fromPart, fromStep, newAgent, newSquad, slug, toCheck, toSave } from "./model"
+import { FINISH, MEMORY, START, canRead, freePlace, fromDetail, fromPart, fromStep, newAgent, newMemory, newSquad, slug, toCheck, toSave } from "./model"
 import KnowledgePanel, { BranchSelect, KnowledgeWarning, useKnowledge } from "./knowledge"
 import LeadPanel from "./leadPanel"
 import LookInside from "./lookInside"
+import MemoryPanel, { useMemory } from "./memory"
 import NodePanel, { Field } from "./nodePanel"
 import RunReport from "./runReport"
 import SquadCanvas from "./squadCanvas"
@@ -97,6 +98,11 @@ function SquadDesigner({squadId, squads, onSaved, onDeleted, onDirtyChange, onSq
     const stored = squads.find(({id}) => id === squadId)
     const fixed = stored?.dedicated_pipeline // its steps are part of Conscientia's code
 
+    const memory = useMemory(squad?.memory && stored?.id === squad.id ? squad.id : "")
+    const [withoutMemory, setWithoutMemory] = useState(false)
+    const refreshMemory = memory.refresh
+    useEffect(() => { if (squadRun.result) refreshMemory() }, [squadRun.result, refreshMemory])
+
     useEffect(() => { onDirtyChange(dirty) }, [dirty, onDirtyChange])
 
     useEffect(() => {
@@ -165,6 +171,11 @@ function SquadDesigner({squadId, squads, onSaved, onDeleted, onDirtyChange, onSq
 
     const addItem = ({type, id}, position, target) => {
         if (!squad) return notify.info("Choose a squad or make a new one first.")
+        if (type === "memory") {
+            if (!squad.memory) 
+                change(({layout, ...before}) => ({memory: newMemory(before), layout: position ? {...layout, [MEMORY]: position} : layout}))
+            return setSelected({type: "memory", tab: "links"})
+        }
         if (type === "agent") {
             return setDialog({
                 title: "New agent",
@@ -185,8 +196,24 @@ function SquadDesigner({squadId, squads, onSaved, onDeleted, onDirtyChange, onSq
         addMember(memberFrom(type, found), position)
     }
 
+    const changeMemory = (update) => change(({memory}) => ({memory: {...memory, ...update}}))
+
+    /**
+     * links a box to the Memory block. Drawn to the box it reads, drawn from the box it saves.
+     */
+    const linkMemory = (id, use) => {
+        if (id !== squad.lead.id && !squad.members[id]) return
+        const before = squad.memory.links[id]
+        const wanted = canRead(squad, id) ? use : "save"
+        changeMemory({links: {...squad.memory.links, [id]: before && before !== wanted ? "both" : wanted}})
+        setSelected({type: "memory", tab: "links"})
+    }
+
     const connect = (from, to) => {
-        if (from === to || to === START || to === squad.lead.id) return
+        if (from === to) return
+        if (from === MEMORY) return linkMemory(to, "read")
+        if (to === MEMORY) return linkMemory(from, "save")
+        if (to === START || to === squad.lead.id) return
         if (!squad.edges.some(([source, target]) => source === from && target === to))
             change(({edges}) => ({edges: [...edges, [from, to]]}))
         setSelected({type: "arrow", from, to})
@@ -200,6 +227,8 @@ function SquadDesigner({squadId, squads, onSaved, onDeleted, onDirtyChange, onSq
                 const {[selected.id]: removed, ...rest} = members
                 return {members: rest, edges: edges.filter(edge => !edge.includes(removed.id))}
             })
+        else if (selected?.type === "memory")
+            change(() => ({memory: null}))
         else return
         setSelected(null)
     }
@@ -233,7 +262,7 @@ function SquadDesigner({squadId, squads, onSaved, onDeleted, onDirtyChange, onSq
 
     const run = async () => {
         if (dirty && !(await save())) return
-        squadRun.run(squad.id, query)
+        squadRun.run(squad.id, query, squad.memory && withoutMemory ? {memory: false} : undefined)
     }
 
     const startNew = () => setDialog({
@@ -296,14 +325,19 @@ function SquadDesigner({squadId, squads, onSaved, onDeleted, onDirtyChange, onSq
      * @returns {Promise<Object<string, {level: string, message: string}>>} - by the id of the box
      */
     const tryConnect = async (from) => {
+        if (from === MEMORY)
+            return Object.fromEntries([squad.lead, ...Object.values(squad.members)].map(({id, name}) => [id, canRead(squad, id) 
+                ? {level: "ok", message: `${name} is given the notes that fit the request.`} 
+                : {level: "check", message: `${name} works from fixed data, so it can't read notes. It can save them.`}]))
+        const toMemory = squad.memory && from !== START ? {[MEMORY]: {level: "ok", message: "New notes are taken from its results when the run ends."}} : {}
         const draft = toCheck(squad)
         const isNew = (to) => to !== from && !squad.edges.some(([source, target]) => source === from && target === to)
         const added = [...draft.members, FINISH].filter(isNew).map(to => [from, to])
         try {
             const {arrows} = await request("/squads/check-arrows", {...draft, edges: [...draft.edges, ...added]})
-            return Object.fromEntries(arrows.filter(arrow => arrow.from === from && arrow.to !== from).map(arrow => [arrow.to, arrow]))
+            return {...toMemory, ...Object.fromEntries(arrows.filter(arrow => arrow.from === from && arrow.to !== from).map(arrow => [arrow.to, arrow]))}
         } catch {
-            return {} // the arrow can be drawn without it, and is checked again when it is there
+            return toMemory // the arrow can be drawn without it, and is checked again when it is there
         }
     }
 
@@ -330,6 +364,8 @@ function SquadDesigner({squadId, squads, onSaved, onDeleted, onDirtyChange, onSq
                                 folderUse={folderUseOf(squad.members[selected.id])} folderProblems={check.folder_problems[selected.id]}
                                 prompt={catalog.parts.find(({id}) => id === selected.id)?.prompt} onLook={setLooking} tools={catalog.tools} onRemove={remove}
                                 onChange={(update) => changeMember(selected.id, update)} />
+        if (selected?.type === "memory" && squad.memory)
+            return <MemoryPanel squad={squad} memory={memory} tab={selected.tab} onTabChange={openTab} onRemove={remove} onChange={changeMemory} />
         if (selected?.type === "lead")
             return <LeadPanel squad={squad} tab={selected.tab} onTabChange={openTab}
                                 onChange={(update) => change(({lead}) => ({lead: {...lead, ...update}}))}
@@ -370,6 +406,9 @@ function SquadDesigner({squadId, squads, onSaved, onDeleted, onDirtyChange, onSq
                     </Tooltip>}
                 <PaletteItem item={{type: "agent"}} name="New agent" icon={functionIcon("agent")} description="An agent you write yourself. You can give it tools." 
                                 onAdd={() => addItem({type: "agent"})} />
+                {!fixed && 
+                    <PaletteItem item={{type: "memory"}} name="Memory" icon={functionIcon("memory")} hint="Keeps notes from one run to the next" used={Boolean(squad?.memory)}
+                                    description="What the squad learns in a run is there in the next one. Link it to the Lead and to agents." onAdd={() => addItem({type: "memory"})} />}
                 <Tabs size="small" tabBarGutter={14} items={[
                     {key: "parts", label: "Parts", children: palette("part", catalog.parts)},
                     {key: "steps", label: "Steps", children: palette("step", catalog.steps)},
@@ -401,7 +440,7 @@ function SquadDesigner({squadId, squads, onSaved, onDeleted, onDirtyChange, onSq
                     </div>}
 
                 {squad 
-                    ? <SquadCanvas squad={squad} checks={check.arrows} payload={payload} taskStatus={squadRun.taskStatus} selected={selected} showLead={showLead}
+                    ? <SquadCanvas squad={squad} notes={memory} checks={check.arrows} payload={payload} taskStatus={squadRun.taskStatus} selected={selected} showLead={showLead}
                                     onSelect={setSelected} onOpen={() => setLarge("details")} onConnect={connect} onTryConnect={tryConnect} onDropItem={addItem}
                                     onMove={(id, position) => change(({layout}) => ({layout: {...layout, [id]: position}}))} />
                     : <div className="tw-flex-1 tw-p-6">{squadId && !error ? "Loading..." : "Choose a squad at the top left, or make a new one."}</div>}
@@ -410,6 +449,8 @@ function SquadDesigner({squadId, squads, onSaved, onDeleted, onDirtyChange, onSq
                     <SizablePane edge="bottom" name="run" title="Test run" maxShare={0.7} className="tw-bg-white"
                                     large={large === "run"} onLargeChange={showRunLarge}>
                         <RunReport query={query} onQueryChange={setQuery} onRun={run} squadRun={squadRun}
+                                    onOpenNotes={squad.memory ? () => setSelected({type: "memory", tab: "notes"}) : undefined}
+                                    options={squad.memory && <Checkbox checked={withoutMemory} onChange={(e) => setWithoutMemory(e.target.checked)}>Without memory</Checkbox>}
                                     disabled={saving || (dirty && check.problems.length > 0)} />
                     </SizablePane>}
             </div>

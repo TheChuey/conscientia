@@ -64,7 +64,8 @@ BUILT_IN_STEP_CODE = {
 REPO_ROOT = Path(__file__).resolve().parent.parent
 from squads.logic_arrows import check_arrows, folder_problems
 from squads.logic_squad_folders import (
-    DEFINITION_FILE, derive_linear_pipeline, normalize_pipeline, squad_manager, validate_pipeline,
+    DEFINITION_FILE, MEMORY_KEY, MEMORY_NODE, derive_linear_pipeline, normalize_pipeline, squad_manager,
+    validate_pipeline,
 )
 from squads.schemas_squads import (
     ArrowCheckRequest, BlueprintValidation, FolderAgentDraft, SquadBlueprint, SquadFolderSave, SquadMember,
@@ -759,12 +760,27 @@ class SquadArchitect:
             plan.append((kind, agent, local, exists, source))
         member_ids = [member.agent_id for member in draft.members]
         raw = draft.pipeline.model_dump() if draft.pipeline else derive_linear_pipeline(member_ids)
+        if draft.pipeline is None or MEMORY_KEY not in draft.pipeline.model_fields_set:
+            self._keep_memory(folder.name, raw, {draft.lead.agent_id, *member_ids})
         pipeline = normalize_pipeline(raw)
         errors.extend(validate_pipeline(pipeline, draft.lead.agent_id, member_ids, micro_ids(folder.name),
-                                        CONSCIENTIA_STEP_IDS))
+                                        CONSCIENTIA_STEP_IDS, set(filter(part_api.is_part, member_ids))))
         if errors:
             raise ValueError("; ".join(dict.fromkeys(errors)))
         return plan, pipeline
+
+    @staticmethod
+    def _keep_memory(squad_id: str, raw: dict[str, Any], agents: set[str]) -> None:
+        """Carry the saved Memory block over to a save that says nothing about it, without its links to agents the
+        squad no longer has."""
+        saved = (squad_manager.read_definition(squad_id) or {}).get("pipeline") or {}
+        memory = saved.get(MEMORY_KEY)
+        if memory:
+            links = {agent: use for agent, use in (memory.get("links") or {}).items() if agent in agents}
+            raw[MEMORY_KEY] = {**memory, "links": links}
+            spot = (saved.get("layout") or {}).get(MEMORY_NODE)
+            if spot:
+                raw["layout"] = {MEMORY_NODE: spot, **raw["layout"]}
 
     def _create_agent_file(self, kind: str, path: Path, agent: FolderAgentDraft) -> None:
         model = agent.model or self.DEFAULT_MODEL

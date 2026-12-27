@@ -54,6 +54,7 @@ from modelProfiles.interface_modelProfiles import model_profiles
 from core_engine.interface_core_engine import AgentProfile
 from orchestration import logic_topic_plan as topic_plans
 from parts import interface_parts as part_api
+from orchestration import logic_memory
 from orchestration.logic_exchanges import exchange, unbacked
 from orchestration.schemas_orchestration import (
     CodeSquadRunContext,
@@ -3905,6 +3906,13 @@ class _LeadState:
         self.report_micro = str(pipeline.get(topic_plans.REPORT_KEY) or "")
         self.research_tasks: dict[str, dict[str, Any]] = {}
         self.research_report = ""
+        # The Memory block (squads/logic_squad_memory.py): its settings, the squad's notes, those that were given to a
+        # box, and the text each task was given. LeadPattern.load_memory fills in the first two.
+        self.memory: dict[str, Any] | None = None
+        self.memory_notes: list[dict[str, Any]] = []
+        self.memory_used: dict[str, dict[str, Any]] = {}
+        self.memory_given: dict[str, str] = {}
+        self.memory_problem = ""
 
         meta, body = subagent_runner.load_agent(self.lead)
         profile = subagent_runner._build_profile(self.lead, meta, body)
@@ -4029,7 +4037,9 @@ class LeadPattern(BasePattern):
             squad = squad_registry.get_squad(run.squad_id) if run.squad_id else None
             if squad is None:
                 raise ValueError("A Lead run needs a registered squad.")
-            state = _LeadState(run, squad, self.pipeline_for(squad))
+            pipeline = self.pipeline_for(squad)
+            state = _LeadState(run, squad, pipeline)
+            self.load_memory(state, pipeline)
             self.load_topic_plan(state)
             if any(isinstance(entry, str) for entries in state.micro.values() for entry in entries):
                 ACTIVE_MICRO[run.trace_id] = {"squad_id": state.squad_id, "micro": state.micro, "asked": {},
@@ -4063,6 +4073,8 @@ class LeadPattern(BasePattern):
         }
         if state is not None and status in ("success", "incomplete"):
             payload["final_unbacked"] = unbacked(final_answer, self._known_text(state))
+        if state is not None and state.memory:
+            payload["memory"] = self._remember(state, status, final_answer)
         work = self.last_work(state) if state else None
         if state is not None and getattr(state, "research_report", ""):
             # The Research Squad's deliverable is the report Conscientia assembled at the finish (research flow).
@@ -4116,6 +4128,110 @@ class LeadPattern(BasePattern):
         run.add_step("orchestrator", "RUN_FOLDERS", "SUCCESS",
                      f"Output folder: {folders.output}; assets: {folders.assets or 'none'}")
         return ""
+
+    # --- The Memory block: the squad's notes from earlier runs ------------------------
+
+    @staticmethod
+    def load_memory(state: _LeadState, pipeline: dict[str, Any]) -> None:
+        """Read the squad's notes. A run started with the parameter ``memory: false`` neither reads nor saves any."""
+        from squads.interface_squads import logic_squad_memory, squad_memory
+
+        if (state.run.request.parameters or {}).get("memory") is False:
+            return
+        state.memory = logic_squad_memory.settings_of(pipeline)
+        if state.memory:
+            try:
+                state.memory_notes = squad_memory.notes(state.squad_id)
+            except (OSError, RuntimeError, ValueError) as exc:  # the squad can work without its notes
+                state.memory_problem = str(exc)
+                squad_scratchpad.post(state.run.trace_id, "orchestrator", "note", "Squad memory not read", str(exc))
+
+    @staticmethod
+    def memory_section(state: _LeadState, agent: str, about: str) -> str:
+        """The notes a box linked to the Memory block is given for ``about``; '' for any other box."""
+        from squads.interface_squads import logic_squad_memory
+
+        settings = getattr(state, "memory", None)
+        if not logic_squad_memory.reads(settings, agent):
+            return ""
+        notes = logic_squad_memory.recall(state.memory_notes, about, settings["max_notes"])
+        state.memory_used.update({note["id"]: note for note in notes})
+        return logic_squad_memory.section(notes)
+
+    def _remember(self, state: _LeadState, status: str, final_answer: str) -> dict[str, Any]:
+        """Save what this run learned, and report which notes it was given and which it added. A problem here never
+        changes the run's result."""
+        from squads.interface_squads import logic_squad_memory, squad_memory
+
+        run, settings = state.run, state.memory
+        report: dict[str, Any] = {"used": [{key: note[key] for key in ("id", "kind", "text")}
+                                           for note in state.memory_used.values()],
+                                  "saved": [], "waiting": settings["approval"], "problem": state.memory_problem}
+        if status not in ("success", "incomplete") or state.memory_problem:
+            return report
+        refused: list[str] = []
+        try:
+            notes = []
+            lead_saves = logic_squad_memory.saves(settings, state.lead)
+            if lead_saves and status == "success" and logic_memory.ANSWER in settings["keep"]:
+                notes.append(logic_memory.answer_note(state.objective, final_answer))
+            kinds = logic_memory.asked_kinds(settings["keep"])
+            saving = [task for task in state.tasks if logic_squad_memory.saves(settings, task["agent"])]
+            try:
+                if kinds and (lead_saves or saving):
+                    learned, refused = self._learn(state, kinds, saving, final_answer if lead_saves else "")
+                    notes += learned
+            except Exception as exc:
+                report["problem"] = f"The model could not write notes: {exc}"
+            report["saved"] = [{key: note[key] for key in ("id", "kind", "text")} for note in squad_memory.add(
+                state.squad_id, notes, run_id=run.trace_id,
+                status=logic_squad_memory.WAITING if settings["approval"] else logic_squad_memory.APPROVED)]
+        except Exception as exc:
+            report["problem"] = str(exc)
+        lines = [f"Given to the squad: {len(report['used'])} notes.",
+                 f"New notes{' that wait for your OK' if settings['approval'] else ''}: {len(report['saved'])}.",
+                 *(f"- {note['kind']}: {note['text']}" for note in report["saved"]), *refused]
+        if report["problem"]:
+            lines.append(f"Problem: {report['problem']}")
+        squad_scratchpad.post(run.trace_id, "orchestrator", "note", "Squad memory", "\n".join(lines))
+        run.add_step("orchestrator", "MEMORY", "ERROR" if report["problem"] else "SUCCESS", " ".join(lines[:2]),
+                     error_reason=report["problem"] or None)
+        return report
+
+    def _learn(self, state: _LeadState, kinds: list[str], saving: list[dict[str, Any]],
+               final_answer: str) -> tuple[list[dict[str, str]], list[str]]:
+        """One call to the Lead's model for the notes worth keeping, checked against the texts it was shown."""
+        from squads.interface_squads import logic_squad_memory
+
+        self._check_cancel(state)
+        results, budget = [], LEAD_CAPS["final_total"]
+        for task in reversed(saving):
+            text = state.results.get(task["id"]) or task.get("error")
+            block = f"## {task['id']} {task['agent']} ({task['status']})\n{_lead_cap(text, LEAD_CAPS['final_each'])}"
+            if len(block) > budget:
+                break
+            results.append(block)
+            budget -= len(block)
+        kept = "\n".join(logic_squad_memory.line_of(note) for note in state.memory_used.values())
+        sections = [
+            ("The user's request", _lead_cap(state.objective, LEAD_CAPS["objective"])),
+            ("What the squad did", "\n".join(f"{task['id']} {task['agent']} - {task['status']} - {_one_line(task['task'])}"
+                                             f"{' - ' + _one_line(task['error'], 200) if task.get('error') else ''}"
+                                             for task in state.tasks) or "(no tasks)"),
+            *([("Results", "\n\n".join(reversed(results)))] if results else []),
+            *([("Final answer", _lead_cap(final_answer, LEAD_CAPS["final_each"]))] if final_answer else []),
+            ("Notes already kept", kept or "(none)"),
+        ]
+        system = logic_memory.protocol(kinds)
+        self._post_context(state, agent=state.lead, title="Memory context", task_id="", system=system, sections=sections,
+                           model=state.lead_model, num_ctx=state.lead_num_ctx, track_changes=False, tools=0)
+        telemetry_bus.log_event(state.run.trace_id, "AGENT_MESSAGE", "orchestrator", state.lead,
+                                {"summary": "Choosing notes for the squad's memory", "status": "running"})
+        reply, _ = self._chat(state, [{"role": "system", "content": system},
+                                      {"role": "user", "content": _render_sections(sections)}],
+                              logic_memory.schema(kinds), timeout=logic_memory.TIMEOUT_S, purpose="memory")
+        # Not the notes already kept: a fact that only they hold is nothing new.
+        return logic_memory.accepted(reply, kinds, [text for name, text in sections if name != "Notes already kept"])
 
     @staticmethod
     def _record_failure(run: _PatternRun, message: str) -> None:
@@ -4492,8 +4608,10 @@ class LeadPattern(BasePattern):
         elapsed, timeout = int(state.elapsed() // 60), int(state.limits["run_timeout_s"] // 60)
         manager = self.manager_section(state)
         plan = self.topic_plan_lead_section(state)
+        memory = self.memory_section(state, state.lead, state.objective)
         return [
             ("Objective", _lead_cap(state.objective, LEAD_CAPS["objective"])),
+            *([("Squad memory", memory)] if memory else []),
             *([("Research plan and progress" if self.research_on(state) else "Topic plan", plan)] if plan else []),
             *([("From the Manager", manager)] if manager else []),
             ("Pipeline position", "\n".join(lines)),
@@ -4540,9 +4658,9 @@ class LeadPattern(BasePattern):
 
     @classmethod
     def _chat(cls, state: _LeadState, messages: list[dict[str, str]], schema: dict[str, Any] | None = None,
-              *, timeout: float | None = None, round_index: int = 1) -> tuple[str, int | None]:
+              *, timeout: float | None = None, round_index: int = 1, purpose: str = "") -> tuple[str, int | None]:
         """One Lead model call, without tools; ``schema`` enforces the decision JSON. ``timeout``
-        bounds the call and raises TimeoutError."""
+        bounds the call and raises TimeoutError. ``purpose`` names a call that is no decision or answer."""
         kwargs: dict[str, Any] = {"model": state.lead_model, "messages": messages,
                                   "options": {"num_ctx": state.lead_num_ctx}}
         if schema is not None:
@@ -4550,7 +4668,7 @@ class LeadPattern(BasePattern):
         # The exact request, archived before the call: one chain per decision (its retries extend it) and one
         # for the consolidation.
         request_id = record_model_request(state.run.trace_id, state.lead, "",
-                                          f"{state.lead}:C{state.cycle}:{'decide' if schema is not None else 'answer'}",
+                                          f"{state.lead}:C{state.cycle}:{purpose or ('decide' if schema is not None else 'answer')}",
                                           dict(kwargs), round_index)
         if timeout is not None:
             kwargs["timeout"] = timeout
@@ -4693,8 +4811,10 @@ class LeadPattern(BasePattern):
 
     @staticmethod
     def _known_text(state: _LeadState) -> list[str]:
-        """Every text the Lead has been given so far: the request, the squad's objective and the results."""
-        return [state.objective, state.squad_objective, *state.results.values()]
+        """Every text the Lead has been given so far: the request, the squad's objective, the results and the squad's
+        notes from earlier runs."""
+        return [state.objective, state.squad_objective, *state.results.values(),
+                *(f"{note['text']} {note['source']}" for note in getattr(state, "memory_used", {}).values())]
 
     @staticmethod
     def _task_inputs(state: _LeadState, task: dict[str, Any], previous: dict[str, Any] | None) -> list[dict[str, Any]]:
@@ -4702,15 +4822,17 @@ class LeadPattern(BasePattern):
         agent = task["agent"]
         if agent in state.part_members:
             return state.part_items.get(task["id"], [])
+        notes = getattr(state, "memory_given", {}).get(task["id"])
+        remembered = [{"squad_memory": notes}] if notes else []
         if agent in ("questionnaire", RAG_RETRIEVER_ID) or previous is None:
-            return []
+            return remembered
         if agent == SAVE_FILE_STEP:
             work = LeadPattern.last_work(state)
             return [{"work_text": state.outputs.get(work["id"], "") if work else ""}]
         if agent in LEAD_CONSCIENTIA_STEPS:
             given = LeadPattern.step_input(state, task)
             return [dict(record) for record in given.data] or [{"work_text": given.work_text}]
-        return [{"previous_result": state.results.get(previous["id"], "")}]
+        return [{"previous_result": state.results.get(previous["id"], "")}, *remembered]
 
     @staticmethod
     def _record_exchange(state: _LeadState, task: dict[str, Any], came_from: str, previous: dict[str, Any] | None,
@@ -5529,6 +5651,10 @@ class LeadPattern(BasePattern):
             (f"Your task ({task['id']}, assigned by the Lead):", task["task"]),
             ("Expected output:", task["expected_output"] or "Not specified; return what the task asks for."),
         ]
+        memory = LeadPattern.memory_section(state, task["agent"], f"{state.objective} {task['task']}")
+        if memory:
+            state.memory_given[task["id"]] = memory
+            sections.append(("Squad memory:", memory))
         research = LeadPattern.research_member_section(state, task)
         plan = "" if research else LeadPattern.topic_plan_member_section(state, task)
         if plan:
@@ -6041,10 +6167,12 @@ class LeadPattern(BasePattern):
             chosen.append(block)
             budget -= len(block)
         expected = str(self.from_manager(state).get("expected_output") or "").strip()
+        memory = self.memory_section(state, state.lead, state.objective)
         sections = [
             ("Objective", _lead_cap(state.objective, LEAD_CAPS["objective"])),
             *([("Expected output (from the Manager)", _lead_cap(expected, LEAD_CAPS["expected_output"]))]
               if expected else []),
+            *([("Squad memory", memory)] if memory else []),
             ("Outcome", state.outcome),
             ("Task ledger", "\n".join(f"{task['id']} {task['agent']} - {task['status']} - {_one_line(task['task'])}"
                                       for task in state.tasks) or "(no tasks)"),

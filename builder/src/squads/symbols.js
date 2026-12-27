@@ -1,7 +1,7 @@
 // index.js sets the global React after the imports have run, and the symbols below are made during them
 import React from "react"
 
-import { BookOutlined, CodeOutlined, CrownOutlined, DatabaseOutlined, FileAddOutlined, FilePdfOutlined, FileSearchOutlined, 
+import { BookOutlined, CodeOutlined, CrownOutlined, DatabaseOutlined, FileAddOutlined, HistoryOutlined, FilePdfOutlined, FileSearchOutlined, 
             FileTextOutlined, FormOutlined, GlobalOutlined, InboxOutlined, LinkOutlined, OrderedListOutlined, PlayCircleOutlined, PythonOutlined, QuestionCircleOutlined, ReadOutlined, RobotOutlined, 
             SafetyOutlined, SaveOutlined, SearchOutlined, SettingOutlined, SolutionOutlined, SwapOutlined, ToolOutlined, WarningOutlined } from "@ant-design/icons"
 
@@ -36,7 +36,7 @@ const FUNCTION_ICONS = {
 
 export const KIND_ICONS = {
     lead: <CrownOutlined />, part: <SettingOutlined />, step: <PythonOutlined />, agent: <RobotOutlined />, 
-    tool: <ToolOutlined />, missing: <WarningOutlined />
+    tool: <ToolOutlined />, memory: <HistoryOutlined />, missing: <WarningOutlined />
 }
 
 export const KIND_NAMES = {part: "Part", step: "Step", agent: "Agent", missing: "Not found"}

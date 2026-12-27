@@ -1,12 +1,13 @@
 import { Button, Input } from "antd"
 
+import { MemoryReport } from "./memory"
 import { InspectButton, RunStatus } from "./runs"
 
 
 /**
  * the progress and the result of the run that is shown
  */
-export function RunOutcome({squadRun: {running, progress, result, error}}){
+export function RunOutcome({squadRun: {running, progress, result, error}, onOpenNotes}){
     return (
         <>
             {error && <div role="alert" className="tw-text-red-500">{error}</div>}
@@ -22,6 +23,8 @@ export function RunOutcome({squadRun: {running, progress, result, error}}){
                     {result.result_payload?.error && 
                         <div className="tw-text-sm tw-text-red-500">{result.result_payload.error}</div>}
                 </div>}
+
+            {result?.result_payload?.memory && <MemoryReport report={result.result_payload.memory} onOpen={onOpenNotes} />}
 
             {progress.length > 0 && 
                 <div>
@@ -39,7 +42,7 @@ export function RunOutcome({squadRun: {running, progress, result, error}}){
 /**
  * the request box of a squad test with its Run and Stop buttons, and the progress and result below
  */
-function RunReport({query, onQueryChange, onRun, disabled=false, squadRun}){
+function RunReport({query, onQueryChange, onRun, disabled=false, squadRun, options, onOpenNotes}){
 
     const {running, canStop, stop, shownId} = squadRun
 
@@ -47,13 +50,14 @@ function RunReport({query, onQueryChange, onRun, disabled=false, squadRun}){
         <div className="tw-flex tw-flex-col tw-gap-3">
             <Input.TextArea rows={2} value={query} placeholder="What should the squad do?" aria-label="Request"
                             onChange={(e) => onQueryChange(e.target.value)} />
-            <div className="tw-flex tw-gap-2">
+            <div className="tw-flex tw-gap-2 tw-place-items-center">
                 <Button type="primary" onClick={onRun} loading={running} disabled={disabled || !query.trim()}>Run</Button>
                 {canStop && <Button danger onClick={stop}>Stop</Button>}
                 {shownId && <InspectButton runId={shownId} />}
+                {options}
             </div>
 
-            <RunOutcome squadRun={squadRun} />
+            <RunOutcome squadRun={squadRun} onOpenNotes={onOpenNotes} />
         </div>
     )
 }
