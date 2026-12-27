@@ -48,6 +48,7 @@ function TestRuns({squads, squadId, onShowOnDrawing}){
     const isActive = selected && ACTIVE.includes(selected.status)
     const listed = runs.filter(run => (!squadFilter || run.squad_id === squadFilter)
                                         && (shown === "all" || (shown === "active") === ACTIVE.includes(run.status)))
+    const listedEnded = listed.filter(({status}) => !ACTIVE.includes(status))
     const squadNames = Object.fromEntries(runs.map(({squad_id, squad_name}) => [squad_id, squad_name]))
     const startSquad = [newSquad, squadId].find(id => squads.some(squad => squad.id === id))
 
@@ -88,16 +89,22 @@ function TestRuns({squads, squadId, onShowOnDrawing}){
     const stop = ({run_id}) => request(`/orchestration/runs/${run_id}/cancel`, {})
                                     .then(announceRuns).catch(err => notify.error(err.message))
 
-    const remove = ({run_id, squad_name}) => modal.confirm({
-        title: `Delete this run of ${squad_name}?`,
-        content: "Its result, progress and scratchpad notes are deleted and can't be brought back. Files the squad saved are kept.",
+    /**
+     * @param {object[]} ended - runs that are not waiting or running
+     */
+    const remove = (ended) => modal.confirm({
+        title: ended.length === 1 ? `Delete this run of ${ended[0].squad_name}?` : `Delete ${ended.length} runs?`,
+        content: "The result, progress and scratchpad notes are deleted and can't be brought back. Files the squad saved are kept.",
         okText: "Delete",
         okButtonProps: {danger: true},
         onOk: async () => {
             try {
-                await request(`/orchestration/runs/${run_id}`, undefined, "DELETE")
-                setSelectedId("")
-                squadRun.reset()
+                const {deleted, active: kept, failed} = await request("/orchestration/runs/delete", {run_ids: ended.map(({run_id}) => run_id)})
+                if (deleted.includes(selectedId)) {
+                    setSelectedId("")
+                    squadRun.reset()
+                }
+                if (kept.length + failed.length) notify.warning(`${kept.length + failed.length} could not be deleted. Try again in a moment.`)
             } catch (err) {
                 notify.error(err.message)
             }
@@ -139,20 +146,30 @@ function TestRuns({squads, squadId, onShowOnDrawing}){
                                         options={[{value: "", label: "All squads"}, ...Object.entries(squadNames).map(([value, label]) => ({value, label}))]} />
                                 <Select aria-label="Show" className="tw-flex-1 tw-min-w-0" value={shown} options={SHOWN} onChange={setShown} />
                             </div>
+                            <div className="tw-flex tw-justify-between tw-place-items-center tw-px-3 tw-pb-2 tw-text-sm tw-text-gray-600">
+                                {listed.length} {listed.length === 1 ? "run" : "runs"}
+                                <Button danger size="small" icon={<DeleteOutlined />} disabled={!listedEnded.length} onClick={() => remove(listedEnded)}>
+                                    {squadFilter || shown !== "all" ? "Delete all shown" : "Delete all"}</Button>
+                            </div>
                             <div className="tw-flex-1 tw-min-h-0 tw-overflow-y-auto tw-px-3 tw-pb-3 tw-flex tw-flex-col tw-gap-2" data-runs>
                                 {listed.map(run => (
-                                    <button key={run.run_id} type="button" onClick={() => select(run)} aria-pressed={run.run_id === selectedId}
-                                            className={`tw-shrink-0 tw-w-full tw-text-left tw-p-2 tw-rounded-md tw-border-solid tw-border-[1px] tw-text-black tw-cursor-pointer
-                                                        hover:tw-border-blue-500 ${run.run_id === selectedId ? "tw-border-blue-500 tw-bg-blue-50" : "tw-border-gray-300 tw-bg-white"}`}>
-                                        <span className="tw-flex tw-justify-between tw-gap-2">
-                                            <b className="tw-truncate">{run.squad_name}</b>
-                                            <span className="tw-shrink-0"><RunStatus status={run.status} /></span>
-                                        </span>
-                                        <span className="tw-block tw-truncate tw-text-sm">{run.query}</span>
-                                        <span className="tw-block tw-text-[13px] tw-text-gray-600">
-                                            {[time(run.queued_at || run.started_at || run.finished_at), duration(run)].filter(Boolean).join(" · ")}
-                                        </span>
-                                    </button>
+                                    <div key={run.run_id} className="tw-relative tw-shrink-0">
+                                        <button type="button" onClick={() => select(run)} aria-pressed={run.run_id === selectedId}
+                                                className={`tw-shrink-0 tw-w-full tw-text-left tw-p-2 tw-rounded-md tw-border-solid tw-border-[1px] tw-text-black tw-cursor-pointer
+                                                            hover:tw-border-blue-500 ${run.run_id === selectedId ? "tw-border-blue-500 tw-bg-blue-50" : "tw-border-gray-300 tw-bg-white"}`}>
+                                            <span className="tw-flex tw-justify-between tw-gap-2">
+                                                <b className="tw-truncate">{run.squad_name}</b>
+                                                <span className="tw-shrink-0"><RunStatus status={run.status} /></span>
+                                            </span>
+                                            <span className="tw-block tw-truncate tw-text-sm">{run.query}</span>
+                                            <span className="tw-block tw-text-[13px] tw-text-gray-600">
+                                                {[time(run.queued_at || run.started_at || run.finished_at), duration(run)].filter(Boolean).join(" · ")}
+                                            </span>
+                                        </button>
+                                        {!ACTIVE.includes(run.status) && 
+                                            <Button type="text" danger size="small" icon={<DeleteOutlined />} className="!tw-absolute tw-bottom-1 tw-right-1"
+                                                title="Delete this run" aria-label={`Delete the run ${run.query}`} onClick={() => remove([run])} />}
+                                    </div>
                                 ))}
                                 {loaded && !listed.length && 
                                     <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={runs.length ? "No runs match" : "No squad has been run yet"} />}
@@ -170,7 +187,7 @@ function TestRuns({squads, squadId, onShowOnDrawing}){
                                         <InspectButton runId={selected.run_id} />
                                         <Button icon={<PartitionOutlined />} disabled={!selected.squad_exists}
                                                 onClick={showOnDrawing}>Show on the drawing</Button>
-                                        {!isActive && <Button danger icon={<DeleteOutlined />} onClick={() => remove(selected)}>Delete</Button>}
+                                        {!isActive && <Button danger icon={<DeleteOutlined />} onClick={() => remove([selected])}>Delete</Button>}
                                     </div>
                                     {!selected.squad_exists && 
                                         <div className="tw-text-sm tw-text-gray-600">This squad was deleted, so it can't be run or drawn.</div>}

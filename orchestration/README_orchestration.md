@@ -240,7 +240,7 @@ The response contains a `trace_id` for the live SSE stream. The asynchronous end
 | GET | `/runs` | Squad runs, newest first, with a status: `queued`, `running`, `stopping`, `interrupted` (cut off by a restart) or how it ended |
 | GET | `/runs/{trace_id}` | Completed run result |
 | POST | `/runs/{trace_id}/again` | Queue the same request on the squad as it is now; returns a `trace_id` |
-| DELETE | `/runs/{trace_id}` | Delete a run that has ended: its archive, result and squad scratchpad. 409 while it is active |
+| POST | `/runs/delete` | Delete `{run_ids}` that have ended: archive, result and squad scratchpad. Returns `{deleted, active, failed}`; active runs are kept |
 | POST | `/runs/{trace_id}/cancel` | Stop a squad run or a Manager run (with its active squad run). A run that is still waiting ends at once |
 | GET | `/runs/{trace_id}/scratchpad` | Scratchpad snapshot captured for the run |
 | GET | `/runs/{trace_id}/editor-preview` | The run's code-buffer preview |

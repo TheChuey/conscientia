@@ -48,7 +48,7 @@ from orchestration.logic_manager import (
     manager_definition,
     manager_runs,
 )
-from orchestration.logic_runs import RunNotFound, RunStillActive, squad_runs
+from orchestration.logic_runs import RunNotFound, squad_runs
 from orchestration.schemas_orchestration import (
     ManagerRunRequest,
     ManagerSave,
@@ -58,6 +58,7 @@ from orchestration.schemas_orchestration import (
     MicroToolCheckRequest,
     OrchestrationRequest,
     OrchestrationResponse,
+    RunsDelete,
     SquadCreateRequest,
     SquadUpdateRequest,
 )
@@ -332,17 +333,10 @@ def run_squad_again(trace_id: str):
         raise HTTPException(status_code=429, detail=str(exc)) from exc
 
 
-@router.delete("/runs/{trace_id}")
-def delete_squad_run(trace_id: str):
-    try:
-        squad_runs.delete(trace_id)
-    except RunNotFound as exc:
-        raise HTTPException(status_code=404, detail=str(exc)) from exc
-    except (RunStillActive, ValueError) as exc:
-        raise HTTPException(status_code=409, detail=str(exc)) from exc
-    except OSError as exc:
-        raise HTTPException(status_code=500, detail=f"The run could not be deleted: {exc}") from exc
-    return {"deleted": True, "trace_id": trace_id}
+@router.post("/runs/delete")
+def delete_runs(request: RunsDelete):
+    """Delete the runs that have ended. Says which were deleted, which are still active and which failed."""
+    return squad_runs.delete(request.run_ids)
 
 
 @router.get("/runs/{trace_id}")

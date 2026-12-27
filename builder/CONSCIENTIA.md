@@ -10,7 +10,7 @@ canvas and code generator are for non-commercial use.
 - The **squad menu** at the top left lists your Conscientia squads. **Test squad** runs the chosen one and shows its
   progress and result. The customtk and tkinter menu is at the top right.
 - **Test runs** lists the runs of every squad, also after a restart. Start a run there, follow it, stop it, run the same request
-  again or delete it. Conscientia runs one squad at a time, so the others wait. The number on the button counts the runs that
+  again or delete it. **Delete all** deletes the runs in the list that have ended; choose a squad first to delete only its runs. Conscientia runs one squad at a time, so the others wait. The number on the button counts the runs that
   are waiting or running. **Show on the drawing** opens the run's squad with the data that went over its arrows. Conscientia
   keeps the newest 300 runs.
 - **Run Inspector** opens a run in Conscientia's Run Inspector, in its own browser tab. The button is in **Test runs** and next to
