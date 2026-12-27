@@ -4,12 +4,7 @@
  */
 import { useEffect, useRef, useMemo, useState } from "react";
 
-import { BookOutlined, CloseCircleFilled, DiscordFilled, GithubFilled, InfoCircleOutlined, ShareAltOutlined } from "@ant-design/icons";
-
-import KO_FI from "../assets/logo/ko-fi.png"
-import Share from "./utils/share";
-import { Tooltip } from "antd";
-
+import { CloseCircleFilled, GithubFilled } from "@ant-design/icons";
 
 
 function Sidebar({tabs}){
@@ -88,42 +83,10 @@ function Sidebar({tabs}){
                 }
 
                 <div className="tw-flex tw-flex-col tw-place-content-items tw-place-items-center tw-gap-3 tw-mt-auto">
-                    
-                    <Tooltip title="About">
-                       <a href="https://about.pyuibuilder.com" target="_blank"
-                            title="about"
-                            rel="noopener noreferrer" className="tw-text-2xl tw-text-black tw-cursor-pointer">
-                            <InfoCircleOutlined />
-                        </a>
-                    </Tooltip>  
-                    <Tooltip title="Discord invite">
-                        <a href="https://discord.gg/dHXjrrCA7G" target="_blank"
-                            title="discord invite"
-                            rel="noopener noreferrer" className="tw-text-3xl tw-cursor-pointer tw-text-[#5562EA]">
-                            <DiscordFilled />
-                        </a>
-                    </Tooltip>
-
-                    <Share className="tw-cursor-pointer tw-text-xl">
-                        <Tooltip title="Share">
-                            <ShareAltOutlined />
-                        </Tooltip>
-                    </Share>
-
-                    <Tooltip title="Docs">
-                        <a className="tw-cursor-pointer tw-text-xl tw-text-gray-700" 
-                                href="https://docs.pyuibuilder.com/"
-                                target="_blank" rel="noopener noreferrer">
-                            <i className="bi bi-book-half"></i>
-                        </a>
-                    </Tooltip>
-                    <a href="https://github.com/PaulleDemon/PyUIBuilder" target="_blank"
+                    <a href="https://github.com/TheChuey/conscientia" target="_blank" title="Conscientia on GitHub" aria-label="Conscientia on GitHub"
                         rel="noopener noreferrer" className="tw-text-2xl tw-cursor-pointer tw-text-black">
                         <GithubFilled />
                     </a>
-                    {/* <a href="https://ko-fi.com/artpaul" className="tw-cursor-pointer ">
-                        <img src={KO_FI} alt="ko-fi" className="tw-w-[30px] tw-h-[30px]"/>
-                    </a> */}
                 </div>
             </div>
 
