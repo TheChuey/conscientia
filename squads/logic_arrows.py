@@ -11,20 +11,13 @@ from __future__ import annotations
 import os
 from typing import Any, Callable
 
+from conscientia_steps import interface_conscientia_steps as conscientia_steps
 from file_manager.interface_file_manager import file_backend
 from squads.logic_squad_folders import FINISH, START
 
 # Data that only points at content. An answer written from these alone is written without reading them.
-ADDRESSES = {"url": "web addresses", "pdf_url": "PDF addresses", "document_id": "document names",
+ADDRESSES = {"url": "web addresses", "urls": "web addresses", "pdf_url": "PDF addresses", "document_id": "document names",
              "file_path": "file paths"}
-# Steps that act on finished work: with nothing before them they have nothing to act on.
-NEEDS_WORK = {"save-file", "build-references", "check-citations"}
-STEP_NOTES = {
-    "build-references": "It can only list sources that a web or PDF tool returned earlier in the same run.",
-    "check-citations": "It checks citations against what the tools returned earlier in the same run, so an "
-                       "agent that writes citations has to run before it.",
-    "build-topic-plan": "It needs the topic breakdown made by the Topic Explorer's tools earlier in the same run.",
-}
 READS_TASK = {
     "questionnaire": "It asks the questions the Lead writes in the task.",
     "rag-retriever": "It searches with the text the Lead writes in the task.",
@@ -35,7 +28,7 @@ def _gives(node: dict[str, Any] | None, node_id: str) -> tuple[str, str]:
     """The kind of data a node sends on, and a sentence about it."""
     if node_id == START:
         return "request", "The user's request, as typed."
-    if node and node.get("part"):
+    if node and node.get("output_contract"):
         contract = node["output_contract"]
         return contract["kind"], contract["description"]
     if node and node["kind"] == "programmatic":
@@ -46,7 +39,7 @@ def _gives(node: dict[str, Any] | None, node_id: str) -> tuple[str, str]:
 def _takes(node: dict[str, Any] | None, node_id: str) -> tuple[str, str]:
     if node_id == FINISH:
         return "text", "The Lead reads the results and writes the final answer."
-    if node and node.get("part"):
+    if node and node.get("input_contract"):
         contract = node["input_contract"]
         return contract["kind"], contract["description"]
     if node_id in READS_TASK:
@@ -84,24 +77,25 @@ def _rule(source: str, target: str, before: dict[str, Any] | None, after: dict[s
                 return "ok", f"{name} searches with the user's request."
             return "break", (f"{name} needs {takes}, but START only has the user's request. Put a part that "
                              f"gives {takes} before it.")
-        if not before.get("part"):
+        if not before.get("output_contract") or (takes == "query" and conscientia_steps.get(source)):
             if takes == "query":
                 return "check", (f"{name} does not get {sender}'s text. It works from the user's request and the "
                                  "Lead's task.")
             return "break", f"{name} needs {takes}, but {sender} gives plain text, which is not handed to a part."
-        if (gives, takes) == ("url", "pdf_url"):
+        if takes == "pdf_url" and gives in ("url", "urls"):
             return "check", (f"{name} opens each web address {sender} gives, but only PDFs can be read. "
                              "An address that is not a PDF gives nothing.")
-        if gives != takes and takes != "any":
+        if not conscientia_steps.contract_feeds(gives, takes):
             return "break", f"{name} needs {takes}, but {sender} gives {gives}. Conscientia stops the task here."
         return "ok", f"{sender} gives {gives}, which is what {name} takes."
 
-    if source == START and target in NEEDS_WORK:
+    step = conscientia_steps.get(target)
+    if step is not None:
+        return _step_rule(step, source, sender, gives, takes)
+    if source == START and target == "save-file":
         return "break", f"{name} acts on finished work, and nothing has run yet."
     if source == target == "save-file":
         return "break", "The result is already saved."
-    if target in STEP_NOTES:
-        return "check", STEP_NOTES[target]
     if target in READS_TASK:
         return "ok", READS_TASK[target]
     if after["kind"] == "programmatic":
@@ -110,6 +104,42 @@ def _rule(source: str, target: str, before: dict[str, Any] | None, after: dict[s
         return "ok", f"{name} gets the Lead's task and the user's request."
     return "check", (f"{name} reads {sender}'s result as free text. No code checks that its reply sticks to it, "
                      "so look at the facts marked after a test run.")
+
+
+def _step_rule(step: Any, source: str, sender: str, gives: str, takes: str) -> tuple[str, str]:
+    """An arrow into a step of the conscientia_steps component."""
+    reads_task = getattr(step, "READS_TASK", "")
+    if takes == "contract":
+        if source == START:
+            return "break", f"{step.NAME} compares the box before it with the box after it, and nothing comes before it."
+        return "ok", reads_task
+    if source == START:
+        if reads_task:
+            return "ok", reads_task
+        reads_request = getattr(step, "READS_REQUEST", "")
+        return ("check", reads_request) if reads_request else (
+            "break", f"{step.NAME} acts on finished work, and nothing has run yet.")
+    if conscientia_steps.step_takes(step, gives):
+        return "ok", f"{step.NAME} works on {sender}'s result."
+    if reads_task:
+        return "check", f"{step.NAME} does not use what {sender} gives. {reads_task}"
+    return "break", f"{step.NAME} needs {takes}, but {sender} gives {gives}. Conscientia stops the task here."
+
+
+def _senders(source: str, target: str, edges: list[tuple[str, str]], nodes: dict[str, dict[str, Any] | None],
+             seen: frozenset[str] = frozenset()) -> list[str]:
+    """The nodes whose data arrives over an arrow. A check or log step hands on the data of the box before it, and
+    so does a file step when the receiver does not take the step's own result."""
+    step, takes = conscientia_steps.get(source), _takes(nodes.get(target), target)[0]
+    after = conscientia_steps.get(target)
+    if step is None or step.KIND not in ("check", "output") or takes in ("contract", "task") or target == FINISH:
+        return [source]
+    if step.KIND == "output" and not hasattr(step, "PASSES_ON") and (conscientia_steps.step_takes(after, step.OUTPUT_CONTRACT) if after
+                                  else conscientia_steps.contract_feeds(step.OUTPUT_CONTRACT, takes)):
+        return [source]
+    before = [node for node, end in edges if end == source and node not in seen and node not in (source, target)]
+    found = [sender for node in before for sender in _senders(node, target, edges, nodes, seen | {source})]
+    return list(dict.fromkeys(found)) or [source]
 
 
 def _folder(node: Any, *tools: str) -> str:
@@ -178,7 +208,11 @@ def check_arrows(edges: list[tuple[str, str]],
     for source, target in edges:
         before, after = nodes.get(source), nodes.get(target)
         (gives, gives_note), (takes, takes_note) = _gives(before, source), _takes(after, target)
-        level, message = _rule(source, target, before, after, gives, takes)
+        rules = []
+        for sender in _senders(source, target, edges, nodes):
+            node = nodes.get(sender)
+            rules.append(_rule(sender, target, node, after, _gives(node, sender)[0], takes))
+        level, message = min(rules, key=lambda rule: ("break", "check", "ok").index(rule[0]))
         if level != "break":
             level, message = _folder_rule(source, target, before, after, folders, gives) or (level, message)
         result.append({

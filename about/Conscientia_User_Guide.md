@@ -237,7 +237,7 @@ START -> Topic Interpreter -> Subtopic Planner -> Source Planner -> Build topic 
   one its category's first five sources as candidates.
 - **Source Planner** chooses 1 to 3 sources per subtopic, such as `S1.1: site:who.int, lookup:pmc`.
   `choose_topic_sources` refuses any id that is not on the list.
-- **Build topic plan** (`conscientia_steps/steps/build_topic_plan.py`) writes the plan from the accepted tool results
+- **Build topic plan** (removed; plans from earlier runs can still be read) wrote the plan from the accepted tool results
   only. It is the only step before FINISH. A subtopic with no sources fails the step, which names the task to
   send the Source Planner.
 
@@ -290,7 +290,7 @@ An earlier design, which searched, was stopped: searching is the Research Squad'
 
 ### From plan to research
 
-The Research Squad researches a TOPIC PLAN. The plan is read back from its text with `build_topic_plan.parse`, the
+The Research Squad researches a TOPIC PLAN. The plan is read back from its text with `topic_plan_text.parse`, the
 inverse of `build` (`orchestration/logic_topic_plan.py`). Topic Explorer's tool results live only in memory, so
 the archived text is the record. The run uses the first plan it finds, in this order:
 

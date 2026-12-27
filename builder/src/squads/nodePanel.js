@@ -131,6 +131,8 @@ function parametersOf({kind, takes, tools}){
         const question = {name: "question", description: "The task the Lead writes."}
         return [{name: takes.kind, description: takes.description}, question]
     }
+    if (kind === "step" && takes) return [{name: takes.kind, description: takes.description}, TASK, 
+                                            {name: "request", description: "The user's request."}]
     if (kind === "step") return [TASK, {name: "work_text", description: "The latest result of an agent or part."}, 
                                     {name: "request", description: "The user's request."}]
     return [TASK, {name: "previous_result", description: "The result of the member before it."}, 

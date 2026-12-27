@@ -922,8 +922,8 @@ export function createSquadStarter(host, hooks) {
       pipeline: current.kind === 'lead' ? pipelineText(d) : '',
       askStep: d.members.some(member => member.agent_id === 'questionnaire'),
       saveStep: d.members.some(member => member.agent_id === 'save-file'),
-      buildStep: d.members.some(member => member.agent_id === 'build-references'),
-      checkStep: d.members.some(member => member.agent_id === 'check-citations'),
+      checkStep: d.members.some(member => member.agent_id === 'check-evidence'),
+      buildStep: d.members.some(member => member.agent_id === 'assemble-deliverable'),
       ...extra,
     };
   }

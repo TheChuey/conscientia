@@ -1,6 +1,6 @@
 """Citations: catch references and in-text citations that the run's tools never returned.
 
-These reuse the Check citations and Build references code of conscientia_steps, offered as tools.
+These offer the citation code of conscientia_steps (citations.py) as tools.
 Each tool is one self-contained function: ``ctx`` (the run's evidence, given by the host and never
 shown to the model) plus string arguments, returning JSON text. Standard library and
 conscientia_steps.interface_conscientia_steps only.

@@ -1,9 +1,9 @@
 // index.js sets the global React after the imports have run, and the symbols below are made during them
 import React from "react"
 
-import { BookOutlined, CodeOutlined, CrownOutlined, DatabaseOutlined, FilePdfOutlined, FileSearchOutlined, FileTextOutlined, 
-            LinkOutlined, OrderedListOutlined, PlayCircleOutlined, PythonOutlined, QuestionCircleOutlined, ReadOutlined, RobotOutlined, 
-            SafetyOutlined, SaveOutlined, SearchOutlined, SettingOutlined, ToolOutlined, WarningOutlined } from "@ant-design/icons"
+import { BookOutlined, CodeOutlined, CrownOutlined, DatabaseOutlined, FileAddOutlined, FilePdfOutlined, FileSearchOutlined, 
+            FileTextOutlined, FormOutlined, GlobalOutlined, InboxOutlined, LinkOutlined, OrderedListOutlined, PlayCircleOutlined, PythonOutlined, QuestionCircleOutlined, ReadOutlined, RobotOutlined, 
+            SafetyOutlined, SaveOutlined, SearchOutlined, SettingOutlined, SolutionOutlined, SwapOutlined, ToolOutlined, WarningOutlined } from "@ant-design/icons"
 
 // What one part or step does. A part or step that is not listed gets the symbol of its kind.
 const FUNCTION_ICONS = {
@@ -20,8 +20,18 @@ const FUNCTION_ICONS = {
     "questionnaire": <QuestionCircleOutlined />,
     "rag-retriever": <DatabaseOutlined />,
     "save-file": <SaveOutlined />,
-    "build-references": <OrderedListOutlined />,
-    "check-citations": <SafetyOutlined />
+    "execute-search-queries": <SearchOutlined />,
+    "fetch-and-parse-url": <GlobalOutlined />,
+    "parse-pdf-document": <FilePdfOutlined />,
+    "chunk-passages": <OrderedListOutlined />,
+    "create-file": <FileAddOutlined />,
+    "read-and-inspect-file": <FileTextOutlined />,
+    "append-log-entry": <FormOutlined />,
+    "archive-delete-file": <InboxOutlined />,
+    "knowledge-index": <DatabaseOutlined />,
+    "contract-validator": <SwapOutlined />,
+    "check-evidence": <SafetyOutlined />,
+    "assemble-deliverable": <SolutionOutlined />
 }
 
 export const KIND_ICONS = {

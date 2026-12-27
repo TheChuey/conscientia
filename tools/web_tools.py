@@ -527,9 +527,9 @@ def _pdf_title(title: str, raw: str) -> str:
     return title[:200]
 
 
-def _pdf_pages(data: bytes) -> tuple[str, list[str]]:
-    """(title, page texts) of a PDF, page by page, up to PDF_STORE_MAX_PAGES pages and PDF_STORE_MAX_CHARS
-    characters in all: for searching inside it and citing a page. Text PDFs only: no OCR."""
+def pdf_raw_pages(data: bytes) -> tuple[str, list[str]]:
+    """(title, page texts with their line breaks) of a PDF, page by page, up to PDF_STORE_MAX_PAGES pages and
+    PDF_STORE_MAX_CHARS characters in all. Text PDFs only: no OCR."""
     try:
         import fitz  # PyMuPDF, imported lazily like trafilatura
     except ImportError:
@@ -542,15 +542,11 @@ def _pdf_pages(data: bytes) -> tuple[str, list[str]]:
         if doc.needs_pass:
             raise ValueError("the PDF is password-protected")
         pages: list[str] = []
-        start: list[str] = []
         size = 0
         for index in range(min(doc.page_count, PDF_STORE_MAX_PAGES)):
             raw = doc[index].get_text() or ""
-            if index < 2:
-                start.append(raw)
-            text = " ".join(re.sub(r"(\w)-\n(\w)", r"\1\2", raw).split())
-            pages.append(text)
-            size += len(text)
+            pages.append(raw)
+            size += len(raw)
             if size >= PDF_STORE_MAX_CHARS:
                 break
         title = " ".join(str((doc.metadata or {}).get("title") or "").split())
@@ -560,9 +556,26 @@ def _pdf_pages(data: bytes) -> tuple[str, list[str]]:
         raise ValueError("could not read the PDF")
     finally:
         doc.close()
-    if not any(pages):
+    if not any(page.strip() for page in pages):
         raise ValueError("the PDF has no text layer (it may be a scan)")
-    return _pdf_title(title, "\n".join(start)), pages
+    return _pdf_title(title, "\n".join(pages[:2])), pages
+
+
+def _pdf_pages(data: bytes) -> tuple[str, list[str]]:
+    """pdf_raw_pages with each page's text on one line and split words joined: for searching inside a PDF and
+    citing a page."""
+    title, pages = pdf_raw_pages(data)
+    return title, [" ".join(re.sub(r"(\w)-\n(\w)", r"\1\2", page).split()) for page in pages]
+
+
+def fetch_document(url: str) -> tuple[str, str, str | bytes]:
+    """One page or PDF for the Conscientia steps: (final url, "html" or "pdf", its HTML or bytes). Follows the same
+    rules as the tools: public addresses only, robots.txt, the size limits. ValueError says why it can't be read."""
+    try:
+        with _client(follow_redirects=False) as client:
+            return _fetch_page(url, client)
+    except httpx.HTTPError as exc:
+        raise ValueError(_reason(exc)) from exc
 
 
 def _strip_tags(html: str) -> str:
