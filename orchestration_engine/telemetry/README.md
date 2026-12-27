@@ -87,6 +87,8 @@ Developer), from **Inspect run** in the Runs view and from the squad scratchpad 
   or **not recorded**. Older runs have only their scratchpad. Micro-agent model calls are not archived yet.
 - **Live runs.** A running run follows the SSE stream (`/api/orchestration/stream/{run_id}`), deduplicated by
   sequence number, and refetches the scratchpad, requests and artifacts shortly after each event.
+- **Deleting.** **Delete run** and **Delete all runs** ask first, then post to `/api/orchestration/runs/delete`. Runs that
+  are still waiting or running are kept, and so are the artifacts and files a run saved.
 - **Self-contained.** `css/run_inspector.css` copies the app's colour tokens and loads no global CSS. The JS
   imports only DOM-free or self-contained modules from `/static/js`: `markdown.js`, `squad_context_model.js`,
   `squads/run_client.js`, `api.js` and `scratchpad_reader.js`.

@@ -5,6 +5,7 @@ before this server process, was cut off by a restart: it is listed as ``interrup
 """
 from __future__ import annotations
 
+from collections.abc import Iterable
 from datetime import datetime, timezone
 from typing import Any
 
@@ -25,10 +26,6 @@ LISTED_FIELDS = ("run_id", "squad_id", "query", "queued_at", "started_at", "fini
 
 class RunNotFound(LookupError):
     """No squad run with this id is in the archive."""
-
-
-class RunStillActive(RuntimeError):
-    """The run has to end before it can be deleted."""
 
 
 class SquadRuns:
@@ -77,13 +74,24 @@ class SquadRuns:
         # the squad may have another pattern by now
         return run_service.start(OrchestrationRequest(**{**saved, "pattern": None}))
 
-    def delete(self, run_id: str) -> None:
-        """Delete a run that has ended: its archive, its result and its squad scratchpad. Files it saved stay."""
-        if self._status(self._meta(run_id)) in ACTIVE:
-            raise RunStillActive("Stop this run before deleting it.")
-        squad_scratchpad.clear(run_id)
-        telemetry_suite.delete_run(run_id)
-        run_results.forget(run_id)
+    def delete(self, run_ids: Iterable[str]) -> dict[str, Any]:
+        """Delete runs that have ended: archive, result and squad scratchpad. Files and artifacts they saved stay.
+        Takes the Manager's runs and runs that have only a scratchpad too. Active runs are kept."""
+        active, ended = [], []
+        for run_id in dict.fromkeys(run_ids):
+            meta = telemetry_suite.run_info(run_id)
+            (active if meta is not None and self._status(meta) in ACTIVE else ended).append(run_id)
+        deleted, failed = set(squad_scratchpad.clear_runs(ended)), []
+        for run_id in ended:
+            try:
+                if telemetry_suite.delete_run(run_id):
+                    deleted.add(run_id)
+            except OSError:  # Windows refuses while another program has one of the files open
+                failed.append(run_id)
+                continue
+            run_results.forget(run_id)
+        return {"deleted": [run_id for run_id in ended if run_id in deleted and run_id not in failed],
+                "active": active, "failed": failed}
 
 
 squad_runs = SquadRuns()

@@ -54,6 +54,12 @@ def worker(archive, monkeypatch):
     _until(lambda: not {row["status"] for row in _rows()} & logic_runs.ACTIVE)
 
 
+def _delete(*run_ids):
+    reply = client.post(f"{RUNS}/delete", json={"run_ids": run_ids})
+    assert reply.status_code == 200, reply.text
+    return reply.json()
+
+
 def _rows():
     return client.get(RUNS).json()["runs"]
 
@@ -130,29 +136,46 @@ def test_an_older_run_is_repeated_from_its_result(worker, archive):
     assert client.post(f"{RUNS}/tr_older/again").status_code == 400
 
 
-def test_only_a_run_that_ended_can_be_deleted(worker):
+def test_delete_all_keeps_the_runs_that_are_going_on(worker):
     release, _ = worker
-    run_id = _start("first")
-    _until(lambda: _status(run_id) == "running")
-    assert client.delete(f"{RUNS}/{run_id}").status_code == 409
     release.set()
-    _until(lambda: _status(run_id) == "success")
-    assert client.delete(f"{RUNS}/{run_id}").status_code == 200
-    assert _rows() == [] and client.get(f"{RUNS}/{run_id}").status_code == 404
-    assert client.delete(f"{RUNS}/{run_id}").status_code == 404
+    ended = [_start("first"), _start("second")]
+    _until(lambda: {_status(run_id) for run_id in ended} == {"success"})
+    release.clear()
+    going, waiting = _start("third"), _start("fourth")
+    _until(lambda: _status(going) == "running")
+    reply = _delete(*ended, going, waiting)
+    assert reply == {"deleted": ended, "active": [going, waiting], "failed": []}
+    assert {row["run_id"] for row in _rows()} == {going, waiting}
+    assert client.get(f"{RUNS}/{ended[0]}").status_code == 404
+    assert _delete(*ended)["deleted"] == []
 
 
 def test_a_run_cut_off_by_a_restart_is_interrupted_and_can_be_deleted(archive):
     archive.record_event({"trace_id": "tr_cut", "event_type": "RUN_STARTED", "timestamp": "2026-01-01T00:00:00+00:00",
                           "data": {"squad_id": "research-lite"}})
     assert _status("tr_cut") == "interrupted"
-    assert client.delete(f"{RUNS}/tr_cut").status_code == 200
+    assert _delete("tr_cut")["deleted"] == ["tr_cut"]
 
 
-def test_the_managers_own_runs_are_left_out(archive):
+def test_the_managers_own_runs_are_not_listed_but_can_be_deleted(archive):
     archive.record_result("tr_manager", {"squad_id": logic_runs.MANAGER_ID, "status": "success", "query": "q"})
     assert _rows() == []
-    assert client.delete(f"{RUNS}/tr_manager").status_code == 404
+    assert _delete("tr_manager")["deleted"] == ["tr_manager"]
+
+
+def test_a_run_with_only_a_scratchpad_can_be_deleted_once_it_ended(archive):
+    lo.squad_scratchpad.begin("tr_notes", "research-lite", "q")
+    assert _delete("tr_notes")["deleted"] == []
+    lo.squad_scratchpad.finish("tr_notes", "success")
+    assert _delete("tr_notes")["deleted"] == ["tr_notes"]
+    assert lo.squad_scratchpad.get("tr_notes") is None
+
+
+def test_an_id_that_is_a_path_deletes_nothing(archive):
+    archive.record_result("tr_safe", {"squad_id": "research-lite", "status": "success"})
+    assert _delete("../runs", "..", ".")["deleted"] == []
+    assert _status("tr_safe") == "success"
 
 
 def test_a_sequential_squad_stops_between_its_members(archive, monkeypatch):
