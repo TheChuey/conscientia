@@ -48,6 +48,7 @@ from orchestration.logic_manager import (
     manager_definition,
     manager_runs,
 )
+from orchestration.logic_runs import RunNotFound, squad_runs
 from orchestration.schemas_orchestration import (
     ManagerRunRequest,
     ManagerSave,
@@ -57,6 +58,7 @@ from orchestration.schemas_orchestration import (
     MicroToolCheckRequest,
     OrchestrationRequest,
     OrchestrationResponse,
+    RunsDelete,
     SquadCreateRequest,
     SquadUpdateRequest,
 )
@@ -313,6 +315,30 @@ def delete_micro_agent(micro_id: str, squad_id: str | None = None):
     return {"deleted": True, "id": micro_id}
 
 
+@router.get("/runs")
+def list_squad_runs():
+    """Squad runs, newest first: waiting, running and done."""
+    return {"runs": squad_runs.list()}
+
+
+@router.post("/runs/{trace_id}/again")
+def run_squad_again(trace_id: str):
+    try:
+        return squad_runs.run_again(trace_id)
+    except RunNotFound as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except RunCapacityError as exc:
+        raise HTTPException(status_code=429, detail=str(exc)) from exc
+
+
+@router.post("/runs/delete")
+def delete_runs(request: RunsDelete):
+    """Delete the runs that have ended. Says which were deleted, which are still active and which failed."""
+    return squad_runs.delete(request.run_ids)
+
+
 @router.get("/runs/{trace_id}")
 def get_orchestration_run_result(trace_id: str):
     result = run_results.get(trace_id)
@@ -325,6 +351,7 @@ def get_orchestration_run_result(trace_id: str):
 def cancel_orchestration_run(trace_id: str):
     if not codebuilder_run_state.cancel(trace_id):
         raise HTTPException(status_code=404, detail="Workflow run not found.")
+    run_service.cancel_waiting(trace_id)
     # A Manager run waits on one squad run at a time: the cancel reaches that run too.
     manager_runs.cancel_child(trace_id)
     return {"cancelled": True, "trace_id": trace_id}

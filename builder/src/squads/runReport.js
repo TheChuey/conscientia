@@ -1,28 +1,20 @@
-import { Button, Input, Tag } from "antd"
+import { Button, Input } from "antd"
+
+import { InspectButton, RunStatus } from "./runs"
 
 
 /**
- * the request box of a squad test with its Run and Stop buttons, and the progress and result below
+ * the progress and the result of the run that is shown
  */
-function RunReport({query, onQueryChange, onRun, disabled=false, squadRun}){
-
-    const {running, canStop, stop, progress, result, error} = squadRun
-
+export function RunOutcome({squadRun: {running, progress, result, error}}){
     return (
-        <div className="tw-flex tw-flex-col tw-gap-3">
-            <Input.TextArea rows={2} value={query} placeholder="What should the squad do?" aria-label="Request"
-                            onChange={(e) => onQueryChange(e.target.value)} />
-            <div className="tw-flex tw-gap-2">
-                <Button type="primary" onClick={onRun} loading={running} disabled={disabled || !query.trim()}>Run</Button>
-                {canStop && <Button danger onClick={stop}>Stop</Button>}
-            </div>
-
+        <>
             {error && <div role="alert" className="tw-text-red-500">{error}</div>}
 
             {result && 
                 <div>
                     <div className="tw-font-medium">
-                        Result <Tag color={result.status === "success" ? "green" : "red"}>{result.status}</Tag>
+                        Result <RunStatus status={result.status} />
                     </div>
                     <div className="tw-whitespace-pre-wrap tw-break-words tw-text-sm">{result.final_answer}</div>
                     {result.result_payload?.code && 
@@ -36,6 +28,32 @@ function RunReport({query, onQueryChange, onRun, disabled=false, squadRun}){
                     <div className="tw-font-medium">Progress</div>
                     {progress.map(({key, text}) => <div key={key} className="tw-text-sm">{text}</div>)}
                 </div>}
+
+            {running && !progress.length && 
+                <div className="tw-text-sm tw-text-gray-600">Waiting to start. Conscientia runs one squad at a time.</div>}
+        </>
+    )
+}
+
+
+/**
+ * the request box of a squad test with its Run and Stop buttons, and the progress and result below
+ */
+function RunReport({query, onQueryChange, onRun, disabled=false, squadRun}){
+
+    const {running, canStop, stop, shownId} = squadRun
+
+    return (
+        <div className="tw-flex tw-flex-col tw-gap-3">
+            <Input.TextArea rows={2} value={query} placeholder="What should the squad do?" aria-label="Request"
+                            onChange={(e) => onQueryChange(e.target.value)} />
+            <div className="tw-flex tw-gap-2">
+                <Button type="primary" onClick={onRun} loading={running} disabled={disabled || !query.trim()}>Run</Button>
+                {canStop && <Button danger onClick={stop}>Stop</Button>}
+                {shownId && <InspectButton runId={shownId} />}
+            </div>
+
+            <RunOutcome squadRun={squadRun} />
         </div>
     )
 }

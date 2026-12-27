@@ -8,6 +8,7 @@ import shutil
 import tempfile
 import threading
 import uuid
+from collections.abc import Iterable
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
@@ -554,6 +555,18 @@ class SquadScratchpadService:
             del runs[run_id]
             self._write(runs)
         return True
+
+    def clear_runs(self, run_ids: Iterable[str]) -> list[str]:
+        """Delete the saved scratchpads of these runs in one write; returns the ones deleted. Runs still running
+        are kept."""
+        with self._lock:
+            runs = self._read()
+            cleared = [run_id for run_id in dict.fromkeys(run_ids) if run_id in runs and run_id not in self._active]
+            for run_id in cleared:
+                del runs[run_id]
+            if cleared:
+                self._write(runs)
+        return cleared
 
     def clear_squad(self, squad_id: str) -> dict[str, Any]:
         """Delete every saved scratchpad of one squad. Runs still running are kept."""

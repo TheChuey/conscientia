@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react"
 
 import { API, request } from "./api"
+import { ACTIVE, announceRuns } from "./runs"
 
 /**
  * @returns {string | null} - one line for a progress event, null for the events that only carry measurements
@@ -16,70 +17,117 @@ function describe({event_type, sender, receiver, data={}}){
 
 
 /**
- * runs a squad on Conscientia and follows it live
+ * runs a squad on Conscientia and follows it live, or opens a run that was started before
  */
 function useSquadRun(){
 
     const [runId, setRunId] = useState(null) // the run in progress, "" while it starts
+    const [shownId, setShownId] = useState("") // the run that is shown, also after it ended
     const [progress, setProgress] = useState([])
     const [taskStatus, setTaskStatus] = useState({}) // member id: the status of its latest task
     const [result, setResult] = useState(null)
     const [error, setError] = useState("")
     const stream = useRef(null)
+    const turn = useRef(0) // goes up when another run is shown, so late replies about the one before are dropped
 
-    useEffect(() => () => stream.current?.close(), [])
+    useEffect(() => () => {
+        turn.current++
+        stream.current?.close()
+    }, [])
 
+    /**
+     * lets go of the run that is shown. It keeps going on Conscientia.
+     */
     const reset = () => {
+        turn.current++
+        stream.current?.close()
+        setRunId(null)
+        setShownId("")
         setProgress([])
         setTaskStatus({})
         setResult(null)
         setError("")
     }
 
-    const finish = async (id) => {
-        stream.current?.close()
+    const add = (event) => {
+        const text = describe(event)
+        if (text) setProgress(lines => [...lines, {key: event.sequence, text}])
+        if (event.event_type === "TASK_STATUS")
+            setTaskStatus(found => ({...found, [event.data.agent_id]: event.data.status}))
+    }
+
+    const showResult = async (id, mine) => {
         try {
-            setResult(await request(`/orchestration/runs/${id}`))
+            const found = await request(`/orchestration/runs/${id}`)
+            if (mine === turn.current) setResult(found)
         } catch (err) {
-            setError(err.message)
+            if (mine === turn.current) setError(err.message)
         }
-        setRunId(null)
+        if (mine === turn.current) setRunId(null)
+        announceRuns()
+    }
+
+    const follow = (id, mine) => {
+        setRunId(id)
+        const seen = new Set() // a reconnect can repeat events
+        const source = new EventSource(`${API}/orchestration/stream/${id}`)
+        stream.current = source
+        source.addEventListener("telemetry", ({data}) => {
+            const event = JSON.parse(data)
+            if (mine !== turn.current || seen.has(event.sequence)) return
+            seen.add(event.sequence)
+            add(event)
+            if (event.event_type === "RUN_COMPLETE") {
+                source.close()
+                showResult(id, mine)
+            }
+        })
+        source.addEventListener("error", () => {
+            // while it is not closed, the browser is reconnecting
+            if (mine !== turn.current || source.readyState !== EventSource.CLOSED) return
+            setError("Lost the connection to Conscientia. The run may still be going.")
+            setRunId(null)
+        })
     }
 
     const run = async (squadId, query) => {
         reset()
+        const mine = turn.current
         setRunId("")
         try {
             const {trace_id} = await request("/orchestration/run/start", {squad_id: squadId, user_query: query})
-            setRunId(trace_id)
-
-            const seen = new Set() // a reconnect can repeat events
-            stream.current = new EventSource(`${API}/orchestration/stream/${trace_id}`)
-            stream.current.addEventListener("telemetry", ({data}) => {
-                const event = JSON.parse(data)
-                if (seen.has(event.sequence)) return
-                seen.add(event.sequence)
-
-                const text = describe(event)
-                if (text) setProgress(lines => [...lines, {key: event.sequence, text}])
-                if (event.event_type === "TASK_STATUS")
-                    setTaskStatus(found => ({...found, [event.data.agent_id]: event.data.status}))
-                if (event.event_type === "RUN_COMPLETE") finish(trace_id)
-            })
-            stream.current.addEventListener("error", () => {
-                if (stream.current.readyState !== EventSource.CLOSED) return // the browser is reconnecting
-                setError("Lost the connection to Conscientia. The run may still be going.")
-                setRunId(null)
-            })
+            announceRuns()
+            if (mine !== turn.current) return
+            setShownId(trace_id)
+            follow(trace_id, mine)
         } catch (err) {
+            if (mine !== turn.current) return
             setError(err.message)
             setRunId(null)
         }
     }
 
-    const stop = () => request(`/orchestration/runs/${runId}/cancel`, {}).catch(err => setError(err.message))
+    /**
+     * shows a run from the list of runs: live when it is still going, else as it was
+     */
+    const open = async ({run_id, status}) => {
+        reset()
+        const mine = turn.current
+        setShownId(run_id)
+        if (ACTIVE.includes(status)) return follow(run_id, mine)
+        try {
+            const {events} = await request(`/telemetry/runs/${run_id}/events`)
+            if (mine !== turn.current) return
+            events.forEach(add)
+        } catch (err) {
+            if (mine === turn.current) setError(err.message)
+        }
+        if (mine === turn.current && status !== "interrupted") showResult(run_id, mine)
+    }
 
-    return {run, stop, reset, running: runId !== null, canStop: Boolean(runId), progress, taskStatus, result, error}
+    const stop = () => request(`/orchestration/runs/${runId}/cancel`, {}).then(announceRuns).catch(err => setError(err.message))
+
+    return {run, open, stop, reset, running: runId !== null, canStop: Boolean(runId), shownId, progress, taskStatus, result, error}
 }
 
 
