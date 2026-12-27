@@ -7,6 +7,7 @@
 export const START = "START"
 export const FINISH = "FINISH"
 export const LEAD = "LEAD" // the selected Lead, whatever its id
+export const MEMORY = "MEMORY" // the Memory block, the notes the squad keeps between runs
 export const AREA = {width: 900, height: 520}
 
 const LEAD_PROMPT = `You lead a small squad. You choose which member runs next. Conscientia runs it and gives you its result. You never do a member's work yourself.
@@ -60,14 +61,28 @@ const newLead = (squadId) => ({
     model: "", tools: [], prompt: LEAD_PROMPT, steps: [], isNew: true
 })
 
+const MEMORY_SPOT = {x: 720, y: 60}
+
 export function newSquad(name){
     const id = slug(name)
     return {
         id, name, description: "", objective: "", knowledgeBranch: "", lead: newLead(id), members: {}, edges: [],
-        layout: {[START]: {x: 70, y: 290}, [FINISH]: {x: 830, y: 290}, [agentId(id, "lead")]: {x: 450, y: 60}},
-        limits: {}, micro: {}, reportMicro: null
+        layout: {[START]: {x: 70, y: 290}, [FINISH]: {x: 830, y: 290}, [MEMORY]: MEMORY_SPOT, [agentId(id, "lead")]: {x: 450, y: 60}},
+        limits: {}, micro: {}, reportMicro: null, memory: null
     }
 }
+
+/**
+ * a new Memory block, linked to the Lead
+ */
+export const newMemory = (squad) => ({
+    links: {[squad.lead.id]: "both"}, keep: ["fact", "preference", "lesson", "answer"], approval: true, max_notes: 8
+})
+
+/**
+ * parts and steps are given fixed data, so only the Lead and agents can read notes
+ */
+export const canRead = (squad, id) => id === squad.lead.id || squad.members[id]?.kind === "agent"
 
 export const newAgent = (squadId, name) => ({
     id: agentId(squadId, name), name, kind: "agent", description: "", model: "", tools: [], isNew: true, settings: {},
@@ -118,7 +133,7 @@ function arrange(ids, edges, layout, leadId){
         })
     }
     const columns = Math.max(1, ...ids.map(id => depth[id] || 0)) + 1
-    const placed = {...layout}
+    const placed = {[MEMORY]: MEMORY_SPOT, ...layout}
     const rows = {}
     const place = (id, column) => {
         if (placed[id]) return
@@ -146,7 +161,7 @@ export function fromDetail(id, {squad, nodes}){
         id, name: squad.name, description: squad.description || "", objective: squad.objective || "",
         knowledgeBranch: squad.knowledge_branch || "", lead, members, edges: pipeline.edges,
         layout: arrange(Object.keys(members), pipeline.edges, pipeline.layout, lead.id),
-        limits: pipeline.limits, micro: pipeline.micro || {}, reportMicro: pipeline.report_micro || null
+        limits: pipeline.limits, micro: pipeline.micro || {}, reportMicro: pipeline.report_micro || null, memory: pipeline.memory || null
     }
 }
 
@@ -157,6 +172,7 @@ const agentDraft = ({id, name, description, model="", tools, prompt=null}) => ({
 export function toSave(squad){
     const ids = Object.keys(squad.members)
     const known = [...ids, squad.lead.id]
+    const {memory} = squad
     return {
         name: squad.name, description: squad.description, objective: squad.objective,
         knowledge_branch: squad.knowledgeBranch,
@@ -168,9 +184,10 @@ export function toSave(squad){
             nodes: ids.map(id => ({agent: id, ...squad.members[id].settings})),
             edges: squad.edges,
             limits: squad.limits,
-            layout: Object.fromEntries(Object.entries(squad.layout).filter(([id]) => [START, FINISH, ...known].includes(id))),
+            layout: Object.fromEntries(Object.entries(squad.layout).filter(([id]) => [START, FINISH, ...(memory ? [MEMORY] : []), ...known].includes(id))),
             micro: Object.fromEntries(Object.entries(squad.micro).filter(([id]) => known.includes(id))),
-            report_micro: squad.reportMicro
+            report_micro: squad.reportMicro,
+            memory: memory && {...memory, links: Object.fromEntries(Object.entries(memory.links).filter(([id]) => known.includes(id)))}
         }
     }
 }

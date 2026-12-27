@@ -90,12 +90,15 @@ function useSquadRun(){
         })
     }
 
-    const run = async (squadId, query) => {
+    /**
+     * @param {object} [parameters] - settings for this run only, such as {memory: false}
+     */
+    const run = async (squadId, query, parameters) => {
         reset()
         const mine = turn.current
         setRunId("")
         try {
-            const {trace_id} = await request("/orchestration/run/start", {squad_id: squadId, user_query: query})
+            const {trace_id} = await request("/orchestration/run/start", {squad_id: squadId, user_query: query, parameters})
             announceRuns()
             if (mine !== turn.current) return
             setShownId(trace_id)

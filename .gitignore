@@ -48,6 +48,8 @@ library/.library_index.json
 library/.subagent_index.json
 # Squad builder drafts: unsaved work kept per squad folder
 library/squads/*/.builder-draft.json
+# The notes a squad keeps between runs (the Memory block): run data, private
+library/squads/*/.memory.json
 
 # Skills: input/ and output/ are each skill's working folders, filled with run data on every skill call
 # (private); only their .gitkeep is kept.

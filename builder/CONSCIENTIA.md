@@ -50,6 +50,15 @@ canvas and code generator are for non-commercial use.
   panel. If RAG-Memory is somewhere other than `C:\Rag-memory`, set `rag_folder` in Conscientia's `path_change/paths.json`.
 - Drag the border of the panel at the right (**Details**) or at the bottom (**Test run**) to change its size. **Open large** shows
   it over the whole screen, and so does a double-click on a box. Escape closes it.
+- **Memory** adds a block that keeps notes from one run to the next. Drag from its dot to the Lead or an agent that should read the
+  notes, and from a box to the block to take new notes from that box's results. Parts and steps can only save. **Links** in its side
+  panel shows and changes the same links.
+- When a run ends, the Lead's model proposes up to five facts, preferences and lessons, and Conscientia adds the request with its
+  answer. A note with a number, address, file name or quote that the run's texts don't contain is not kept. New notes wait for your OK under **Notes**, unless you turn that off in **Settings**.
+- Each run is given its pinned notes, then your preferences, then the notes that share the most words with the request, up to the
+  limit in **Settings**. **Without memory**, next to **Run**, makes one run that neither reads nor saves notes.
+- The notes are in `.memory.json` in the squad's folder, at most 500. After that the oldest note that is not pinned goes. They are not
+  in git, and move along with the folder when the squad is deleted.
 - Click an arrow to see what goes in and out. Green works, orange is not guarded, red will break.
 - After a test run each arrow also shows the real data. **To check** marks numbers, addresses, file names and quotes that are in
   none of the data the model was given. Words that only reword the data are not checked.
