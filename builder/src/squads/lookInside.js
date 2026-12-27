@@ -4,6 +4,7 @@ import { CompressOutlined } from "@ant-design/icons"
 import { Button, Input, Modal, Popconfirm, Tag } from "antd"
 
 import { request } from "./api"
+import InOut from "./inOut"
 import { KIND_ICONS, functionIcon } from "./symbols"
 
 const DOERS = {code: {icon: "step", label: "Code"}, model: {icon: "agent", label: "Model"}}
@@ -124,10 +125,11 @@ function SavedTests({partId, version}){
  * a large window with what a part, step or tool is made of: its stages in order, the code of each, who uses it. A copy can be changed or deleted.
  * 
  * @param {{kind: string, id: string}} block
+ * @param {object} [member] - the part or step as a member of a squad, to show what goes in and out
  * @param {string} prompt - what the model of a part is told
  * @param {boolean} onDrawing - if the squad on the screen has it, saved or not
  */
-function LookInside({block, prompt, onDrawing, onOpen, onClose, onChanged}){
+function LookInside({block, member, prompt, onDrawing, onOpen, onClose, onChanged}){
 
     const {kind, id} = block
     const url = `/blocks/${kind}/${id}`
@@ -210,6 +212,8 @@ function LookInside({block, prompt, onDrawing, onOpen, onClose, onChanged}){
                         <b>Used by</b> {users.length ? users.map(({kind: userKind, name}) => <Tag key={userKind + name}>{name} ({userKind})</Tag>) 
                                                     : onDrawing ? "only the squad on your screen" : "nothing yet"}
                     </div>
+
+                    {member && <InOut member={member} />}
 
                     <ol className="tw-m-0 tw-p-0 tw-list-none tw-flex tw-flex-col tw-gap-3">
                         {inside.stages.map((stage, index) => (

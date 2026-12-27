@@ -7,8 +7,9 @@ import FolderFields from "./folderFields"
 import { usesKnowledge } from "./knowledge"
 import { Values } from "./values"
 import { lastExchange } from "./model"
-import { dataLabel } from "./squadCanvas"
-import { functionIcon } from "./symbols"
+import { dataLabel } from "./guide"
+import InOut from "./inOut"
+import { KIND_NAMES, functionIcon } from "./symbols"
 
 
 export const Field = ({label, children}) => (
@@ -149,7 +150,7 @@ const LastTest = ({values}) => values.length > 0 &&
 /**
  * one box of the squad: its prompt or code, its parameters and what it returns
  */
-function NodePanel({node, knowledgeBranch, folderUse, folderProblems, prompt, tools, payload, tab, onTabChange, onChange, onLook, onRemove}){
+function NodePanel({node, squad, checks, items, knowledgeBranch, folderUse, folderProblems, prompt, tools, payload, tab, onTabChange, onChange, onLook, onRemove}){
 
     const {id, kind, settings} = node
     const last = lastExchange(payload, id)
@@ -189,14 +190,16 @@ function NodePanel({node, knowledgeBranch, folderUse, folderProblems, prompt, to
         <div className="tw-flex tw-flex-col tw-gap-3">
             <div>
                 <div className="tw-text-lg tw-font-medium">{functionIcon(kind, id)} {node.name}</div>
-                <div className="tw-text-sm tw-text-gray-600">{node.description}</div>
+                <div className="tw-text-sm tw-text-gray-600">{kind === "missing" ? node.description : KIND_NAMES[kind]}</div>
             </div>
+
+            {kind !== "missing" && <InOut member={node} squad={squad} checks={checks} items={items} />}
 
             {(kind === "part" || kind === "step") && <Button onClick={() => onLook({kind, id})}>Look inside</Button>}
 
             {kind !== "missing" && 
                 <Tabs size="small" activeKey={tab || first} onChange={onTabChange} 
-                        items={[page(first, first === "code" ? "Code" : "Prompt"), page("in", "Parameters in"), page("out", "Return")]} />}
+                        items={[page(first, first === "code" ? "Code" : "Prompt"), page("in", "In"), page("out", "Out")]} />}
 
             {folderUse.uses.length > 0 && 
                 <FolderFields settings={settings} {...folderUse} problems={folderProblems} 
