@@ -3,9 +3,10 @@
 This is PaulleDemon's PyUIBuilder with a connection to Conscientia. The original license files still apply: the
 canvas and code generator are for non-commercial use.
 
-1. Start Ollama and Conscientia (`python server.py` in the folder above this one).
-2. In this folder, run `npm install` once, then `npm run start:conscientia`.
-3. Open http://localhost:3000.
+1. Start Ollama and Conscientia (`python server.py` in the folder above this one). That starts the builder too.
+2. When the window says `Builder: ready`, open http://localhost:3000.
+
+To run the builder on its own, run `npm install` once in this folder, then `npm run start:conscientia`.
 
 - The **squad menu** at the top left lists your Conscientia squads. **Test squad** runs the chosen one and shows its
   progress and result. The customtk and tkinter menu is at the top right.
