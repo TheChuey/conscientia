@@ -22,6 +22,7 @@ const FUNCTION_ICONS = {
     "save-file": <SaveOutlined />,
     "execute-search-queries": <SearchOutlined />,
     "fetch-and-parse-url": <GlobalOutlined />,
+    "clean-web-page": <ReadOutlined />,
     "parse-pdf-document": <FilePdfOutlined />,
     "chunk-passages": <OrderedListOutlined />,
     "create-file": <FileAddOutlined />,
