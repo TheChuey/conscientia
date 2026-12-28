@@ -76,10 +76,34 @@ export function newSquad(name){
  * a memory module: it holds what the one box it is connected to was given and returned
  */
 export const newModule = ({memories}) => ({
-    id: `MEMORY-${Date.now().toString(36)}`, name: memories.length ? `Memory ${memories.length + 1}` : "Memory", box: "", hold: 10
+    id: `MEMORY-${Date.now().toString(36)}`, name: memories.length ? `Memory ${memories.length + 1}` : "Memory", box: "", group: "", hold: 10
 })
 
 export const isModule = (id) => id.startsWith("MEMORY-") // the ids of other boxes have no capitals
+
+/**
+ * the modules that are joined to a module, without itself
+ */
+export const joinedTo = (memories, {id, group}) => group ? memories.filter(module => module.group === group && module.id !== id) : []
+
+/**
+ * joins modules, and with them the ones they were joined to before
+ */
+export function joinModules(memories, ids){
+    const chosen = memories.filter(({id}) => ids.includes(id))
+    const groups = chosen.map(({group}) => group).filter(Boolean)
+    const group = groups[0] || chosen[0].id
+    return memories.map(module => ids.includes(module.id) || groups.includes(module.group) ? {...module, group} : module)
+}
+
+/**
+ * takes a module out of its group. The others stay joined, unless only one is left.
+ */
+export function leaveGroup(memories, id){
+    const {group} = memories.find(module => module.id === id)
+    const alone = memories.filter(module => module.group === group).length < 3
+    return memories.map(module => module.id === id || (alone && module.group === group) ? {...module, group: ""} : module)
+}
 
 /**
  * what a box does with its memory. An agent and the Lead read text; the work of a part or a step is only held.
@@ -87,7 +111,7 @@ export const isModule = (id) => id.startsWith("MEMORY-") // the ids of other box
 export const memoryUse = (squad, id) => 
     ["part", "step"].includes(squad.members[id]?.kind) 
         ? "What goes in and out is held here. This box doesn't read it back, because it always works on fresh data." 
-        : "What goes in and out is held here, and it reads its last result before it works again."
+        : "What goes in and out is held here, and this box reads its last result before it works again."
 
 const freeSpot = (spots, layout) => 
     spots.find(spot => !Object.values(layout).some(({x, y}) => Math.abs(x - spot.x) < 190 && Math.abs(y - spot.y) < 95))

@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useState } from "react"
 
-import { Button, Input, Modal, Popconfirm, Select, Tabs, Tag } from "antd"
+import { Button, Checkbox, Input, Modal, Popconfirm, Select, Tabs, Tag } from "antd"
 import { DeleteOutlined, PushpinFilled, PushpinOutlined } from "@ant-design/icons"
 
 import { request } from "./api"
 import { Field } from "./nodePanel"
-import { memoryUse } from "./model"
+import { joinModules, joinedTo, leaveGroup, memoryUse, nodeName } from "./model"
 import { DataLine } from "./inOut"
 import { dataLabel, guideOf } from "./guide"
 import { InspectButton } from "./runs"
@@ -254,9 +254,13 @@ function Held({module, memory}){
 }
 
 /**
- * the box that has memory through a module, and how much it holds
+ * the box that has memory through a module, the memories it is joined to, and how much it holds
  */
-function Links({module, squad, onChange}){
+function Links({module, squad, onChange, onJoin}){
+
+    const others = squad.memories.filter(({id}) => id !== module.id)
+    const joined = joinedTo(squad.memories, module)
+    const readers = [module, ...joined].filter(({box}) => box && !["part", "step"].includes(squad.members[box]?.kind))
 
     const taken = squad.memories.filter(({id}) => id !== module.id).map(({box}) => box)
     const boxes = [squad.lead, ...Object.values(squad.members)].filter(({kind}) => kind !== "missing")
@@ -268,6 +272,27 @@ function Links({module, squad, onChange}){
                 <Select value={module.box || undefined} allowClear placeholder="Choose a box" options={boxes} aria-label="Memory of" onChange={(box="") => onChange({box})} />
             </Field>
             {module.box && <div className="tw-text-gray-600">{memoryUse(squad, module.box)}</div>}
+            {others.length > 0 && 
+                <div className="tw-flex tw-flex-col tw-gap-1" role="group" aria-label="Joined with" data-joined>
+                    <span className="tw-font-medium">Joined with</span>
+                    {others.length > 1 && 
+                        <Checkbox checked={joined.length === others.length} indeterminate={joined.length > 0 && joined.length < others.length}
+                                onChange={(e) => onJoin(e.target.checked ? joinModules(squad.memories, squad.memories.map(({id}) => id)) : leaveGroup(squad.memories, module.id))}>
+                            <b>All memories</b>
+                        </Checkbox>}
+                    {others.map(({id, name, box}) => (
+                        <Checkbox key={id} checked={joined.some(other => other.id === id)}
+                                onChange={(e) => onJoin(e.target.checked ? joinModules(squad.memories, [module.id, id]) : leaveGroup(squad.memories, id))}>
+                            {name} <span className="tw-text-gray-600">{box ? `of ${nodeName(squad, box)}` : "without a box"}</span>
+                        </Checkbox>
+                    ))}
+                </div>}
+            {joined.length > 0 && 
+                <div className="tw-text-gray-600">
+                    {readers.length ? `${readers.map(({box}) => nodeName(squad, box)).join(", ")} can read the last result of every joined memory.` 
+                                    : "Only agents and the Lead read a memory, and none of these belongs to one."}
+                    {" "}Each memory still keeps its own cards.
+                </div>}
             <Field label="Hold">
                 <Select value={module.hold} onChange={(hold) => onChange({hold})} aria-label="Hold"
                         options={HOLD.some(({value}) => value === module.hold) ? HOLD : [...HOLD, {value: module.hold, label: `The last ${module.hold} runs`}]} />
@@ -280,7 +305,7 @@ function Links({module, squad, onChange}){
 /**
  * one memory module: what it holds and the box it is connected to
  */
-function MemoryPanel({module, squad, memory, tab="held", onTabChange, onChange, onRemove}){
+function MemoryPanel({module, squad, memory, tab="held", onTabChange, onChange, onJoin, onRemove}){
     return (
         <div className="tw-flex tw-flex-col tw-gap-2" data-memory-panel>
             <Field label="Memory module">
@@ -288,7 +313,7 @@ function MemoryPanel({module, squad, memory, tab="held", onTabChange, onChange, 
             </Field>
             <Tabs size="small" activeKey={tab} onChange={onTabChange} items={[
                 {key: "held", label: holding(memory.cardsOf(module.id)), children: <Held module={module} memory={memory} />},
-                {key: "links", label: "Connection", children: <Links module={module} squad={squad} onChange={onChange} />}
+                {key: "links", label: "Connection", children: <Links module={module} squad={squad} onChange={onChange} onJoin={onJoin} />}
             ]} />
             <Button danger onClick={onRemove}>Remove from squad</Button>
         </div>

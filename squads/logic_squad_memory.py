@@ -2,7 +2,8 @@
 
 A module on the squad's drawing (``pipeline.memories``) is connected to one box, which then has memory. After every
 task of the box the module holds a card: an exact copy of what went in and what came out. An agent or the Lead reads the
-newest result when it works again, later in the same run and in the next ones. No model is asked, here or in
+newest result when it works again, later in the same run and in the next ones. Modules with the same ``group`` are
+joined: their boxes read each other's newest results too. No model is asked, here or in
 ``orchestration``, which fills and reads the modules while a run goes on.
 
 The cards are in ``library/squads/<id>/.memory-cards.json`` (gitignored), so they move with the squad's folder.
@@ -23,7 +24,7 @@ CARDS_FILE = ".memory-cards.json"
 DONE = "done"
 MAX_CARDS = 200  # a module that holds everything still lets go of older cards that are not pinned
 VALUE_CHARS = 50_000  # one value of a card
-SHOWN_EACH, SHOWN_TOTAL = 3000, 6000  # what a box is given to read, so it stays small in a local model's window
+SHOWN_LEAST, SHOWN_EACH, SHOWN_TOTAL = 300, 3000, 6000  # what a box is given to read, so it stays small in a local model's window
 
 
 def _text(value: Any) -> str:
@@ -48,6 +49,14 @@ def of_box(modules: Iterable[dict[str, Any]], box: str) -> list[dict[str, Any]]:
     return [module for module in modules if module["box"] == box]
 
 
+def read_by(modules: Iterable[dict[str, Any]], box: str) -> list[dict[str, Any]]:
+    """The modules a box can read: its own first, then the ones joined to it."""
+    modules = list(modules)
+    own = of_box(modules, box)
+    groups = {module["group"] for module in own if module["group"]}
+    return [*own, *(module for module in modules if module["group"] in groups and module not in own)]
+
+
 def to_use(cards: Iterable[dict[str, Any]]) -> list[dict[str, Any]]:
     """The cards a box can use, of those given newest first: the newest result and the pinned ones (a module
     that was moved also has cards of the box before). A task that failed has nothing to use."""
@@ -60,13 +69,13 @@ def to_use(cards: Iterable[dict[str, Any]]) -> list[dict[str, Any]]:
 
 
 def section(held: Iterable[tuple[dict[str, Any], dict[str, Any]]], run_id: str) -> tuple[str, list[dict[str, Any]]]:
-    """(module, card) pairs as a box reads them, and the cards that fitted."""
+    """(module, card) pairs as a box reads them, and the cards that fitted. What a short one leaves is for
+    the ones after it, so that joined modules all have a share."""
+    held = list(held)[:SHOWN_TOTAL // SHOWN_LEAST]
     blocks, shown, room = [], [], SHOWN_TOTAL
-    for module, item in held:
+    for index, (module, item) in enumerate(held):
         text = item["output"].strip()
-        limit = min(SHOWN_EACH, room)
-        if limit < 200:
-            break
+        limit = min(SHOWN_EACH, room // (len(held) - index))
         cut = f"\n[Cut at {limit} of {len(text)} characters]" if len(text) > limit else ""
         when = "earlier in this run" if item["run_id"] == run_id else \
             f"on {item['at'][:10]}, for the request \"{' '.join(item['request'].split())[:200]}\""

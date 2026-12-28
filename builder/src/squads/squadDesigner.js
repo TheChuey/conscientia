@@ -6,7 +6,7 @@ import { Button, Checkbox, Input, Modal, Tabs, Tooltip, message } from "antd"
 import SizablePane from "../components/sizablePane"
 import { request } from "./api"
 import ArrowPanel from "./arrowPanel"
-import { FINISH, START, MAX_MODULES, besideBox, freePlace, fromDetail, fromPart, fromStep, isModule, memoryUse, modulePlace, newAgent, newModule, newSquad, nodeName, slug, toCheck, toSave, unlink } from "./model"
+import { FINISH, START, MAX_MODULES, besideBox, freePlace, fromDetail, fromPart, fromStep, isModule, leaveGroup, memoryUse, modulePlace, newAgent, newModule, newSquad, nodeName, slug, toCheck, toSave, unlink } from "./model"
 import KnowledgePanel, { BranchSelect, KnowledgeWarning, useKnowledge } from "./knowledge"
 import LeadPanel from "./leadPanel"
 import LookInside from "./lookInside"
@@ -219,6 +219,10 @@ function SquadDesigner({squadId, squads, onSaved, onDeleted, onDirtyChange, onSq
 
     const connect = (from, to) => {
         if (from === to) return
+        if (isModule(from) && isModule(to)) {
+            notify.info("Join memories under Connection.")
+            return setSelected({type: "memory", id: from, tab: "links"})
+        }
         if (isModule(from)) return linkModule(from, to)
         if (isModule(to)) return linkModule(to, from)
         if (from === squad.lead.id) return
@@ -239,7 +243,7 @@ function SquadDesigner({squadId, squads, onSaved, onDeleted, onDirtyChange, onSq
         else if (selected?.type === "memory") {
             const {id} = selected
             const removeModule = () => {
-                change(({memories, layout: {[id]: spot, ...layout}}) => ({memories: memories.filter(module => module.id !== id), layout}))
+                change(({memories, layout: {[id]: spot, ...layout}}) => ({memories: leaveGroup(memories, id).filter(module => module.id !== id), layout}))
                 setSelected(null)
             }
             if (!memory.cardsOf(id).length) return removeModule()
@@ -384,7 +388,7 @@ function SquadDesigner({squadId, squads, onSaved, onDeleted, onDirtyChange, onSq
         const module = selected?.type === "memory" && squad.memories.find(({id}) => id === selected.id)
         if (module)
             return <MemoryPanel key={module.id} module={module} squad={squad} memory={memory} tab={selected.tab} onTabChange={openTab} onRemove={remove} 
-                                onChange={(update) => changeModule(module.id, update)} />
+                                onChange={(update) => changeModule(module.id, update)} onJoin={(memories) => change(() => ({memories}))} />
         if (selected?.type === "lead")
             return <LeadPanel squad={squad} tab={selected.tab} onTabChange={openTab}
                                 onChange={(update) => change(({lead}) => ({lead: {...lead, ...update}}))}

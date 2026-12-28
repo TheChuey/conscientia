@@ -25,8 +25,8 @@ ONE, TWO = "MEMORY-a", "MEMORY-b"
 URL = f"/api/squads/{SQUAD}/memory"
 
 
-def _module(module_id=ONE, box="", hold=10):
-    return {"id": module_id, "name": f"Held {module_id[-1]}", "box": box, "hold": hold}
+def _module(module_id=ONE, box="", hold=10, group=""):
+    return {"id": module_id, "name": f"Held {module_id[-1]}", "box": box, "group": group, "hold": hold}
 
 
 def _pipeline(*modules, member=AGENT):
@@ -125,6 +125,19 @@ def test_a_box_remembers_its_own_result_of_the_run_before(run, squad, hold):
     assert "memory" in response.result_payload["exchanges"][0]["inputs"][0]
 
 
+@pytest.mark.parametrize("hold", [1, 10])
+def test_joined_modules_are_read_by_each_others_boxes(run, squad, hold):
+    squad(_module(ONE, AGENT, hold=hold, group="g"), _module(TWO, LEAD, hold=hold, group="g"))
+    run()
+    response, seen = run(result="Other words.")
+    for box in ("Lead", "agent", "Lead again", "answer"):
+        assert "Panels last 27 years." in seen[box] and "They last 27 years." in seen[box]
+    assert "Other words." not in seen["Lead again"].split("# Memory")[1].split("# Pipeline")[0]
+    names = [_cards(TWO)[0]["name"], _cards(ONE)[0]["name"]]
+    assert [module["used"] for module in response.result_payload["memory"]] == [names, names]
+    assert {card["box"] for card in _cards(ONE)} == {AGENT} and {card["box"] for card in _cards(TWO)} == {LEAD}
+
+
 def test_an_agent_is_not_given_its_input_twice(squad, monkeypatch):
     module, now = _module(ONE, AGENT), _card(task_id="T1", output="from T1")
     state = SimpleNamespace(lead=LEAD, memories=[module], memory_cards={ONE: [now, _card(box="b", task_id="T0", output="from T0")]},
@@ -182,7 +195,9 @@ def test_a_card_says_what_kind_of_data_a_part_was_given(run, squad, monkeypatch,
 def test_what_a_box_reads_is_limited():
     module = _module()
     text, shown = sm.section([(module, _card(output="x" * 5000)) for _ in range(5)], "r2")
-    assert len(shown) == 2 and len(text) < sm.SHOWN_TOTAL + 600 and "Cut at 3000 of 5000" in text
+    assert len(shown) == 5 and len(text) < sm.SHOWN_TOTAL + 1000 and "Cut at 1200 of 5000" in text
+    text, shown = sm.section([(module, _card(output=words)) for words in ("short", "x" * 5000)], "r2")
+    assert "Cut at 3000 of 5000" in text and len(sm.section([(module, _card())] * 30, "r2")[1]) == 20
     cards = [_card(output="new"), _card(output="old"), _card(output="kept", pinned=True), _card(box="other", output="b")]
     assert [card["output"] for card in sm.to_use(cards)] == ["new", "kept", "b"]
 
