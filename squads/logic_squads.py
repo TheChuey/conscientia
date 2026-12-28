@@ -775,13 +775,12 @@ class SquadArchitect:
 
     @staticmethod
     def _keep_memories(squad_id: str, raw: dict[str, Any], boxes: set[str]) -> None:
-        """Carry the saved memory modules over to a save that says nothing about them, without their links to boxes
+        """Carry the saved memory modules over to a save that says nothing about them, without their connections to boxes
         the squad no longer has."""
         saved = normalize_pipeline((squad_manager.read_definition(squad_id) or {}).get("pipeline"))
         modules = saved.get(MEMORIES_KEY)
         if modules:
-            raw[MEMORIES_KEY] = [{**module, **{side: [box for box in module[side] if box in boxes]
-                                               for side in ("catch", "give")}} for module in modules]
+            raw[MEMORIES_KEY] = [{**module, "boxes": [box for box in module["boxes"] if box in boxes]} for module in modules]
             places = {module["id"]: saved["layout"][module["id"]] for module in modules if module["id"] in saved["layout"]}
             raw["layout"] = {**places, **raw["layout"]}
 

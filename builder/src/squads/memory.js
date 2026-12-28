@@ -5,7 +5,7 @@ import { DeleteOutlined, PushpinFilled, PushpinOutlined } from "@ant-design/icon
 
 import { request } from "./api"
 import { Field } from "./nodePanel"
-import { giveProblem } from "./model"
+import { memoryUse } from "./model"
 import { InspectButton } from "./runs"
 import { Data, Values } from "./values"
 
@@ -87,7 +87,7 @@ function Card({card, act}){
                 <b>What came out</b>
                 <Data>{output}</Data>
                 <div className="tw-flex tw-gap-2">
-                    <Button size="small" icon={pinned ? <PushpinFilled /> : <PushpinOutlined />} title="A pinned card stays when newer runs come in, and is always given"
+                    <Button size="small" icon={pinned ? <PushpinFilled /> : <PushpinOutlined />} title="A pinned card stays when newer runs come in, and is always used"
                             onClick={() => act(`/${id}`, {pinned: !pinned}, "PATCH")}>{pinned ? "Unpin" : "Pin"}</Button>
                     <Button size="small" danger icon={<DeleteOutlined />} onClick={() => act("/delete", {card_ids: [id]})}>Delete</Button>
                 </div>
@@ -177,7 +177,7 @@ function Held({module, memory}){
             {(problem || error) && <div role="alert" className="tw-text-sm tw-text-red-600 tw-break-words">{problem || error}</div>}
             {!cards.length && !error && 
                 <div className="tw-text-sm tw-text-gray-600">
-                    {module.catch.length ? "Nothing yet. Run the squad, and each box it catches leaves a card here." 
+                    {module.boxes.length ? "Nothing yet. Run the squad, and each connected box leaves a card here." 
                                             : "Nothing yet. First connect a box: drag from the dot on the box to this module."}
                 </div>}
 
@@ -210,11 +210,11 @@ function Held({module, memory}){
 }
 
 /**
- * the boxes a module catches, the ones it gives to, and how much it holds
+ * the boxes that have memory through a module, and how much it holds
  */
 function Links({module, squad, onChange}){
 
-    const toggle = (side, id, on) => onChange({[side]: on ? [...module[side], id] : module[side].filter(box => box !== id)})
+    const toggle = (id, on) => onChange({boxes: on ? [...module.boxes, id] : module.boxes.filter(box => box !== id)})
 
     return (
         <div className="tw-flex tw-flex-col tw-gap-3 tw-text-sm">
@@ -222,19 +222,13 @@ function Links({module, squad, onChange}){
                 <Select value={module.hold} onChange={(hold) => onChange({hold})} aria-label="Hold"
                         options={HOLD.some(({value}) => value === module.hold) ? HOLD : [...HOLD, {value: module.hold, label: `The last ${module.hold} runs`}]} />
             </Field>
-            <div className="tw-text-gray-600"><b>Catch</b> keeps a copy of what goes into the box and what comes out. <b>Give</b> hands the newest output it holds 
-                to the box, later in the same run and in the next runs.</div>
-            {[squad.lead, ...Object.values(squad.members)].filter(({kind}) => kind !== "missing").map(({id, name, kind}) => {
-                const problem = giveProblem(squad, module, id)
-                const gives = module.give.includes(id)
+            <div className="tw-text-gray-600">A connected box has memory: a copy of what goes in and out of it is held here. The boxes connected to one module share it.</div>
+            {[squad.lead, ...Object.values(squad.members)].filter(({kind}) => kind !== "missing").map(({id, name}) => {
+                const connected = module.boxes.includes(id)
                 return (
                     <div key={id} data-link={name}>
-                        <div className="tw-flex tw-gap-2 tw-place-items-center">
-                            <span className="tw-flex-1 tw-min-w-0 tw-break-words tw-font-medium">{name}</span>
-                            <Checkbox checked={module.catch.includes(id)} onChange={(e) => toggle("catch", id, e.target.checked)}>Catch</Checkbox>
-                            <Checkbox checked={gives} disabled={kind === "step" && !gives} title={problem} onChange={(e) => toggle("give", id, e.target.checked)}>Give</Checkbox>
-                        </div>
-                        {gives && problem && <div role="alert" className="tw-text-orange-700">{problem}</div>}
+                        <Checkbox checked={connected} onChange={(e) => toggle(id, e.target.checked)}><b className="tw-break-words">{name}</b></Checkbox>
+                        {connected && <div className="tw-pl-6 tw-text-gray-600">{memoryUse(squad, id)}</div>}
                     </div>
                 )
             })}
@@ -268,9 +262,9 @@ export function MemoryReport({modules, onOpen}){
     return (
         <div className="tw-text-sm tw-flex tw-flex-col tw-gap-1" data-memory-report>
             <div className="tw-font-medium">Memory</div>
-            {modules.map(({id, name, caught, given, problem}) => (
+            {modules.map(({id, name, held, used, problem}) => (
                 <div key={id}>
-                    <b>{name}</b> {caught.length ? `caught ${caught.join(", ")}` : "caught nothing"}{given.length > 0 && ` and gave to ${given.join(", ")}`}.{" "}
+                    <b>{name}</b> {held.length ? `now holds this run of ${held.join(", ")}` : "holds nothing of this run"}.{used.length > 0 && ` Used by ${used.join(", ")}.`}{" "}
                     {onOpen && <Button size="small" onClick={() => onOpen(id)}>Open</Button>}
                     {problem && <div role="alert" className="tw-text-red-600 tw-break-words">{problem}</div>}
                 </div>

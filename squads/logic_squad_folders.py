@@ -42,9 +42,8 @@ REPORT_MICRO_KEY = "report_micro"
 # Micro agents attached in the diagram (pipeline.micro): up to this many per sub-agent, run in
 # parallel on its turn, and up to this many pairs for the Lead.
 MICRO_PER_MEMBER, MICRO_PAIRS_PER_LEAD = 4, 3
-# The memory modules (pipeline.memories, squads/logic_squad_memory.py): the boxes each one catches the input and
-# output of, the boxes it gives the held output to, and how many runs it holds (0: every run). A module's id is also
-# its place in the layout; an agent's id never has capitals, so the two can't be the same.
+# The memory modules (pipeline.memories, squads/logic_squad_memory.py): the boxes that have memory through each one, and
+# how many runs it holds (0: every run). A module's id is also its place in the layout; an agent's id never has capitals, so the two can't be the same.
 MEMORIES_KEY = "memories"
 MEMORY_ID = re.compile(r"^MEMORY-[a-z0-9]{1,20}$")
 MEMORY_HOLD, MEMORY_HOLD_DEFAULT = (0, 100), 10
@@ -110,8 +109,8 @@ def normalize_pipeline(raw: dict[str, Any] | None) -> dict[str, Any]:
     memories = raw.get(MEMORIES_KEY)
     if memories:
         shaped[MEMORIES_KEY] = [
-            {"id": module.get("id"), "name": module.get("name") or "Memory", "catch": module.get("catch") or [],
-             "give": module.get("give") or [], "hold": module.get("hold", MEMORY_HOLD_DEFAULT)}
+            {"id": module.get("id"), "name": module.get("name") or "Memory", "boxes": module.get("boxes") or [],
+             "hold": module.get("hold", MEMORY_HOLD_DEFAULT)}
             if isinstance(module, dict) else module for module in memories] if isinstance(memories, list) else memories
     return shaped
 
@@ -176,8 +175,8 @@ def validate_micro(micro: Any, lead: str, members: list[str], micro_ids: Any = N
     return errors
 
 
-def validate_memories(memories: Any, lead: str, members: list[str], step_ids: Any = ()) -> list[str]:
-    """Rules for pipeline.memories. A step can be caught but not given anything: it takes only the last result."""
+def validate_memories(memories: Any, lead: str, members: list[str]) -> list[str]:
+    """Rules for pipeline.memories."""
     if not memories:
         return []
     if not isinstance(memories, list) or not all(isinstance(module, dict) for module in memories):
@@ -192,17 +191,13 @@ def validate_memories(memories: Any, lead: str, members: list[str], step_ids: An
         errors.append("Two memory modules have the same id.")
     for module in memories:
         name = module.get("name")
-        for side in ("catch", "give"):
-            boxes = module.get(side)
-            if not isinstance(boxes, list) or not all(isinstance(box, str) for box in boxes):
-                errors.append(f"Memory module '{name}': {side} must be a list of boxes.")
-                continue
+        boxes = module.get("boxes")
+        if not isinstance(boxes, list) or not all(isinstance(box, str) for box in boxes):
+            errors.append(f"Memory module '{name}': boxes must be a list of boxes.")
+        else:
             strangers = [box for box in boxes if box != lead and box not in members]
             if strangers:
-                errors.append(f"Memory module '{name}' is linked to {', '.join(strangers)}, not a box of this squad.")
-            steps = [box for box in boxes if box in step_ids]
-            if side == "give" and steps:
-                errors.append(f"Memory module '{name}' can't give to {', '.join(steps)}: a step takes only the last result.")
+                errors.append(f"Memory module '{name}' is connected to {', '.join(strangers)}, not a box of this squad.")
         low, high = MEMORY_HOLD
         if not _is_count(module.get("hold")) or not low <= module["hold"] <= high:
             errors.append(f"Memory module '{name}' can hold from {low} (every run) to {high} runs.")
@@ -338,7 +333,7 @@ def validate_pipeline(pipeline: dict[str, Any], lead: str, members: list[str], m
     ):
         errors.append("Pipeline layout must map node ids to {x, y} positions.")
     errors.extend(validate_micro(pipeline.get("micro"), lead, members, micro_ids, step_ids))
-    errors.extend(validate_memories(pipeline.get(MEMORIES_KEY), lead, members, step_ids))
+    errors.extend(validate_memories(pipeline.get(MEMORIES_KEY), lead, members))
     return list(dict.fromkeys(errors))
 
 

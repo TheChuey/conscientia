@@ -6,7 +6,7 @@ import { Button, Checkbox, Input, Modal, Tabs, Tooltip, message } from "antd"
 import SizablePane from "../components/sizablePane"
 import { request } from "./api"
 import ArrowPanel from "./arrowPanel"
-import { FINISH, START, MAX_MODULES, freePlace, fromDetail, fromPart, fromStep, giveProblem, isModule, modulePlace, newAgent, newModule, newSquad, slug, toCheck, toSave, unlink } from "./model"
+import { FINISH, START, MAX_MODULES, freePlace, fromDetail, fromPart, fromStep, isModule, memoryUse, modulePlace, newAgent, newModule, newSquad, slug, toCheck, toSave, unlink } from "./model"
 import KnowledgePanel, { BranchSelect, KnowledgeWarning, useKnowledge } from "./knowledge"
 import LeadPanel from "./leadPanel"
 import LookInside from "./lookInside"
@@ -199,25 +199,21 @@ function SquadDesigner({squadId, squads, onSaved, onDeleted, onDirtyChange, onSq
     const changeModule = (id, update) => change(({memories}) => ({memories: memories.map(module => module.id === id ? {...module, ...update} : module)}))
 
     /**
-     * links a memory module and a box. An arrow to the module catches the box, one from the module gives the box what it holds.
+     * connects a memory module and a box, drawn from either side
      */
-    const linkModule = (id, box, side) => {
+    const linkModule = (id, box) => {
         if (box === START) return notify.info("START only has your request. Every card shows it already.")
         if (box === FINISH) return notify.info("The Lead writes the final answer. Connect the module to the Lead.")
         if (box !== squad.lead.id && !squad.members[box]) return
-        if (side === "give" && squad.members[box]?.kind === "step") {
-            notify.info(`${giveProblem(squad, null, box)} The module catches it instead.`)
-            side = "catch"
-        }
         const module = squad.memories.find(found => found.id === id)
-        if (!module[side].includes(box)) changeModule(id, {[side]: [...module[side], box]})
+        if (!module.boxes.includes(box)) changeModule(id, {boxes: [...module.boxes, box]})
         setSelected({type: "memory", id, tab: "links"})
     }
 
     const connect = (from, to) => {
         if (from === to) return
-        if (isModule(from)) return linkModule(from, to, "give")
-        if (isModule(to)) return linkModule(to, from, "catch")
+        if (isModule(from)) return linkModule(from, to)
+        if (isModule(to)) return linkModule(to, from)
         if (from === squad.lead.id) return
         if (to === START || to === squad.lead.id) return
         if (!squad.edges.some(([source, target]) => source === from && target === to))
@@ -339,15 +335,10 @@ function SquadDesigner({squadId, squads, onSaved, onDeleted, onDirtyChange, onSq
      * @returns {Promise<Object<string, {level: string, message: string}>>} - by the id of the box
      */
     const tryConnect = async (from) => {
-        if (isModule(from)) {
-            const module = squad.memories.find(({id}) => id === from)
-            return Object.fromEntries([squad.lead, ...Object.values(squad.members)].map(({id, name}) => {
-                const problem = giveProblem(squad, module, id)
-                return [id, {level: problem ? "check" : "ok", message: problem || `${name} is given the newest output the module holds.`}]
-            }))
-        }
+        if (isModule(from))
+            return Object.fromEntries([squad.lead.id, ...Object.keys(squad.members)].map(id => [id, {level: "ok", message: memoryUse(squad, id)}]))
         const modules = from === START ? {} : Object.fromEntries(squad.memories.map(({id}) => 
-            [id, {level: "ok", message: "The module holds what goes into this box and what comes out."}]))
+            [id, {level: "ok", message: memoryUse(squad, from)}]))
         if (from === squad.lead.id) return modules
         const draft = toCheck(squad)
         const isNew = (to) => to !== from && !squad.edges.some(([source, target]) => source === from && target === to)
@@ -428,8 +419,8 @@ function SquadDesigner({squadId, squads, onSaved, onDeleted, onDirtyChange, onSq
                 <PaletteItem item={{type: "agent"}} name="New agent" icon={functionIcon("agent")} description="An agent you write yourself. You can give it tools." 
                                 onAdd={() => addItem({type: "agent"})} />
                 {!fixed && 
-                    <PaletteItem item={{type: "memory"}} name="Memory" icon={functionIcon("memory")} hint="Holds what goes in and out of a box" used={squad?.memories.length >= MAX_MODULES}
-                                    description="Connect it to any box. It keeps an exact copy of what went in and what came out, and can give it to other boxes." 
+                    <PaletteItem item={{type: "memory"}} name="Memory" icon={functionIcon("memory")} hint="Gives a box memory" used={squad?.memories.length >= MAX_MODULES}
+                                    description="Connect it to any box. It holds an exact copy of what went in and what came out, for the next runs too." 
                                     onAdd={() => addItem({type: "memory"})} />}
                 <Tabs size="small" tabBarGutter={14} items={[
                     {key: "parts", label: "Parts", children: palette("part", catalog.parts)},

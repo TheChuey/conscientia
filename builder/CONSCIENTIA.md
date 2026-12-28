@@ -50,13 +50,14 @@ canvas and code generator are for non-commercial use.
   panel. If RAG-Memory is somewhere other than `C:\Rag-memory`, set `rag_folder` in Conscientia's `path_change/paths.json`.
 - Drag the border of the panel at the right (**Details**) or at the bottom (**Test run**) to change its size. **Open large** shows
   it over the whole screen, and so does a double-click on a box. Escape closes it.
-- **Memory** adds a module that holds what goes in and out of other boxes. Drag from the dot on a box, or on the Lead, to the module
-  to catch it: after each run the module has a card with an exact copy of what went in and what came out. Drag from the module to a
-  box to give that box the newest output of each caught box, later in the same run and in the next runs. A squad can have ten modules.
-- The Lead and agents can be given anything. A part only works on the kind of data it takes, such as web addresses. A step can be
-  caught, but not given anything. A task that failed is held but not passed on.
-- Click a module to read, search, pin and delete its cards, and to **Compare** two runs. **Connections** shows the same links as the
-  drawing, and how many runs the module holds. Pinned cards stay, and are always given. **Every run** stops at 200 cards.
+- **Memory** adds a module that gives other boxes memory. Drag between the module and a box, or the Lead, in either direction. The
+  connection is a soft band without an arrow, and the box gets a memory badge. After each run the module has a card for each
+  connected box, with an exact copy of what went in and what came out. A squad can have ten modules.
+- The boxes connected to one module share it. The Lead and agents read the newest output of each before they work. A part that is
+  given nothing it can work on uses what the other boxes left there, such as web addresses. A step's work is held, but a step
+  doesn't read the memory. A task that failed is held but not used.
+- Click a module to read, search, pin and delete its cards, and to **Compare** two runs. **Connections** lists the boxes that have
+  memory through it, and sets how many runs the module holds. Pinned cards stay, and are always used. **Every run** stops at 200 cards.
 - **Without memory**, next to **Run**, makes one run that neither uses nor fills the modules.
 - The cards are in `.memory-cards.json` in the squad's folder. They are not in git, and move along with the folder when the squad is
   deleted. Removing a module deletes its cards when you save.

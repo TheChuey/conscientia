@@ -128,8 +128,7 @@ class MemoryModuleDraft(BaseModel):
 
     id: str = Field(..., max_length=30)
     name: str = Field(default="Memory", min_length=1, max_length=40)
-    catch: List[str] = Field(default_factory=list, max_length=21, description="The boxes whose input and output it holds")
-    give: List[str] = Field(default_factory=list, max_length=21, description="The boxes it gives the held output to")
+    boxes: List[str] = Field(default_factory=list, max_length=21, description="The boxes that have memory through it")
     hold: int = Field(default=10, ge=0, le=100, description="How many runs it holds; 0 holds every run")
 
 
