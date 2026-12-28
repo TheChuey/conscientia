@@ -256,17 +256,15 @@ function SquadCanvas({squad, memory, checks, payload, taskStatus, selected, show
     const leadLines = Object.keys(squad.members).filter(id => showLead || selected?.type === "lead" || selected?.type === "lead-line" || 
                                                                 (selected?.type === "node" && selected.id === id))
 
-    // a connection to a memory module is not a step of the run, so it has no direction: a soft band that ends in a badge on the box
-    const memoryLines = squad.memories.flatMap(module => module.boxes.filter(id => id in boxes).map(id => {
-        const from = {...at(module.id), ...MODULE}, to = boxes[id]
+    // a connection to a memory module is not a step of the run, so it has no direction: a soft band that ends in a badge on its box
+    const memoryLines = squad.memories.filter(({box: id}) => id in boxes).map(module => {
+        const id = module.box, from = {...at(module.id), ...MODULE}, to = boxes[id]
         const beside = Math.abs(from.y - to.y) < (from.height + to.height) / 2 // next to each other: from side to side
         const side = Math.sign(to.x - from.x), way = Math.sign(to.y - from.y)
-        // one badge for each module, from left to right as the modules are
-        const shift = 26 * squad.memories.filter(({boxes: shared}) => shared.includes(id)).sort((one, other) => at(one.id).x - at(other.id).x).indexOf(module)
         return {id, module, line: beside 
-            ? {x1: from.x + side * from.width / 2, y1: from.y, x2: to.x - side * to.width / 2, y2: to.y - 26 + shift * 2} // clear of the dot that draws arrows
-            : {x1: from.x, y1: from.y + way * from.height / 2, x2: to.x + shift, y2: to.y - way * to.height / 2}}
-    }))
+            ? {x1: from.x + side * from.width / 2, y1: from.y, x2: to.x - side * to.width / 2, y2: to.y - (side < 0 ? 26 : 0)} // clear of the dot that draws arrows
+            : {x1: from.x, y1: from.y + way * from.height / 2, x2: to.x, y2: to.y - way * to.height / 2}}
+    })
 
     const isModuleSelected = ({id}) => selected?.type === "memory" && selected.id === id
 

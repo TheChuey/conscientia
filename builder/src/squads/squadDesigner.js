@@ -6,7 +6,7 @@ import { Button, Checkbox, Input, Modal, Tabs, Tooltip, message } from "antd"
 import SizablePane from "../components/sizablePane"
 import { request } from "./api"
 import ArrowPanel from "./arrowPanel"
-import { FINISH, START, MAX_MODULES, freePlace, fromDetail, fromPart, fromStep, isModule, memoryUse, modulePlace, newAgent, newModule, newSquad, slug, toCheck, toSave, unlink } from "./model"
+import { FINISH, START, MAX_MODULES, besideBox, freePlace, fromDetail, fromPart, fromStep, isModule, memoryUse, modulePlace, newAgent, newModule, newSquad, nodeName, slug, toCheck, toSave, unlink } from "./model"
 import KnowledgePanel, { BranchSelect, KnowledgeWarning, useKnowledge } from "./knowledge"
 import LeadPanel from "./leadPanel"
 import LookInside from "./lookInside"
@@ -196,17 +196,24 @@ function SquadDesigner({squadId, squads, onSaved, onDeleted, onDirtyChange, onSq
         addMember(memberFrom(type, found), position)
     }
 
-    const changeModule = (id, update) => change(({memories}) => ({memories: memories.map(module => module.id === id ? {...module, ...update} : module)}))
+    const memoryOf = (box) => squad.memories.find(module => module.box === box)
+
+    const changeModule = (id, update) => change((before) => {
+        const first = update.box && !before.memories.find(module => module.id === id).box // later it stays where the user has it
+        return {memories: before.memories.map(module => module.id === id ? {...module, ...update} : module), 
+                layout: first ? besideBox(before, id, update.box) : before.layout}
+    })
 
     /**
-     * connects a memory module and a box, drawn from either side
+     * connects a memory module to its one box, drawn from either side. A module that has a box moves to the new one.
      */
     const linkModule = (id, box) => {
         if (box === START) return notify.info("START only has your request. Every card shows it already.")
         if (box === FINISH) return notify.info("The Lead writes the final answer. Connect the module to the Lead.")
         if (box !== squad.lead.id && !squad.members[box]) return
-        const module = squad.memories.find(found => found.id === id)
-        if (!module.boxes.includes(box)) changeModule(id, {boxes: [...module.boxes, box]})
+        const other = memoryOf(box)
+        if (other && other.id !== id) return notify.info(`${nodeName(squad, box)} already has memory: ${other.name}.`)
+        if (!other) changeModule(id, {box})
         setSelected({type: "memory", id, tab: "links"})
     }
 
@@ -336,8 +343,8 @@ function SquadDesigner({squadId, squads, onSaved, onDeleted, onDirtyChange, onSq
      */
     const tryConnect = async (from) => {
         if (isModule(from))
-            return Object.fromEntries([squad.lead.id, ...Object.keys(squad.members)].map(id => [id, {level: "ok", message: memoryUse(squad, id)}]))
-        const modules = from === START ? {} : Object.fromEntries(squad.memories.map(({id}) => 
+            return Object.fromEntries([squad.lead.id, ...Object.keys(squad.members)].filter(id => !memoryOf(id)).map(id => [id, {level: "ok", message: memoryUse(squad, id)}]))
+        const modules = from === START || memoryOf(from) ? {} : Object.fromEntries(squad.memories.map(({id}) => 
             [id, {level: "ok", message: memoryUse(squad, from)}]))
         if (from === squad.lead.id) return modules
         const draft = toCheck(squad)
@@ -420,7 +427,7 @@ function SquadDesigner({squadId, squads, onSaved, onDeleted, onDirtyChange, onSq
                                 onAdd={() => addItem({type: "agent"})} />
                 {!fixed && 
                     <PaletteItem item={{type: "memory"}} name="Memory" icon={functionIcon("memory")} hint="Gives a box memory" used={squad?.memories.length >= MAX_MODULES}
-                                    description="Connect it to any box. It holds an exact copy of what went in and what came out, for the next runs too." 
+                                    description="Connect it to one box. It holds an exact copy of what went in and what came out, for the next runs too." 
                                     onAdd={() => addItem({type: "memory"})} />}
                 <Tabs size="small" tabBarGutter={14} items={[
                     {key: "parts", label: "Parts", children: palette("part", catalog.parts)},

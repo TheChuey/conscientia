@@ -780,7 +780,7 @@ class SquadArchitect:
         saved = normalize_pipeline((squad_manager.read_definition(squad_id) or {}).get("pipeline"))
         modules = saved.get(MEMORIES_KEY)
         if modules:
-            raw[MEMORIES_KEY] = [{**module, "boxes": [box for box in module["boxes"] if box in boxes]} for module in modules]
+            raw[MEMORIES_KEY] = [{**module, "box": module["box"] if module["box"] in boxes else ""} for module in modules]
             places = {module["id"]: saved["layout"][module["id"]] for module in modules if module["id"] in saved["layout"]}
             raw["layout"] = {**places, **raw["layout"]}
 

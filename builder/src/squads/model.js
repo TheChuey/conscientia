@@ -4,15 +4,13 @@
  * Positions use Conscientia's own drawing area, so a squad looks the same in both designers.
  */
 
-import { dataLabel } from "./guide"
-
 export const START = "START"
 export const FINISH = "FINISH"
 export const LEAD = "LEAD" // the selected Lead, whatever its id
 export const AREA = {width: 900, height: 520}
 
 const MODULE_SPOTS = [{x: 720, y: 60}, {x: 180, y: 60}]
-export const MAX_MODULES = 10
+export const MAX_MODULES = 21 // one for each member and the Lead
 
 const LEAD_PROMPT = `You lead a small squad. You choose which member runs next. Conscientia runs it and gives you its result. You never do a member's work yourself.
 
@@ -75,37 +73,44 @@ export function newSquad(name){
 }
 
 /**
- * a memory module: it holds what the boxes connected to it were given and returned, and those boxes can use it
+ * a memory module: it holds what the one box it is connected to was given and returned
  */
 export const newModule = ({memories}) => ({
-    id: `MEMORY-${Date.now().toString(36)}`, name: memories.length ? `Memory ${memories.length + 1}` : "Memory", boxes: [], hold: 10
+    id: `MEMORY-${Date.now().toString(36)}`, name: memories.length ? `Memory ${memories.length + 1}` : "Memory", box: "", hold: 10
 })
 
 export const isModule = (id) => id.startsWith("MEMORY-") // the ids of other boxes have no capitals
 
 /**
- * what a box does with the memory it is connected to. Its own work is held in any case.
+ * what a box does with its memory. An agent and the Lead read text; the work of a part or a step is only held.
  */
-export function memoryUse(squad, id){
-    const {kind, takes} = squad.members[id] || {kind: "agent"} // the Lead reads anything, as an agent does
-    if (kind === "agent") return "Its work is held, and it reads what is held here before it works."
-    if (kind !== "part" || ["query", "text"].includes(takes.kind)) 
-        return "Its work is held for the others. It doesn't read the memory itself, because it always works on the request or the last result."
-    return `Its work is held. When a run gives it no ${dataLabel(takes.kind)}, it works on those that the other boxes left here.`
-}
+export const memoryUse = (squad, id) => 
+    ["part", "step"].includes(squad.members[id]?.kind) 
+        ? "What goes in and out is held here. This box doesn't read it back, because it always works on fresh data." 
+        : "What goes in and out is held here, and it reads its last result before it works again."
+
+const freeSpot = (spots, layout) => 
+    spots.find(spot => !Object.values(layout).some(({x, y}) => Math.abs(x - spot.x) < 190 && Math.abs(y - spot.y) < 95))
 
 /**
  * a place for a new module: beside the Lead when there is room, else where any new box goes
  */
-export function modulePlace(layout){
-    const free = MODULE_SPOTS.find(spot => !Object.values(layout).some(({x, y}) => Math.abs(x - spot.x) < 190 && Math.abs(y - spot.y) < 95))
-    return free || freePlace(layout)
+export const modulePlace = (layout) => freeSpot(MODULE_SPOTS, layout) || freePlace(layout)
+
+/**
+ * the layout with a module next to the box it is connected to, so that its line crosses no other box. Without room there it stays.
+ */
+export function besideBox(squad, id, box){
+    const {[id]: spot, ...others} = squad.layout
+    const {x, y} = others[box]
+    const spots = box === squad.lead.id ? MODULE_SPOTS : [{x, y: y - 125}, {x, y: y + 125}]
+    return {...others, [id]: freeSpot(spots.filter(({y}) => y > 30), others) || spot}
 }
 
 /**
- * the modules without their connections to a box that is gone
+ * the modules without the connection to a box that is gone
  */
-export const unlink = (memories, id) => memories.map(module => ({...module, boxes: module.boxes.filter(box => box !== id)}))
+export const unlink = (memories, id) => memories.map(module => module.box === id ? {...module, box: ""} : module)
 
 export const newAgent = (squadId, name) => ({
     id: agentId(squadId, name), name, kind: "agent", description: "", model: "", tools: [], isNew: true, settings: {},

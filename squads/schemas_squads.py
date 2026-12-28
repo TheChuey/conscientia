@@ -128,7 +128,7 @@ class MemoryModuleDraft(BaseModel):
 
     id: str = Field(..., max_length=30)
     name: str = Field(default="Memory", min_length=1, max_length=40)
-    boxes: List[str] = Field(default_factory=list, max_length=21, description="The boxes that have memory through it")
+    box: str = Field(default="", max_length=120, description="The box that has memory through it")
     hold: int = Field(default=10, ge=0, le=100, description="How many runs it holds; 0 holds every run")
 
 
@@ -142,7 +142,7 @@ class PipelineDraft(BaseModel):
     # The Lead's micro agent that writes the Research Squad's report, one subtopic at a time.
     report_micro: Optional[str] = Field(default=None, min_length=1, max_length=64)
     # Left out, the saved modules stay: the older squad builder doesn't know them.
-    memories: List[MemoryModuleDraft] = Field(default_factory=list, max_length=10)
+    memories: List[MemoryModuleDraft] = Field(default_factory=list, max_length=21)
 
 
 class ArrowCheckRequest(BaseModel):
