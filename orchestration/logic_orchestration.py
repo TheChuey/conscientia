@@ -133,7 +133,7 @@ MEMBER_BLOCKED_RE = re.compile(r"\A[\s#>*_`\"'-]{0,6}BLOCKED\b")
 
 
 class PipelineCancelled(Exception):
-    """Raised inside the code-squad pipeline when the user stops the run."""
+    """Raised inside the code-squad pipeline or a sequential squad when the user stops the run."""
 
 
 def _write_json_atomic(path: Path, data: dict[str, Any]) -> None:
@@ -689,6 +689,11 @@ class OrchestrationRunResults:
             except Exception:
                 return None
         return None
+
+    def forget(self, trace_id: str) -> None:
+        """Drop a result from memory (its archived copy is deleted by the run list)."""
+        with self._lock:
+            self._results.pop(trace_id, None)
 
     def latest_for_squad(self, squad_id: str) -> dict[str, Any] | None:
         with self._lock:
@@ -3486,6 +3491,7 @@ class BasePattern(ABC):
                     "Retrieved latest sub-agent payload from scratchpad",
                 )
                 if run.primary_id:
+                    self._check_cancel(run)
                     final_answer = self._synthesize(run, context)
                 else:
                     final_answer = context or str(
@@ -3497,6 +3503,11 @@ class BasePattern(ABC):
                         "orchestrator", "SKIP_SYNTHESIS", "SUCCESS",
                         "No lead agent; using last member's output as final answer.",
                     )
+        except (PipelineCancelled, AgentTurnStopped):
+            status, final_answer = "cancelled", "The run was cancelled."
+            run.add_step("orchestrator", "CANCELLED", "SUCCESS", "Run cancelled by the user.")
+            squad_scratchpad.post(run.trace_id, "orchestrator", "note", "Run cancelled", "Cancelled by the user.")
+            scratchpad_entry, scratchpad_snapshot = {}, {}
         except Exception as exc:
             status = "error"
             final_answer = f"Workflow failed: {exc}"
@@ -3512,10 +3523,15 @@ class BasePattern(ABC):
             payload = {**extra_payload, "scratchpad_payload": payload}
         return self._finish(run, status, final_answer, payload, scratchpad_snapshot)
 
+    @staticmethod
+    def _check_cancel(run: _PatternRun) -> None:
+        if codebuilder_run_state.is_cancelled(run.trace_id):
+            raise PipelineCancelled()
+
     def _run_member(
         self, run: _PatternRun, member_id: str, previous_member: str | None = None
     ) -> tuple[str | None, Exception | None]:
-        """Run one member turn with telemetry; never raises."""
+        """Run one member turn with telemetry; raises only when the user stopped the run."""
         _print_trace(f" ├── Executing member '\033[93m{member_id}\033[0m'...")
         telemetry_bus.log_event(
             run.trace_id, "AGENT_MESSAGE", "orchestrator", member_id,
@@ -3538,10 +3554,13 @@ class BasePattern(ABC):
             )
         try:
             output = subagent_runner.run_agent_turn(
-                member_id, prompt, request.parameters, trace_id=run.trace_id
+                member_id, prompt, request.parameters, trace_id=run.trace_id,
+                should_stop=lambda: codebuilder_run_state.is_cancelled(run.trace_id),
             )
             if not output or not output.strip():
                 raise RuntimeError(f"Sub-agent '{member_id}' returned an empty result.")
+        except AgentTurnStopped:
+            raise
         except Exception as exc:
             squad_scratchpad.post(run.trace_id, member_id, "note", "Member failed", str(exc))
             _print_trace(f" │   \033[91m[ERROR]\033[0m Member '{member_id}' failed: {exc}")
@@ -3586,7 +3605,10 @@ class BasePattern(ABC):
         )
         if context:
             prompt += f"\n\n{context}"
-        final_answer = subagent_runner.run_agent_turn(run.primary_id, prompt, trace_id=run.trace_id)
+        final_answer = subagent_runner.run_agent_turn(
+            run.primary_id, prompt, trace_id=run.trace_id,
+            should_stop=lambda: codebuilder_run_state.is_cancelled(run.trace_id),
+        )
         squad_scratchpad.post(run.trace_id, run.primary_id, "summary", "Primary synthesis", final_answer)
         run.add_step(
             run.primary_id, "PRIMARY_SYNTHESIS", "SUCCESS",
@@ -3645,6 +3667,7 @@ class SequentialPattern(BasePattern):
     def run_members(self, run: _PatternRun) -> tuple[str, dict[str, Any] | None]:
         previous_member = None
         for member_id in run.members:
+            self._check_cancel(run)
             handler_name = self._PROGRAMMATIC_STEPS.get(member_id)
             if handler_name:
                 method = getattr(self, handler_name, None)
@@ -3882,6 +3905,15 @@ class _LeadState:
         self.report_micro = str(pipeline.get(topic_plans.REPORT_KEY) or "")
         self.research_tasks: dict[str, dict[str, Any]] = {}
         self.research_report = ""
+        # The memory modules (squads/logic_squad_memory.py), what they hold ({module id: cards, newest first}), the
+        # held results each task was given, those given to any box, and what each module did in this run
+        # (LeadPattern.load_memories fills in the first three).
+        self.memories: list[dict[str, Any]] = []
+        self.memory_cards: dict[str, list[dict[str, Any]]] = {}
+        self.memory_before: dict[str, list[dict[str, Any]]] = {}  # what they held when the run started
+        self.memory_given: dict[str, str] = {}
+        self.memory_shown: dict[str, str] = {}
+        self.memory_report: dict[str, dict[str, Any]] = {}
 
         meta, body = subagent_runner.load_agent(self.lead)
         profile = subagent_runner._build_profile(self.lead, meta, body)
@@ -3907,9 +3939,11 @@ class _LeadState:
         self.part_items: dict[str, list[dict[str, Any]]] = {}  # task id -> the inputs a part was given
         self.part_replies: dict[str, list[dict[str, Any]]] = {}  # task id -> the model's reply per input
         self.exchanges: list[dict[str, Any]] = []
+        self.box_names = {self.lead: str(meta.get("name") or self.lead)}  # for the cards of the memory modules
         for agent in self.members:
             if agent in LEAD_CONSCIENTIA_STEPS:
                 self.roles[agent], self.tools[agent] = LEAD_CONSCIENTIA_STEPS[agent], []
+                self.box_names[agent] = getattr(conscientia_steps.get(agent), "NAME", agent.replace("-", " ").capitalize())
                 continue
             if agent in PROGRAMMATIC_SQUAD_STEPS:
                 self.roles[agent], self.tools[agent] = "programmatic step run by Conscientia", []
@@ -3918,12 +3952,14 @@ class _LeadState:
                 pdef = part_api.read_definition(agent)
                 self.part_members.add(agent)
                 self.part_defs[agent] = pdef
+                self.box_names[agent] = pdef.name or agent
                 self.roles[agent] = _one_line(pdef.description or pdef.name or agent, 160)
                 self.tools[agent] = list(pdef.tools)
                 self.member_models[agent] = pdef.model or LEAD_DEFAULT_MODEL
                 continue
             meta, body = subagent_runner.load_agent(agent)
             self.roles[agent] = _one_line(meta.get("description") or meta.get("name") or "", 160)
+            self.box_names[agent] = str(meta.get("name") or agent)
             self.tools[agent] = [str(tool) for tool in meta.get("tools") or []]
             member = subagent_runner._build_profile(agent, meta, body)
             self.member_prompts[agent] = member.system_prompt + SQUAD_RUN_CONSTRAINT
@@ -4006,7 +4042,9 @@ class LeadPattern(BasePattern):
             squad = squad_registry.get_squad(run.squad_id) if run.squad_id else None
             if squad is None:
                 raise ValueError("A Lead run needs a registered squad.")
-            state = _LeadState(run, squad, self.pipeline_for(squad))
+            pipeline = self.pipeline_for(squad)
+            state = _LeadState(run, squad, pipeline)
+            self.load_memories(state, pipeline)
             self.load_topic_plan(state)
             if any(isinstance(entry, str) for entries in state.micro.values() for entry in entries):
                 ACTIVE_MICRO[run.trace_id] = {"squad_id": state.squad_id, "micro": state.micro, "asked": {},
@@ -4040,6 +4078,12 @@ class LeadPattern(BasePattern):
         }
         if state is not None and status in ("success", "incomplete"):
             payload["final_unbacked"] = unbacked(final_answer, self._known_text(state))
+        if state is not None and state.memories:
+            self._hold(state, state.lead, "", {"success": "done"}.get(status, status),
+                       [{"request": state.objective}], final_answer, "request")
+            payload["memory"] = [{"id": key, **report, **{side: [state.box_names.get(box, box) for box in report[side]]
+                                                          for side in ("held", "used")}}
+                                 for key, report in state.memory_report.items()]
         work = self.last_work(state) if state else None
         if state is not None and getattr(state, "research_report", ""):
             # The Research Squad's deliverable is the report Conscientia assembled at the finish (research flow).
@@ -4093,6 +4137,87 @@ class LeadPattern(BasePattern):
         run.add_step("orchestrator", "RUN_FOLDERS", "SUCCESS",
                      f"Output folder: {folders.output}; assets: {folders.assets or 'none'}")
         return ""
+
+    # --- Memory modules: what the boxes were given and returned, held after the run -----
+
+    @staticmethod
+    def load_memories(state: _LeadState, pipeline: dict[str, Any]) -> None:
+        """Read the squad's modules. A run started with the parameter ``memory: false`` neither uses nor fills them."""
+        from squads.interface_squads import memory_cards
+
+        modules = pipeline.get("memories") or []
+        if not modules or (state.run.request.parameters or {}).get("memory") is False:
+            return
+        state.memory_report = {module["id"]: {"name": module["name"], "held": [], "used": [], "problem": ""}
+                               for module in modules}
+        try:
+            state.memory_cards = state.memory_before = memory_cards.cards(state.squad_id)
+        except (OSError, RuntimeError, ValueError) as exc:  # the squad can work without them
+            for report in state.memory_report.values():
+                report["problem"] = str(exc)
+            squad_scratchpad.post(state.run.trace_id, "orchestrator", "note", "Memory not read", str(exc))
+        state.memories = modules
+
+    @staticmethod
+    def _held_for(state: _LeadState, agent: str) -> list[tuple[dict[str, Any], dict[str, Any]]]:
+        """(module, card) for every held result a box can use. The Lead sees the results of this run anyway, so it
+        reads what the modules held before it."""
+        from squads.interface_squads import logic_squad_memory
+
+        modules = logic_squad_memory.read_by(getattr(state, "memories", []), agent)
+        cards = state.memory_before if modules and agent == state.lead else getattr(state, "memory_cards", {})
+        return [(module, card) for module in modules for card in logic_squad_memory.to_use(cards.get(module["id"], []))]
+
+    @staticmethod
+    def _note_used(state: _LeadState, agent: str, held: list[tuple[dict[str, Any], dict[str, Any]]]) -> None:
+        for module, card in held:
+            state.memory_shown[card["id"]] = card["output"]
+            used = state.memory_report[module["id"]]["used"]
+            if agent not in used:
+                used.append(agent)
+
+    @staticmethod
+    def memory_section(state: _LeadState, agent: str, previous: dict[str, Any] | None = None) -> str:
+        """The held results that the Lead or an agent reads; '' when it has none. The result of the ``previous`` task is
+        left out, because the agent is given it as its input."""
+        from squads.interface_squads import logic_squad_memory
+
+        last = (state.run.trace_id, previous["id"]) if previous else None
+        held = [(module, card) for module, card in LeadPattern._held_for(state, agent)
+                if (card["run_id"], card["task_id"]) != last]
+        if not held:
+            return ""
+        text, shown = logic_squad_memory.section(held, state.run.trace_id)
+        LeadPattern._note_used(state, agent, [pair for pair in held if pair[1] in shown])
+        return text
+
+    @staticmethod
+    def _hold(state: _LeadState, agent: str, task_id: str, status: str, given: list[dict[str, Any]], output: Any,
+              takes: str) -> None:
+        """Give the module of a box a card with what went in and what came out. A problem here never changes
+        the run."""
+        from squads.interface_squads import logic_squad_memory, memory_cards
+
+        modules = logic_squad_memory.of_box(state.memories, agent)
+        if not modules:
+            return
+        records = state.part_deliverables.get(task_id, [])
+        try:
+            memory_cards.hold(state.squad_id, modules, logic_squad_memory.card(
+                box=agent, name=state.box_names.get(agent, agent), run_id=state.run.trace_id, task_id=task_id,
+                request=state.objective, status=status, given=given, output=output, takes=takes,
+                kind="text" if agent == state.lead else LeadPattern.produced_contract(state, agent),
+                records=[record for record in records if isinstance(record, dict)]))
+            state.memory_cards = memory_cards.cards(state.squad_id)
+        except Exception as exc:
+            for module in modules:
+                state.memory_report[module["id"]]["problem"] = str(exc)
+            squad_scratchpad.post(state.run.trace_id, "orchestrator", "note", "Memory not saved", str(exc))
+            return
+        for module in modules:
+            held = state.memory_report[module["id"]]["held"]
+            if agent not in held:
+                held.append(agent)
 
     @staticmethod
     def _record_failure(run: _PatternRun, message: str) -> None:
@@ -4469,8 +4594,10 @@ class LeadPattern(BasePattern):
         elapsed, timeout = int(state.elapsed() // 60), int(state.limits["run_timeout_s"] // 60)
         manager = self.manager_section(state)
         plan = self.topic_plan_lead_section(state)
+        memory = self.memory_section(state, state.lead)
         return [
             ("Objective", _lead_cap(state.objective, LEAD_CAPS["objective"])),
+            *([("Memory", memory)] if memory else []),
             *([("Research plan and progress" if self.research_on(state) else "Topic plan", plan)] if plan else []),
             *([("From the Manager", manager)] if manager else []),
             ("Pipeline position", "\n".join(lines)),
@@ -4664,14 +4791,28 @@ class LeadPattern(BasePattern):
         task["result_entry_id"] = entry["id"]
         self._record_handoff(state, task, previous, error, marks)
         self._record_exchange(state, task, came_from, previous, given, known, output, marks)
+        if getattr(state, "memories", None):  # the Manager has none
+            self._hold(state, agent, task["id"], task["status"], [{"task": task["task"]}, *given],
+                       state.outputs.get(task["id"], text), self._given_kind(state, agent, previous, given))
         run.add_step(agent, "SUBAGENT_EXECUTION", "SUCCESS" if error is None else "ERROR",
                      f"{task['id']}: {agent}", error_reason=task["error"] or None)
         self._task_event(state, task)
 
     @staticmethod
     def _known_text(state: _LeadState) -> list[str]:
-        """Every text the Lead has been given so far: the request, the squad's objective and the results."""
-        return [state.objective, state.squad_objective, *state.results.values()]
+        """Every text the Lead has been given so far: the request, the squad's objective, the results and what the
+        memory modules gave."""
+        return [state.objective, state.squad_objective, *state.results.values(),
+                *getattr(state, "memory_shown", {}).values()]
+
+    @staticmethod
+    def _given_kind(state: _LeadState, agent: str, previous: dict[str, Any] | None, given: list[dict[str, Any]]) -> str:
+        """The kind of data a member worked on in a task: "task" when it had only the Lead's words."""
+        if agent in state.part_members:
+            return "request" if given == [{"text": state.objective}] else state.part_defs[agent].input_contract.kind
+        if agent in ("questionnaire", RAG_RETRIEVER_ID) or previous is None:
+            return "task"
+        return LeadPattern.produced_contract(state, previous["agent"])
 
     @staticmethod
     def _task_inputs(state: _LeadState, task: dict[str, Any], previous: dict[str, Any] | None) -> list[dict[str, Any]]:
@@ -4679,15 +4820,17 @@ class LeadPattern(BasePattern):
         agent = task["agent"]
         if agent in state.part_members:
             return state.part_items.get(task["id"], [])
+        held = getattr(state, "memory_given", {}).get(task["id"])
+        remembered = [{"memory": held}] if held else []
         if agent in ("questionnaire", RAG_RETRIEVER_ID) or previous is None:
-            return []
+            return remembered
         if agent == SAVE_FILE_STEP:
             work = LeadPattern.last_work(state)
             return [{"work_text": state.outputs.get(work["id"], "") if work else ""}]
         if agent in LEAD_CONSCIENTIA_STEPS:
             given = LeadPattern.step_input(state, task)
             return [dict(record) for record in given.data] or [{"work_text": given.work_text}]
-        return [{"previous_result": state.results.get(previous["id"], "")}]
+        return [{"previous_result": state.results.get(previous["id"], "")}, *remembered]
 
     @staticmethod
     def _record_exchange(state: _LeadState, task: dict[str, Any], came_from: str, previous: dict[str, Any] | None,
@@ -5506,6 +5649,10 @@ class LeadPattern(BasePattern):
             (f"Your task ({task['id']}, assigned by the Lead):", task["task"]),
             ("Expected output:", task["expected_output"] or "Not specified; return what the task asks for."),
         ]
+        memory = LeadPattern.memory_section(state, task["agent"], previous)
+        if memory:
+            state.memory_given[task["id"]] = memory
+            sections.append(("Memory:", memory))
         research = LeadPattern.research_member_section(state, task)
         plan = "" if research else LeadPattern.topic_plan_member_section(state, task)
         if plan:
@@ -6018,10 +6165,12 @@ class LeadPattern(BasePattern):
             chosen.append(block)
             budget -= len(block)
         expected = str(self.from_manager(state).get("expected_output") or "").strip()
+        memory = self.memory_section(state, state.lead)
         sections = [
             ("Objective", _lead_cap(state.objective, LEAD_CAPS["objective"])),
             *([("Expected output (from the Manager)", _lead_cap(expected, LEAD_CAPS["expected_output"]))]
               if expected else []),
+            *([("Memory", memory)] if memory else []),
             ("Outcome", state.outcome),
             ("Task ledger", "\n".join(f"{task['id']} {task['agent']} - {task['status']} - {_one_line(task['task'])}"
                                       for task in state.tasks) or "(no tasks)"),
@@ -6604,6 +6753,8 @@ class OrchestrationRunService:
     def __init__(self, max_workers: int = 1, capacity: int = 10):
         self._executor = ThreadPoolExecutor(max_workers=max_workers, thread_name_prefix="orchestration")
         self._capacity = BoundedSemaphore(capacity)
+        self._waiting: dict[str, OrchestrationRequest] = {}  # accepted runs the worker has not started yet
+        self._waiting_lock = threading.Lock()
 
     def start_rule_flow(self, squad_id: str, query: str, flow: dict,
                         profiles: dict[str, AgentProfile], max_steps: int) -> dict[str, str]:
@@ -6754,15 +6905,53 @@ class OrchestrationRunService:
                 editor_path=str(request.parameters.get("editor_path") or ""),
             )
             telemetry_bus.initialize_trace(request.trace_id)
+            self._archive_queued(request)
+            with self._waiting_lock:
+                self._waiting[request.trace_id] = request
             self._executor.submit(partial(self._run_background, runner=runner), request)
         except Exception:
+            self._take_waiting(request.trace_id)
             # If trace initialization fails, do not leave a stale editor buffer behind.
             codebuilder_run_state.discard(request.trace_id)
             self._capacity.release()
             raise
 
+    @staticmethod
+    def _archive_queued(request: OrchestrationRequest) -> None:
+        try:
+            telemetry_suite.record_queued(request.trace_id or "", request.squad_id or request.primary_agent,
+                                          request.model_dump(exclude={"trace_id"}))
+        except Exception:
+            pass  # archiving must never break a run
+
+    def _take_waiting(self, trace_id: str) -> OrchestrationRequest | None:
+        """Whoever takes a waiting run (the worker, or a cancel) is the only one that deals with it."""
+        with self._waiting_lock:
+            return self._waiting.pop(trace_id, None)
+
+    def cancel_waiting(self, trace_id: str) -> bool:
+        """End a run that has not started, without waiting for the runs before it. False when it already started."""
+        request = self._take_waiting(trace_id)
+        if request is None:
+            return False
+        try:
+            run_results.save(trace_id, {
+                "trace_id": trace_id, "squad_id": request.squad_id, "pattern": request.pattern,
+                "query": request.user_query, "status": "cancelled",
+                "final_answer": "The run was cancelled before it started.",
+                "result_payload": None, "execution_trace": [],
+            })
+            telemetry_bus.log_event(trace_id, "RUN_COMPLETE", "orchestrator", request.squad_id or "orchestrator",
+                                    {"status": "cancelled", "duration_ms": 0})
+            telemetry_bus.finish_trace(trace_id)
+        finally:
+            self._capacity.release()
+        return True
+
     def _run_background(self, request: OrchestrationRequest,
                         runner: Callable[[OrchestrationRequest], OrchestrationResponse] | None = None) -> None:
+        if self._take_waiting(request.trace_id or "") is None:
+            return  # cancelled while it waited
         try:
             self.run_guarded(request, runner)
         finally:
@@ -6785,6 +6974,7 @@ class OrchestrationRunService:
                 {
                     "trace_id": request.trace_id,
                     "squad_id": request.squad_id,
+                    "query": request.user_query,
                     "status": "error",
                     "final_answer": "Workflow failed. See the execution trace for details.",
                     "result_payload": None,

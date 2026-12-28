@@ -18,6 +18,11 @@ from squads.logic_squad_folders import FINISH, START
 # Data that only points at content. An answer written from these alone is written without reading them.
 ADDRESSES = {"url": "web addresses", "urls": "web addresses", "pdf_url": "PDF addresses", "document_id": "document names",
              "file_path": "file paths"}
+# The kinds of data in plain words, for the messages. The builder shows the same words (builder/src/squads/guide.js).
+PLAIN = {"query": "a question", "queries": "search questions", "url": "web addresses", "urls": "web addresses",
+         "pdf_url": "a PDF address", "file_path": "file paths", "document_id": "knowledge documents", "text": "text",
+         "passages": "exact passages", "pick_line": "picked passages", "verified_quote": "checked quotes",
+         "issues": "a list of problems", "label": "pass or fail", "note": "a line for a log"}
 READS_TASK = {
     "questionnaire": "It asks the questions the Lead writes in the task.",
     "rag-retriever": "It searches with the text the Lead writes in the task.",
@@ -45,6 +50,10 @@ def _takes(node: dict[str, Any] | None, node_id: str) -> tuple[str, str]:
     if node_id in READS_TASK:
         return "task", READS_TASK[node_id]
     return "text", "The latest result as text."
+
+
+def _plain(kind: str) -> str:
+    return PLAIN.get(kind, kind.replace("_", " "))
 
 
 def _rule(source: str, target: str, before: dict[str, Any] | None, after: dict[str, Any] | None,
@@ -75,19 +84,20 @@ def _rule(source: str, target: str, before: dict[str, Any] | None, after: dict[s
         if source == START:
             if takes == "query":
                 return "ok", f"{name} searches with the user's request."
-            return "break", (f"{name} needs {takes}, but START only has the user's request. Put a part that "
-                             f"gives {takes} before it.")
+            return "break", (f"{name} needs {_plain(takes)}, but START only has the user's request. Put a part "
+                             f"that gives {_plain(takes)} before it.")
         if not before.get("output_contract") or (takes == "query" and conscientia_steps.get(source)):
             if takes == "query":
                 return "check", (f"{name} does not get {sender}'s text. It works from the user's request and the "
                                  "Lead's task.")
-            return "break", f"{name} needs {takes}, but {sender} gives plain text, which is not handed to a part."
+            return "break", f"{name} needs {_plain(takes)}, but {sender} gives plain text, which is not handed to a part."
         if takes == "pdf_url" and gives in ("url", "urls"):
             return "check", (f"{name} opens each web address {sender} gives, but only PDFs can be read. "
                              "An address that is not a PDF gives nothing.")
         if not conscientia_steps.contract_feeds(gives, takes):
-            return "break", f"{name} needs {takes}, but {sender} gives {gives}. Conscientia stops the task here."
-        return "ok", f"{sender} gives {gives}, which is what {name} takes."
+            return "break", (f"{name} needs {_plain(takes)}, but {sender} gives {_plain(gives)}. "
+                             "Conscientia stops the task here.")
+        return "ok", f"{sender} gives {_plain(gives)}, which is what {name} takes."
 
     step = conscientia_steps.get(target)
     if step is not None:
@@ -123,7 +133,8 @@ def _step_rule(step: Any, source: str, sender: str, gives: str, takes: str) -> t
         return "ok", f"{step.NAME} works on {sender}'s result."
     if reads_task:
         return "check", f"{step.NAME} does not use what {sender} gives. {reads_task}"
-    return "break", f"{step.NAME} needs {takes}, but {sender} gives {gives}. Conscientia stops the task here."
+    return "break", (f"{step.NAME} needs {_plain(takes)}, but {sender} gives {_plain(gives)}. "
+                     "Conscientia stops the task here.")
 
 
 def _senders(source: str, target: str, edges: list[tuple[str, str]], nodes: dict[str, dict[str, Any] | None],

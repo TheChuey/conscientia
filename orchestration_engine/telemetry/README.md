@@ -9,13 +9,15 @@ after the server restarts or reloads.
 | `interface_telemetry.py` | The doorway: `telemetry_suite`, `TelemetrySuite`, `INSPECTOR_DIR`, `router` |
 | `telemetry.py` | `TelemetrySuite`, the primary class |
 | `run_inspector/` | The Run Inspector page: `run_inspector.html`, `css/`, `js/` (served at `/run-inspector/static`) |
-| `data/` | The archive (gitignored): `runs/<run_id>/events.jsonl`, `result.json`, `meta.json`, `requests.jsonl` |
+| `data/` | The archive (gitignored): `runs/<run_id>/events.jsonl`, `result.json`, `meta.json`, `start.json`, `requests.jsonl` |
 
 ## Public methods (`telemetry_suite`)
 
 | Method | Does |
 | --- | --- |
 | `record_event(event)` | Appends one bus event (streamed tokens are skipped). `RUN_STARTED` and `RUN_COMPLETE` update `meta.json`. |
+| `record_queued(run_id, squad_id, request)`, `read_start(run_id)` | Archives a run that waits for its turn, with its whole request (`start.json`); reads that request back |
+| `delete_run(run_id)` | Deletes one run's folder |
 | `record_result(run_id, result)` | Writes the run's final result |
 | `read_result(run_id)`, `read_events(run_id, after)` | Read them back (events in sequence order) |
 | `run_info(run_id)`, `list_runs()` | A run's meta; archived runs, newest first |
@@ -30,7 +32,7 @@ after the server restarts or reloads.
   - A later call with the same `call_key` (the same agent turn) keeps only the messages added since, plus `base`
     (the id it extends) and `base_messages`. `inherits` names the fields that did not change.
   - `read_request` rebuilds the full list, so the record is exact without repeating the conversation.
-- **Run meta** (`meta.json`): `run_id`, `squad_id`, `pattern`, `status`, `started_at`, `finished_at`, `query`,
+- **Run meta** (`meta.json`): `run_id`, `squad_id`, `pattern`, `status`, `queued_at`, `started_at`, `finished_at`, `query`,
   `has_result`, `updated_at`.
 - **Size.** The archive keeps the newest 300 runs and deletes older run folders when a new run starts.
 
@@ -85,6 +87,8 @@ Developer), from **Inspect run** in the Runs view and from the squad scratchpad 
   or **not recorded**. Older runs have only their scratchpad. Micro-agent model calls are not archived yet.
 - **Live runs.** A running run follows the SSE stream (`/api/orchestration/stream/{run_id}`), deduplicated by
   sequence number, and refetches the scratchpad, requests and artifacts shortly after each event.
+- **Deleting.** **Delete run** and **Delete all runs** ask first, then post to `/api/orchestration/runs/delete`. Runs that
+  are still waiting or running are kept, and so are the artifacts and files a run saved.
 - **Self-contained.** `css/run_inspector.css` copies the app's colour tokens and loads no global CSS. The JS
   imports only DOM-free or self-contained modules from `/static/js`: `markdown.js`, `squad_context_model.js`,
   `squads/run_client.js`, `api.js` and `scratchpad_reader.js`.

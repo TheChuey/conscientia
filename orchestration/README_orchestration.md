@@ -237,8 +237,11 @@ The response contains a `trace_id` for the live SSE stream. The asynchronous end
 | POST | `/run` | Synchronous run |
 | POST | `/run/start` | Asynchronous run; returns a `trace_id` |
 | GET | `/stream/{trace_id}` | SSE telemetry; resumes from `Last-Event-ID` or `?after=<sequence>` |
+| GET | `/runs` | Squad runs, newest first, with a status: `queued`, `running`, `stopping`, `interrupted` (cut off by a restart) or how it ended |
 | GET | `/runs/{trace_id}` | Completed run result |
-| POST | `/runs/{trace_id}/cancel` | Stop a running code-squad workflow, Lead run or Manager run (with its active squad run) |
+| POST | `/runs/{trace_id}/again` | Queue the same request on the squad as it is now; returns a `trace_id` |
+| POST | `/runs/delete` | Delete `{run_ids}` that have ended: archive, result and squad scratchpad. Returns `{deleted, active, failed}`; active runs are kept |
+| POST | `/runs/{trace_id}/cancel` | Stop a squad run or a Manager run (with its active squad run). A run that is still waiting ends at once |
 | GET | `/runs/{trace_id}/scratchpad` | Scratchpad snapshot captured for the run |
 | GET | `/runs/{trace_id}/editor-preview` | The run's code-buffer preview |
 | GET | `/runs/{trace_id}/editor-execution` | The run's execution result and diagnostics |

@@ -3,7 +3,7 @@
  * routing, from what each part of Conscientia recorded (orchestration_engine/telemetry/README.md, "Run Inspector").
  *
  * URL: ?run=<trace id>&agent=<agent>&step=<step id>&tab=execution|context|scratchpad|artifacts|routing&view=final
- * The page fetches each source's own routes and joins them in model.js; nothing here writes to a run.
+ * The page fetches each source's own routes and joins them in model.js; nothing here changes a run, but runs that have ended can be deleted.
  */
 import { buildCalls, callLabel } from '/static/js/squad_context_model.js';
 import { agentsOf, buildSteps, mergeEvents, mergeRuns } from './model.js';
@@ -44,8 +44,8 @@ const state = {
 
 // --- fetching --------------------------------------------------------------------------------
 
-async function getJson(url) {
-  const response = await fetch(url);
+async function getJson(url, options) {
+  const response = await fetch(url, options);
   if (!response.ok) {
     const body = await response.json().catch(() => ({}));
     const error = new Error(typeof body.detail === 'string' ? body.detail : `Request failed (${response.status})`);
@@ -121,6 +121,8 @@ function fillRunPicker(current = state.run?.run_id) {
   }
   if (current && !state.runs.some(run => run.run_id === current)) picker.add(new Option(current, current), 0);
   if (current) picker.value = current;
+  $('delete-run').disabled = !current;
+  $('delete-all').disabled = !state.runs.length;
 }
 
 async function loadRun(runId, { keepSelection = false } = {}) {
@@ -154,7 +156,7 @@ async function loadRun(runId, { keepSelection = false } = {}) {
   status.textContent = problems.length ? `Some sources could not be read: ${problems.join('; ')}`
     : found ? '' : 'Nothing was recorded for this run.';
   renderAll(true);
-  if (state.run.status === 'running') startLive();
+  if (['queued', 'running'].includes(state.run.status)) startLive();
 }
 
 /** Recompute the joined model after any data change. */
@@ -163,6 +165,39 @@ function derive() {
   state.steps = buildSteps({ calls, ...state.data });
   state.agents = agentsOf(state.steps, state.data.entries);
   if (state.selection.step && !state.steps.some(step => step.id === state.selection.step)) state.selection.step = '';
+}
+
+// --- deleting runs ---------------------------------------------------------------------------
+
+function confirmDelete(title) {
+  const dialog = $('confirm');
+  $('confirm-title').textContent = title;
+  dialog.returnValue = 'cancel';
+  dialog.showModal();
+  return new Promise(resolve => dialog.addEventListener('close', () => resolve(dialog.returnValue === 'delete'), { once: true }));
+}
+
+/** The server keeps the runs that are still going on. */
+async function deleteRuns(runIds, title) {
+  if (!runIds.length || !await confirmDelete(title)) return;
+  const reply = await getJson('/api/orchestration/runs/delete', { method: 'POST',
+    headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ run_ids: runIds }) });
+  const message = `Deleted ${reply.deleted.length} ${reply.deleted.length === 1 ? 'run' : 'runs'}.`
+    + (reply.active.length ? ` ${reply.active.length} still waiting or running: stop it before deleting it.` : '')
+    + (reply.failed.length ? ` ${reply.failed.length} could not be deleted; try again in a moment.` : '');
+  await loadRuns();
+  if (reply.deleted.includes(state.run?.run_id)) {
+    const next = state.runs[0]?.run_id;
+    if (!next) {  // nothing left to show
+      location.replace(location.pathname);
+      return;
+    }
+    state.view = '';
+    state.requestCache.clear();
+    await loadRun(next);
+    writeUrl();
+  }
+  status.textContent = message;
 }
 
 // --- live runs -------------------------------------------------------------------------------
@@ -397,6 +432,10 @@ $('refresh').addEventListener('click', () => {
   loadRuns().then(() => state.run && loadRun(state.run.run_id, { keepSelection: true }))
     .catch(error => { status.textContent = `Could not refresh: ${error.message}`; });
 });
+const deleteFailed = error => { status.textContent = `Could not delete: ${error.message}`; };
+$('delete-run').addEventListener('click', () => deleteRuns([state.run.run_id], 'Delete this run?').catch(deleteFailed));
+$('delete-all').addEventListener('click', () => deleteRuns(state.runs.map(run => run.run_id),
+  'Delete all runs of every squad that have ended?').catch(deleteFailed));
 $('open-final').addEventListener('click', () => setView('final'));
 const tabs = [...document.querySelectorAll('[data-tab]')];
 tabs.forEach((tab, index) => {

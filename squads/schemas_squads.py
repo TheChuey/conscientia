@@ -123,6 +123,16 @@ class PipelineNodeDraft(BaseModel):
     tool_folders: Optional[Dict[str, str]] = Field(default=None, max_length=40)
 
 
+class MemoryModuleDraft(BaseModel):
+    """A memory module: it holds what boxes were given and returned (squads/logic_squad_memory.py)."""
+
+    id: str = Field(..., max_length=30)
+    name: str = Field(default="Memory", min_length=1, max_length=40)
+    box: str = Field(default="", max_length=120, description="The box that has memory through it")
+    group: str = Field(default="", max_length=30, description="Modules with the same group are joined: their boxes read each other's results")
+    hold: int = Field(default=10, ge=0, le=100, description="How many runs it holds; 0 holds every run")
+
+
 class PipelineDraft(BaseModel):
     nodes: List[PipelineNodeDraft] = Field(default_factory=list, max_length=20)
     edges: List[List[str]] = Field(default_factory=list, max_length=80)
@@ -132,6 +142,8 @@ class PipelineDraft(BaseModel):
     micro: Dict[str, List[Union[str, List[str]]]] = Field(default_factory=dict)
     # The Lead's micro agent that writes the Research Squad's report, one subtopic at a time.
     report_micro: Optional[str] = Field(default=None, min_length=1, max_length=64)
+    # Left out, the saved modules stay: the older squad builder doesn't know them.
+    memories: List[MemoryModuleDraft] = Field(default_factory=list, max_length=21)
 
 
 class ArrowCheckRequest(BaseModel):
@@ -180,6 +192,14 @@ class SquadFolderSave(BaseModel):
     pipeline: Optional[PipelineDraft] = Field(
         default=None, description="None derives a linear pipeline from the members' order"
     )
+
+
+class MemoryCardPin(BaseModel):
+    pinned: bool
+
+
+class MemoryCardIds(BaseModel):
+    card_ids: List[str] = Field(..., max_length=5000)
 
 
 class SquadDraftSave(BaseModel):

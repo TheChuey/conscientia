@@ -90,6 +90,13 @@ a, .ri-link { color: var(--primary); }
 .ri-btn-sm { height: 26px; padding: 0 0.5rem; font-size: 0.78rem; }
 .ri-btn-icon { width: 30px; padding: 0; font-size: 1.1rem; }
 .ri-btn-primary { background: rgba(59, 130, 246, 0.2); border-color: var(--primary); }
+.ri-btn-danger { border-color: var(--danger); color: #fca5a5; }
+.ri-btn:disabled { opacity: 0.45; cursor: default; }
+.ri-dialog { max-width: 420px; padding: 1.1rem 1.25rem; border: 1px solid var(--border-color); border-radius: var(--radius);
+  background: var(--bg-card); color: var(--text-main); }
+.ri-dialog::backdrop { background: rgba(0, 0, 0, 0.6); }
+.ri-dialog h2 { margin: 0; font-size: 1.05rem; }
+.ri-dialog .ri-row { justify-content: flex-end; }
 .ri-link { padding: 0; border: none; background: none; font: inherit; cursor: pointer; text-align: left;
   text-decoration: underline; text-underline-offset: 2px; }
 .ri-link.is-selected { color: var(--text-main); font-weight: 600; }
