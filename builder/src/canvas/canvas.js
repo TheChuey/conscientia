@@ -1144,6 +1144,109 @@ class Canvas extends React.Component {
         //     this._onWidgetListUpdated([])
     }
 
+    /**
+     * the widgets on the canvas as plain data, for saving. loadDesign() puts them back.
+     * 
+     * @returns {{type: string, data: object, children: object[]}[]}
+     */
+    serializeDesign = () => {
+
+        const serialize = ({id, widgetType, children}) => {
+            const widget = this.widgetRefs.current[id]?.current
+            if (!widget) return []
+
+            // the selection and the parent's layout belong to the moment, and are set again when the widget is loaded
+            const {selected, parentLayout, widgetContainer, ...data} = widget.serialize()
+
+            return [{
+                type: widgetType.widgetType,
+                data: {
+                    ...data, 
+                    pos: widget.state.pos, // serialize() gives the place on the screen
+                    fitContent: widget.state.fitContent
+                },
+                children: children.flatMap(serialize)
+            }]
+        }
+
+        // a preview url is only valid until the page is closed
+        return JSON.parse(JSON.stringify(this.widgets.flatMap(serialize), (key, value) => key === "previewUrl" ? undefined : value))
+    }
+
+    /**
+     * replaces everything on the canvas with a saved design
+     * 
+     * @param {object[]} nodes - from serializeDesign()
+     * @param {Map<string, typeof Widget>} classes - the widget classes by their widgetType
+     * @param {{name: string, previewUrl: string}[]} files - the uploaded files of the design
+     * @returns {Promise<string[]>} - the types that have no class, which are left out with everything in them
+     */
+    loadDesign = async (nodes, classes, files=[]) => {
+
+        const missing = []
+        const settle = () => new Promise(resolve => setTimeout(resolve, 60))
+
+        const restore = (data) => JSON.parse(JSON.stringify(data), (key, value) => {
+            // an attribute that holds an uploaded file
+            const file = value && typeof value === "object" && "name" in value && files.find(({name}) => name === value.name)
+            return file ? {...value, previewUrl: file.previewUrl} : value
+        })
+
+        const insert = (widgets, parentId, added) => widgets.map(widget => widget.id === parentId 
+            ? {...widget, children: [...widget.children, ...added]} 
+            : {...widget, children: insert(widget.children, parentId, added)})
+
+        this.clearSelections()
+        this.clearCanvas()
+
+        // A widget reads the layout of its parent when it is added, so the parents have to be there first
+        let level = [{parentId: "", nodes}]
+        const all = []
+        while (level.length) {
+            const next = []
+            const loaded = []
+
+            for (const {parentId, nodes: siblings} of level) {
+                const added = siblings.filter(({type}) => classes.has(type) || !missing.push(type)).map(({type, data: savedData, children}) => {
+                    const id = `${type}_${UID()}`
+                    const data = {
+                        ...restore(savedData), 
+                        widgetContainer: parentId ? WidgetContainer.WIDGET : WidgetContainer.CANVAS
+                    }
+                    this.widgetRefs.current[id] = React.createRef()
+                    loaded.push({id, data})
+                    if (children.length) next.push({parentId: id, nodes: children})
+                    return {
+                        id, widgetType: classes.get(type), children: [], parent: parentId,
+                        initialData: {...data, ...(parentId && {parentWidgetRef: this.widgetRefs.current[parentId]})}
+                    }
+                })
+                this.setWidgets(widgets => parentId ? insert(widgets, parentId, added) : [...widgets, ...added])
+            }
+            await settle()
+
+            // some widgets set defaults of their own after they load their data
+            for (const {id, data} of loaded) this.widgetRefs.current[id]?.current?.load(data)
+            await settle()
+
+            all.push(...loaded)
+            level = next
+        }
+
+        // applying a layout measures the place of each widget again, and gives it another cell in a grid
+        for (const {id, data} of all) {
+            const widget = this.widgetRefs.current[id]?.current
+            if (!widget) continue
+            const {pos, positionType, widgetInnerStyling, widgetOuterStyling} = data
+            widget.setState({pos, positionType, widgetInnerStyling, widgetOuterStyling})
+            Object.entries(data.attrs)
+                .filter(([path]) => path.startsWith("gridManager."))
+                .forEach(([path, value]) => widget.setAttrValue(path, value))
+        }
+
+        return missing
+    }
+
     getWidgetByIdFromWidgetList = (widgetId) => {
 
         function recursiveFind(objects) {

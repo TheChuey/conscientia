@@ -72,6 +72,7 @@ and component rules.
 | `ragMemory/`, `scratchpadMemory/` | Knowledge retrieval and run-scoped memory |
 | `builder/` | The drag-and-drop builder |
 | `app_preview/` | Runs the window designed in the builder, for its Preview button |
+| `window_designs/` | Saves the windows designed in the builder, in `library/windows/` |
 | `app_documentation/` | Only the lessons learned and the blueprint of the app |
 
 ## Moving from Novous7
