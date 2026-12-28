@@ -578,6 +578,21 @@ def fetch_document(url: str) -> tuple[str, str, str | bytes]:
         raise ValueError(_reason(exc)) from exc
 
 
+def article_text(html: str, url: str) -> tuple[str, str, dict[str, str]]:
+    """(title, main content as Markdown, metadata) of a page's HTML, for the Clean web page step: headings, lists,
+    tables and code stay, and menus, ads, comments and links go. The content is '' when none is found."""
+    import trafilatura
+
+    # trafilatura drops <time> elements together with their text ("May 1, 7 PM"), so they become plain ones.
+    kept = re.sub(r"(?i)<(/?)time\b[^>]*>", r"<\1span>", html)
+    text = trafilatura.extract(kept, url=url, output_format="markdown", include_comments=False, include_tables=True) or ""
+    # Its date is left out: on a page that declares none it can be that of a menu entry or an old event in the text.
+    meta = trafilatura.extract_metadata(html, default_url=url, extensive=False)
+    found = {key: " ".join(str(getattr(meta, name, None) or "").split())[:200]
+             for key, name in (("title", "title"), ("site", "sitename"))}
+    return found.pop("title"), text.strip(), {key: value for key, value in found.items() if value}
+
+
 def _strip_tags(html: str) -> str:
     html = re.sub(r"(?is)<(script|style|noscript|nav|footer|header|svg)[^>]*>.*?</\1>", " ", html)
     text = re.sub(r"(?s)<[^>]+>", " ", html)

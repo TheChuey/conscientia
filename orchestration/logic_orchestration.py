@@ -5550,7 +5550,8 @@ class LeadPattern(BasePattern):
 
         return conscientia_steps.StepServices(
             workspace=str(file_backend.workspace_root()), run_id=state.run.trace_id, search=search,
-            fetch=web_documents().fetch_document, pdf_pages=web_documents().pdf_raw_pages, index=index)
+            fetch=web_documents().fetch_document, article=web_documents().article_text,
+            pdf_pages=web_documents().pdf_raw_pages, index=index)
 
     def _run_conscientia_step(self, state: _LeadState, task: dict[str, Any]) -> tuple[str | None, Exception | None]:
         """Run a step from conscientia_steps/ (plain Python, no model): a failed StepOutput fails the task;
@@ -5665,9 +5666,11 @@ class LeadPattern(BasePattern):
             sections.append(merged)
         elif previous:
             shown = state.results.get(previous["id"])
+            # A step whose text is meant to be read whole (Clean web page) says how much of it the member gets.
+            cap = getattr(conscientia_steps.get(previous["agent"]), "CONTEXT_CHARS", LEAD_CAPS["latest"])
             sections.append((f"Input from the previous step ({previous['id']}, {previous['agent']}):",
-                             _lead_cap(shown, LEAD_CAPS["latest"])
-                             + LeadPattern.rest_line(state, task, shown, state.result_artifacts.get(previous["id"]))))
+                             _lead_cap(shown, cap)
+                             + LeadPattern.rest_line(state, task, shown, state.result_artifacts.get(previous["id"]), cap)))
         elif LeadPattern.from_manager(state).get("input") and not (
                 getattr(state, "topic_plan", None) and state.topic_plan_source.startswith(topic_plans.HANDOFF_SOURCE)):
             # Until a step of this squad succeeds, its input is the previous squad's result the Manager sent

@@ -49,7 +49,7 @@ receives `work_text` = the latest result so far; a **before** step runs when the
 produces the material, a **after** step runs on the agent's output.
 
 - **Input steps run BEFORE the agent**: `questionnaire`, `rag-retriever`, `execute-search-queries`,
-  `fetch-and-parse-url`, `parse-pdf-document`, `read-and-inspect-file`, `chunk-passages`.
+  `fetch-and-parse-url`, `clean-web-page`, `parse-pdf-document`, `read-and-inspect-file`, `chunk-passages`.
 - **Rewrite and output steps run AFTER the agent**: `check-evidence`, `assemble-deliverable`, `create-file`,
   `knowledge-index`, `append-log-entry`, `archive-delete-file`, `save-file`.
 - **`contract-validator` goes between any two boxes.**
@@ -67,6 +67,12 @@ produces the material, a **after** step runs on the agent's output.
    fails and **the Lead sends the agent back** with the problems. Draw an arrow from this step back to the agent.
 7. **assemble-deliverable** — writes the report from the checked quotes, with sources.
 8. **create-file** — writes it to the file the Lead names, for example `path: reports/tea.md`.
+
+### One page straight into an agent
+
+`START → clean-web-page → [your agent] → FINISH`, with the address in your request. The agent gets the page's title,
+address, dates and content in its prompt. Use `fetch-and-parse-url` instead when you want files, and the `page-reader`
+part when you only want the passages that answer a question.
 
 ## How steps help agents
 
@@ -87,6 +93,7 @@ No step uses the LLM.
 | **save-file** | output | text → text | Saves the last result as a `.txt`, named from the user's request and today's date. |
 | **execute-search-queries** | input | queries → urls | Searches the web for each search string, one on each line, and passes on the web addresses found, each one once. |
 | **fetch-and-parse-url** | input | url → file_path | Downloads web pages, takes the readable text out of each and saves it as a file in the scratch folder. |
+| **clean-web-page** | input | url → text | Opens web pages, removes menus, ads and links, and passes on the content as tidy text with its headings, lists, dates and times. The next agent gets up to 12,000 characters of it. |
 | **parse-pdf-document** | input | pdf_url → passages | Reads a PDF from the web or the workspace folder page by page and passes on its passages with their page numbers. |
 | **chunk-passages** | input | text → passages | Cuts text into a numbered list of passages (1 to 10, each with a to j) that an agent can pick from. When the text is long, the passages closest to the request stay. |
 | **create-file** | output | text → file_path | Writes the latest text, word for word, to the file named in the task. An existing file is only replaced when the task says so. |

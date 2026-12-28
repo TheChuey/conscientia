@@ -9,7 +9,7 @@ This component checks what models produce, using plain Python. Other components 
 | `schemas_conscientia_steps.py` | The data each side passes: `CONTRACTS` (every kind of data a step takes or gives), `StepInput`, `StepOutput`, `StepServices`, `ToolResult`, `ToolSpec`, `ToolCall`, `Verdict` and `BridgeRun`. It also holds the error policy `POLICY`. |
 | `logic_conscientia_steps.py` | The functions, in three sections:<br>• **toolspec**: reads what a tool promises from its signature and docstring: allowed values (`source: wikipedia (…), wikidata (…)`) and the return shape (`Returns JSON: {query, results: [{title, url}], error?}`);<br>• **checks**: three deterministic checks, each returning a `Verdict`: `check_input` (the arguments match the docstring), `check_output` (the output matches the documented shape), `check_claims` (a model's quotes, links and numbers are in the real output);<br>• **bridge**: the micro agent ↔ Python exchange (`run_micro_tool`) and Python steps under the policy (`run_step`), which refuses input of the wrong contract. |
 | `interface_conscientia_steps.py` | The only entry point. |
-| `steps/` | The 12 built-in pipeline steps, one module each. |
+| `steps/` | The 13 built-in pipeline steps, one module each. |
 | `step_support.py` | What the steps share: settings in the Lead's task, safe workspace paths, numbered passages. |
 | `citations.py` | APA references and citation checks, used by the citation-checker micro agent's tools. |
 | `topic_plan_text.py` | Reads a TOPIC PLAN text back as data, for the Research Squad. |
@@ -20,6 +20,7 @@ This component checks what models produce, using plain Python. Other components 
 | --- | --- | --- | --- | --- |
 | `execute-search-queries` | Run web searches | `queries` | `urls` | input |
 | `fetch-and-parse-url` | Save web pages | `url` | `file_path` | input |
+| `clean-web-page` | Clean web page | `url` | `text` | input |
 | `parse-pdf-document` | Read a PDF | `pdf_url` | `passages` | input |
 | `chunk-passages` | Number the passages | `text` | `passages` | input |
 | `create-file` | Create a file | `text` | `file_path` | output |
@@ -110,6 +111,7 @@ Modules here import only the Python standard library and each other, never Consc
    - `ALSO_TAKES`: other contracts it accepts;
    - `READS_TASK` or `READS_REQUEST`: one sentence, when the Lead's task or the user's request can hold its input;
    - `FOLDER_USE`: the label of its folder setting in the builder;
+   - `CONTEXT_CHARS`: how much of the step's result the next agent is given, when the usual 3,000 characters are too few;
    - `PASSES_ON = True`: the next member gets the data from before this step;
    - `brief(step_input)` and `BRIEF_TITLE`, for the agent whose arrow leads here, and `PROBLEMS_TITLE`.
 3. Register the step in `STEPS` in `interface_conscientia_steps.py`.

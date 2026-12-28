@@ -33,7 +33,7 @@ def research_checks():
 
 
 def web_documents():
-    """The plugin module tools/web_tools.py (fetch_document, pdf_raw_pages), taken at call time like research_checks."""
+    """The plugin module tools/web_tools.py (fetch_document, article_text, pdf_raw_pages), taken at call time like research_checks."""
     from tools import web_tools as current
 
     return current

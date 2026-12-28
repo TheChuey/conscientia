@@ -26,14 +26,15 @@ from .schemas_conscientia_steps import (
 )
 from .steps import (
     append_log_entry_step, archive_delete_file_step, assemble_deliverable_step, check_evidence_step, chunk_passages_step,
-    contract_validator_step, create_file_step, execute_search_queries_step, fetch_and_parse_url_step,
+    clean_web_page_step, contract_validator_step, create_file_step, execute_search_queries_step, fetch_and_parse_url_step,
     knowledge_index_step, parse_pdf_document_step, read_and_inspect_file_step,
 )
 
 PACKAGE_DIR = Path(__file__).resolve().parent
 STEPS: dict[str, ModuleType] = {module.STEP_ID: module for module in (
     # Web search and research
-    execute_search_queries_step, fetch_and_parse_url_step, parse_pdf_document_step, chunk_passages_step,
+    execute_search_queries_step, fetch_and_parse_url_step, clean_web_page_step, parse_pdf_document_step,
+    chunk_passages_step,
     # Files and knowledge
     create_file_step, read_and_inspect_file_step, append_log_entry_step, archive_delete_file_step, knowledge_index_step,
     # Safeguards and routing
