@@ -1,13 +1,15 @@
 import { useCallback, useEffect, useState } from "react"
 
-import { Button, Checkbox, Input, Modal, Popconfirm, Select, Tabs, Tag } from "antd"
+import { Button, Input, Modal, Popconfirm, Select, Tabs, Tag } from "antd"
 import { DeleteOutlined, PushpinFilled, PushpinOutlined } from "@ant-design/icons"
 
 import { request } from "./api"
 import { Field } from "./nodePanel"
 import { memoryUse } from "./model"
+import { DataLine } from "./inOut"
+import { dataLabel, guideOf } from "./guide"
 import { InspectButton } from "./runs"
-import { Data, Values } from "./values"
+import { Data } from "./values"
 
 const HOLD = [
     {value: 1, label: "The last run"}, {value: 3, label: "The last 3 runs"}, {value: 10, label: "The last 10 runs"}, 
@@ -67,24 +69,65 @@ export function useMemory(squadId){
 }
 
 
+// the data itself in one record: a page's address, a quote, or the only value there is
+const valueOf = (record, kind) => record[kind] || record.quote || record.text || record.url || Object.values(record)[0] || ""
+
+/**
+ * the data that went into a box and that came out, each with its type
+ */
+function dataIn({box, takes, kind, input, output, records}){
+    const own = input.filter(values => !values.memory)
+    const worked = own.filter(values => !values.task)
+    const type = (label, found) => found.length > 1 ? `${label} (${found.length})` : label
+    return {
+        in: {type: type(dataLabel(takes), worked), text: (worked.length ? worked : own).map(values => valueOf(values, takes)).join("\n")},
+        out: {type: type(guideOf({id: box, gives: {kind}}).gives.label, records), 
+                text: records.map(record => valueOf(record, kind)).filter(Boolean).join("\n") || output}
+    }
+}
+
+/**
+ * everything a box was given, each with what it is
+ */
+const Given = ({card: {takes, input}}) => input.map((values, index) => {
+    const what = values.task ? "The Lead's task" : values.memory ? "From memory" : dataLabel(takes)
+    return (
+        <div key={index}>
+            <div className="tw-text-gray-600 first-letter:tw-uppercase">{what}</div>
+            <Data>{[...new Set(Object.values(values))].filter(Boolean).join("\n")}</Data>
+        </div>
+    )
+})
+
+const Preview = ({side, type, text}) => (
+    <span className="tw-block tw-mt-1" data-preview={side}>
+        <DataLine side={side} label={<b>{type}</b>} wrap />
+        <span className="tw-block tw-ml-[40px] tw-text-gray-700 tw-line-clamp-3 tw-break-words tw-whitespace-pre-line">{text.slice(0, 400) || "nothing"}</span>
+    </span>
+)
+
+
 /**
  * what went into one box in one run, and what came out
  */
 function Card({card, act}){
 
-    const {id, name, status, pinned, input, output} = card
+    const {id, name, status, pinned, output} = card
+    const data = dataIn(card)
 
     return (
         <details className="tw-rounded-md tw-bg-white tw-border-solid tw-border-[1px] tw-border-gray-300 tw-p-2 tw-text-sm" data-card={name}>
             <summary className="tw-cursor-pointer">
                 <b>{name}</b> {status !== "done" && <Tag color="red">{status.replace(/_/g, " ")}</Tag>}
                 {pinned && <PushpinFilled title="Pinned" />}
-                <span className="tw-text-gray-600 tw-line-clamp-2 tw-break-words">Out: {output.slice(0, 200) || "nothing"}</span>
+                <Preview side="In" {...data.in} />
+                <Preview side="Out" {...data.out} />
             </summary>
             <div className="tw-flex tw-flex-col tw-gap-2 tw-mt-2">
                 <b>What went in</b>
-                {input.map((values, index) => <Values key={index} values={values} />)}
+                <Given card={card} />
                 <b>What came out</b>
+                <div className="tw-text-gray-600 first-letter:tw-uppercase">{data.out.type}</div>
                 <Data>{output}</Data>
                 <div className="tw-flex tw-gap-2">
                     <Button size="small" icon={pinned ? <PushpinFilled /> : <PushpinOutlined />} title="A pinned card stays when newer runs come in, and is always used"
@@ -131,8 +174,9 @@ function Compare({runs, onClose}){
                             <div key={`${key} ${side}`} className="tw-min-w-0 tw-flex tw-flex-col tw-gap-1">
                                 {card 
                                     ? <>
-                                        <details><summary className="tw-cursor-pointer">What went in</summary>
-                                            {card.input.map((values, index) => <Values key={index} values={values} />)}</details>
+                                        <details><summary className="tw-cursor-pointer">What went in: {dataIn(card).in.type}</summary>
+                                            <Given card={card} /></details>
+                                        <DataLine side="Out" label={dataIn(card).out.type} wrap />
                                         <Data>{card.output}</Data>
                                     </> 
                                     : <span className="tw-text-gray-600">It has no card in this run.</span>}
@@ -177,7 +221,7 @@ function Held({module, memory}){
             {(problem || error) && <div role="alert" className="tw-text-sm tw-text-red-600 tw-break-words">{problem || error}</div>}
             {!cards.length && !error && 
                 <div className="tw-text-sm tw-text-gray-600">
-                    {module.boxes.length ? "Nothing yet. Run the squad, and each connected box leaves a card here." 
+                    {module.box ? "Nothing yet. Run the squad, and the box leaves a card here each time it works." 
                                             : "Nothing yet. First connect a box: drag from the dot on the box to this module."}
                 </div>}
 
@@ -210,35 +254,31 @@ function Held({module, memory}){
 }
 
 /**
- * the boxes that have memory through a module, and how much it holds
+ * the box that has memory through a module, and how much it holds
  */
 function Links({module, squad, onChange}){
 
-    const toggle = (id, on) => onChange({boxes: on ? [...module.boxes, id] : module.boxes.filter(box => box !== id)})
+    const taken = squad.memories.filter(({id}) => id !== module.id).map(({box}) => box)
+    const boxes = [squad.lead, ...Object.values(squad.members)].filter(({kind}) => kind !== "missing")
+                        .map(({id, name}) => ({value: id, label: taken.includes(id) ? `${name} (has its own memory)` : name, disabled: taken.includes(id)}))
 
     return (
         <div className="tw-flex tw-flex-col tw-gap-3 tw-text-sm">
+            <Field label="Memory of">
+                <Select value={module.box || undefined} allowClear placeholder="Choose a box" options={boxes} aria-label="Memory of" onChange={(box="") => onChange({box})} />
+            </Field>
+            {module.box && <div className="tw-text-gray-600">{memoryUse(squad, module.box)}</div>}
             <Field label="Hold">
                 <Select value={module.hold} onChange={(hold) => onChange({hold})} aria-label="Hold"
                         options={HOLD.some(({value}) => value === module.hold) ? HOLD : [...HOLD, {value: module.hold, label: `The last ${module.hold} runs`}]} />
             </Field>
-            <div className="tw-text-gray-600">A connected box has memory: a copy of what goes in and out of it is held here. The boxes connected to one module share it.</div>
-            {[squad.lead, ...Object.values(squad.members)].filter(({kind}) => kind !== "missing").map(({id, name}) => {
-                const connected = module.boxes.includes(id)
-                return (
-                    <div key={id} data-link={name}>
-                        <Checkbox checked={connected} onChange={(e) => toggle(id, e.target.checked)}><b className="tw-break-words">{name}</b></Checkbox>
-                        {connected && <div className="tw-pl-6 tw-text-gray-600">{memoryUse(squad, id)}</div>}
-                    </div>
-                )
-            })}
         </div>
     )
 }
 
 
 /**
- * one memory module: what it holds and the boxes it is connected to
+ * one memory module: what it holds and the box it is connected to
  */
 function MemoryPanel({module, squad, memory, tab="held", onTabChange, onChange, onRemove}){
     return (
@@ -248,7 +288,7 @@ function MemoryPanel({module, squad, memory, tab="held", onTabChange, onChange, 
             </Field>
             <Tabs size="small" activeKey={tab} onChange={onTabChange} items={[
                 {key: "held", label: holding(memory.cardsOf(module.id)), children: <Held module={module} memory={memory} />},
-                {key: "links", label: "Connections", children: <Links module={module} squad={squad} onChange={onChange} />}
+                {key: "links", label: "Connection", children: <Links module={module} squad={squad} onChange={onChange} />}
             ]} />
             <Button danger onClick={onRemove}>Remove from squad</Button>
         </div>

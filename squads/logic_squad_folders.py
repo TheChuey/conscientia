@@ -42,12 +42,12 @@ REPORT_MICRO_KEY = "report_micro"
 # Micro agents attached in the diagram (pipeline.micro): up to this many per sub-agent, run in
 # parallel on its turn, and up to this many pairs for the Lead.
 MICRO_PER_MEMBER, MICRO_PAIRS_PER_LEAD = 4, 3
-# The memory modules (pipeline.memories, squads/logic_squad_memory.py): the boxes that have memory through each one, and
-# how many runs it holds (0: every run). A module's id is also its place in the layout; an agent's id never has capitals, so the two can't be the same.
+# The memory modules (pipeline.memories, squads/logic_squad_memory.py): the box that has memory through each one ("" when
+# it is not connected yet), and how many runs it holds (0: every run). A module's id is also its place in the layout; an agent's id never has capitals, so the two can't be the same.
 MEMORIES_KEY = "memories"
 MEMORY_ID = re.compile(r"^MEMORY-[a-z0-9]{1,20}$")
 MEMORY_HOLD, MEMORY_HOLD_DEFAULT = (0, 100), 10
-MAX_MEMORIES = 10
+MAX_MEMORIES = 21  # one for each member and the Lead
 PIPELINE_LIMITS = {
     "max_cycles": (1, 50),
     "max_invalid_retries": (0, 5),
@@ -109,7 +109,7 @@ def normalize_pipeline(raw: dict[str, Any] | None) -> dict[str, Any]:
     memories = raw.get(MEMORIES_KEY)
     if memories:
         shaped[MEMORIES_KEY] = [
-            {"id": module.get("id"), "name": module.get("name") or "Memory", "boxes": module.get("boxes") or [],
+            {"id": module.get("id"), "name": module.get("name") or "Memory", "box": module.get("box") or "",
              "hold": module.get("hold", MEMORY_HOLD_DEFAULT)}
             if isinstance(module, dict) else module for module in memories] if isinstance(memories, list) else memories
     return shaped
@@ -189,15 +189,13 @@ def validate_memories(memories: Any, lead: str, members: list[str]) -> list[str]
         errors.append("A memory module's id is MEMORY- and lowercase letters or digits.")
     elif len(set(ids)) != len(ids):
         errors.append("Two memory modules have the same id.")
+    boxes = [module.get("box") for module in memories if module.get("box")]
+    errors.extend(f"{box} has more than one memory module." for box in dict.fromkeys(boxes) if boxes.count(box) > 1)
     for module in memories:
         name = module.get("name")
-        boxes = module.get("boxes")
-        if not isinstance(boxes, list) or not all(isinstance(box, str) for box in boxes):
-            errors.append(f"Memory module '{name}': boxes must be a list of boxes.")
-        else:
-            strangers = [box for box in boxes if box != lead and box not in members]
-            if strangers:
-                errors.append(f"Memory module '{name}' is connected to {', '.join(strangers)}, not a box of this squad.")
+        box = module.get("box")
+        if box and box != lead and box not in members:
+            errors.append(f"Memory module '{name}' is connected to {box}, not a box of this squad.")
         low, high = MEMORY_HOLD
         if not _is_count(module.get("hold")) or not low <= module["hold"] <= high:
             errors.append(f"Memory module '{name}' can hold from {low} (every run) to {high} runs.")

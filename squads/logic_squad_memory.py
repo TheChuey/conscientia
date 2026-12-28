@@ -1,9 +1,9 @@
 """Memory modules: what a squad's boxes were given and returned, held after the run.
 
-A module on the squad's drawing (``pipeline.memories``) is connected to boxes, which then have memory. After every task
-of such a box the module holds a card: an exact copy of what went in and what came out. The boxes of one module share
-it: each can use the newest output of all of them, later in the same run and in the next ones. No model is asked, here
-or in ``orchestration``, which fills and reads the modules while a run goes on.
+A module on the squad's drawing (``pipeline.memories``) is connected to one box, which then has memory. After every
+task of the box the module holds a card: an exact copy of what went in and what came out. An agent or the Lead reads the
+newest result when it works again, later in the same run and in the next ones. No model is asked, here or in
+``orchestration``, which fills and reads the modules while a run goes on.
 
 The cards are in ``library/squads/<id>/.memory-cards.json`` (gitignored), so they move with the squad's folder.
 """
@@ -32,25 +32,25 @@ def _text(value: Any) -> str:
 
 
 def card(*, box: str, name: str, run_id: str, task_id: str, request: str, status: str, given: Iterable[dict[str, Any]],
-         output: Any, kind: str = "text", records: Iterable[dict[str, Any]] = ()) -> dict[str, Any]:
-    """What went into a box and what came out of it. ``records`` is a part's or step's typed result (``kind``), which
-    another part can work on."""
+         output: Any, takes: str = "task", kind: str = "text", records: Iterable[dict[str, Any]] = ()) -> dict[str, Any]:
+    """What went into a box and what came out of it, with the kind of data of each (``takes`` and ``kind``).
+    ``records`` is a part's or step's typed result."""
     return {"id": uuid.uuid4().hex[:12], "box": box, "name": name, "run_id": run_id, "task_id": task_id,
             "request": _text(request), "status": status, "pinned": False,
             "at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
             "input": [{key: _text(value) for key, value in item.items()} for item in given],
-            "output": _text(output), "kind": kind,
+            "takes": takes, "output": _text(output), "kind": kind,
             "records": [{key: _text(value) for key, value in record.items()} for record in records]}
 
 
 def of_box(modules: Iterable[dict[str, Any]], box: str) -> list[dict[str, Any]]:
-    """The modules a box is connected to."""
-    return [module for module in modules if box in module["boxes"]]
+    """The module of a box, if it has one."""
+    return [module for module in modules if module["box"] == box]
 
 
 def to_use(cards: Iterable[dict[str, Any]]) -> list[dict[str, Any]]:
-    """The cards a box can use, of those given newest first: the newest result of each box, and the pinned ones.
-    A task that failed has nothing to use."""
+    """The cards a box can use, of those given newest first: the newest result and the pinned ones (a module
+    that was moved also has cards of the box before). A task that failed has nothing to use."""
     chosen, boxes = [], set()
     for item in cards:
         if item["status"] == DONE and item["output"].strip() and (item["pinned"] or item["box"] not in boxes):
@@ -75,7 +75,7 @@ def section(held: Iterable[tuple[dict[str, Any], dict[str, Any]]], run_id: str) 
         room -= min(len(text), limit)
     if not blocks:
         return "", []
-    return "\n\n".join(["Exact copies of what boxes of this squad returned. A result of an earlier run can be about "
+    return "\n\n".join(["Exact copies of results that were kept for you. A result of an earlier run can be about "
                         "another request or out of date.", *blocks]), shown
 
 

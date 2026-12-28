@@ -25,8 +25,8 @@ ONE, TWO = "MEMORY-a", "MEMORY-b"
 URL = f"/api/squads/{SQUAD}/memory"
 
 
-def _module(module_id=ONE, *boxes, hold=10):
-    return {"id": module_id, "name": f"Held {module_id[-1]}", "boxes": list(boxes), "hold": hold}
+def _module(module_id=ONE, box="", hold=10):
+    return {"id": module_id, "name": f"Held {module_id[-1]}", "box": box, "hold": hold}
 
 
 def _pipeline(*modules, member=AGENT):
@@ -96,28 +96,32 @@ def _card(**changes):
 
 
 def test_a_module_holds_exactly_what_went_in_and_out(run, squad):
-    squad(_module(ONE, AGENT, LEAD))
+    squad(_module(ONE, AGENT), _module(TWO, LEAD))
     long = "Panels last 27 years.\n" * 900  # longer than what the run report keeps
     response, _ = run(result=long)
-    lead, member = _cards()
+    (member,), (lead,) = _cards(ONE), _cards(TWO)
     assert member["output"] == long and member["input"][0] == {"task": "Find how long they last."}
     assert (lead["input"], lead["output"]) == ([{"request": "How long do solar panels last?"}], "They last 27 years.")
+    assert (member["takes"], member["kind"], lead["takes"], lead["kind"]) == ("task", "text", "request", "text")
     assert {member["run_id"], lead["run_id"]} == {response.trace_id} and member["status"] == lead["status"] == "done"
-    assert response.result_payload["memory"] == [{
-        "id": ONE, "name": "Held a", "held": [member["name"], "Research Lite Lead"], "used": [], "problem": ""}]
+    assert response.result_payload["memory"] == [
+        {"id": ONE, "name": "Held a", "held": [member["name"]], "used": [], "problem": ""},
+        {"id": TWO, "name": "Held b", "held": ["Research Lite Lead"], "used": [], "problem": ""}]
 
 
 @pytest.mark.parametrize("hold", [1, 10])
-def test_connected_boxes_remember_the_run_before(run, squad, hold):
-    squad(_module(ONE, AGENT, LEAD, hold=hold))
+def test_a_box_remembers_its_own_result_of_the_run_before(run, squad, hold):
+    squad(_module(ONE, AGENT, hold=hold), _module(TWO, LEAD, hold=hold))
     _, seen = run()
-    assert not any("# Memory" in text for text in seen.values())  # the Lead sees this run's results already
+    assert not any("# Memory" in text for text in seen.values())
     response, seen = run(result="Other words.")
-    for box in ("Lead", "agent", "Lead again"):
-        assert "Panels last 27 years." in seen[box] and "They last 27 years." in seen[box]
+    assert "Panels last 27 years." in seen["agent"] and "They last 27 years." not in seen["agent"]
+    for box in ("Lead", "Lead again", "answer"):
+        assert "They last 27 years." in seen[box] and "Panels last 27 years." not in seen[box]
+    for box in ("Lead", "agent"):
         assert 'for the request "How long do solar panels last?"' in seen[box]
     assert "Other words." in seen["answer"]
-    assert response.result_payload["memory"][0]["used"] == ["Research Lite Lead", _cards()[1]["name"]]
+    assert [module["used"] for module in response.result_payload["memory"]] == [[_cards()[0]["name"]], ["Research Lite Lead"]]
     assert "memory" in response.result_payload["exchanges"][0]["inputs"][0]
 
 
@@ -127,14 +131,6 @@ def test_an_agent_is_not_given_its_input_twice(squad, monkeypatch):
                             memory_shown={}, memory_report={ONE: {"used": []}}, run=SimpleNamespace(trace_id="r1"))
     text = lo.LeadPattern.memory_section(state, AGENT, {"id": "T1"})
     assert "from T0" in text and "earlier in this run" in text and "from T1" not in text
-
-
-def test_only_connected_boxes_use_a_module_and_two_modules_are_apart(run, squad):
-    squad(_module(ONE, AGENT), _module(TWO, AGENT, LEAD))
-    run()
-    _, seen = run()
-    assert "## Held a" in seen["agent"] and "They last 27 years." in seen["agent"] and "## Held a" not in seen["Lead"]
-    assert {card["box"] for card in _cards(ONE)} == {AGENT} and {card["box"] for card in _cards(TWO)} == {AGENT, LEAD}
 
 
 @pytest.mark.parametrize("hold, left", [(1, 1), (2, 2), (0, 3)])
@@ -171,22 +167,16 @@ def test_an_unreadable_file_is_reported_and_left_alone(run, squad):
     assert path.read_text(encoding="utf-8") == "{broken"
 
 
-@pytest.mark.parametrize("box, kind, parameters, worked_on", [
-    ("other", "url", {}, "https://example.com/held"), ("other", "passages", {}, "How long?"), (PART, "url", {}, "How long?"),
-    ("other", "url", {"url": "https://example.com/new"}, "https://example.com/new")])
-def test_a_part_without_input_works_on_what_its_memory_holds(run, squad, monkeypatch, box, kind, parameters, worked_on):
+@pytest.mark.parametrize("parameters, takes", [({}, "request"), ({"url": "https://example.com/new"}, "url")])
+def test_a_card_says_what_kind_of_data_a_part_was_given(run, squad, monkeypatch, parameters, takes):
     squad(_module(ONE, PART), member=PART)
-    sm.memory_cards.hold(SQUAD, [_module()], _card(box=box, kind=kind, records=[{kind: "https://example.com/held"}]))
-    seen = []
-
-    def part(part, task, context):
-        seen.append(task.input.get("url") or task.input["text"])
-        return lo.part_api.PartResult(status="nothing_found", deliverable=[])
-
-    monkeypatch.setattr(lo.part_api, "run_part", part)
-    response, _ = run(member=PART, query="How long?", parameters=parameters)
-    assert seen == [worked_on], response.final_answer
-    assert response.result_payload["memory"][0]["used"] == (["Page Reader"] if "held" in worked_on else [])
+    monkeypatch.setattr(lo.part_api, "run_part", lambda *a: lo.part_api.PartResult(
+        PART, status="success", deliverable=[{"quote": "27 years", "url": "https://example.com/new"}]))
+    response, _ = run(member=PART, parameters=parameters)
+    held, = _cards()
+    assert (held["takes"], held["kind"], held["name"]) == (takes, "passages", "Page Reader")
+    assert held["records"] == [{"quote": "27 years", "url": "https://example.com/new"}]
+    assert response.result_payload["memory"][0]["held"] == ["Page Reader"]
 
 
 def test_what_a_box_reads_is_limited():
@@ -211,7 +201,8 @@ def test_the_modules_are_checked():
     def problems(*modules):
         return validate_pipeline(normalize_pipeline(_pipeline(*modules)), LEAD, [AGENT])
 
-    assert problems(_module(ONE, AGENT, LEAD)) == []
+    assert problems(_module(ONE, AGENT), _module(TWO, LEAD)) == [] == problems(_module(), _module(TWO))
+    assert any("more than one" in text for text in problems(_module(ONE, AGENT), _module(TWO, AGENT)))
     assert any("not a box" in text for text in problems(_module(ONE, "stranger")))
     assert any("same id" in text for text in problems(_module(), _module()))
     assert any("MEMORY-" in text for text in problems(_module("agent")))

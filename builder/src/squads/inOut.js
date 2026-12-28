@@ -11,7 +11,7 @@ const Chip = ({children}) => (
  * what goes in or what comes out, on one line unless it may wrap
  */
 export const DataLine = ({side, label, wrap=false}) => (
-    <span className="tw-flex tw-gap-1.5 tw-place-items-center tw-min-w-0 tw-text-xs" title={`${side}: ${label}`} data-side={side}>
+    <span className="tw-flex tw-gap-1.5 tw-place-items-center tw-min-w-0 tw-text-xs" title={typeof label === "string" ? `${side}: ${label}` : undefined} data-side={side}>
         <Chip>{side}</Chip>
         <span className={wrap ? "tw-break-words tw-min-w-0" : "tw-truncate"}>{label}</span>
     </span>
