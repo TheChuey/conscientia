@@ -3907,9 +3907,10 @@ class _LeadState:
         self.research_report = ""
         # The memory modules (squads/logic_squad_memory.py), what they hold ({module id: cards, newest first}), the
         # held results each task was given, those given to any box, and what each module did in this run
-        # (LeadPattern.load_memories fills in the first two).
+        # (LeadPattern.load_memories fills in the first three).
         self.memories: list[dict[str, Any]] = []
         self.memory_cards: dict[str, list[dict[str, Any]]] = {}
+        self.memory_before: dict[str, list[dict[str, Any]]] = {}  # what they held when the run started
         self.memory_given: dict[str, str] = {}
         self.memory_shown: dict[str, str] = {}
         self.memory_report: dict[str, dict[str, Any]] = {}
@@ -4080,7 +4081,7 @@ class LeadPattern(BasePattern):
             self._hold(state, state.lead, "", {"success": "done"}.get(status, status),
                        [{"request": state.objective}], final_answer)
             payload["memory"] = [{"id": key, **report, **{side: [state.box_names.get(box, box) for box in report[side]]
-                                                          for side in ("caught", "given")}}
+                                                          for side in ("held", "used")}}
                                  for key, report in state.memory_report.items()]
         work = self.last_work(state) if state else None
         if state is not None and getattr(state, "research_report", ""):
@@ -4146,10 +4147,10 @@ class LeadPattern(BasePattern):
         modules = pipeline.get("memories") or []
         if not modules or (state.run.request.parameters or {}).get("memory") is False:
             return
-        state.memory_report = {module["id"]: {"name": module["name"], "caught": [], "given": [], "problem": ""}
+        state.memory_report = {module["id"]: {"name": module["name"], "held": [], "used": [], "problem": ""}
                                for module in modules}
         try:
-            state.memory_cards = memory_cards.cards(state.squad_id)
+            state.memory_cards = state.memory_before = memory_cards.cards(state.squad_id)
         except (OSError, RuntimeError, ValueError) as exc:  # the squad can work without them
             for report in state.memory_report.values():
                 report["problem"] = str(exc)
@@ -4158,49 +4159,55 @@ class LeadPattern(BasePattern):
 
     @staticmethod
     def _held_for(state: _LeadState, agent: str) -> list[tuple[dict[str, Any], dict[str, Any]]]:
-        """(module, card) for every held result the modules hand to a box."""
+        """(module, card) for every held result a box can use. The Lead sees the results of this run anyway, so its
+        memory is what the modules held before it."""
         from squads.interface_squads import logic_squad_memory
 
-        return [(module, card) for module in logic_squad_memory.gives(getattr(state, "memories", []), agent)
-                for card in logic_squad_memory.to_give(state.memory_cards.get(module["id"], []))]
+        modules = logic_squad_memory.of_box(getattr(state, "memories", []), agent)
+        cards = state.memory_before if modules and agent == state.lead else getattr(state, "memory_cards", {})
+        return [(module, card) for module in modules for card in logic_squad_memory.to_use(cards.get(module["id"], []))]
 
     @staticmethod
-    def _note_given(state: _LeadState, agent: str, held: list[tuple[dict[str, Any], dict[str, Any]]]) -> None:
+    def _note_used(state: _LeadState, agent: str, held: list[tuple[dict[str, Any], dict[str, Any]]]) -> None:
         for module, card in held:
             state.memory_shown[card["id"]] = card["output"]
-            given = state.memory_report[module["id"]]["given"]
-            if agent not in given:
-                given.append(agent)
+            used = state.memory_report[module["id"]]["used"]
+            if agent not in used:
+                used.append(agent)
 
     @staticmethod
-    def memory_section(state: _LeadState, agent: str) -> str:
-        """The held results that the Lead or an agent reads; '' when no module gives it any."""
+    def memory_section(state: _LeadState, agent: str, previous: dict[str, Any] | None = None) -> str:
+        """The held results that the Lead or an agent reads; '' when it has none. The result of the ``previous`` task is
+        left out, because the agent is given it as its input."""
         from squads.interface_squads import logic_squad_memory
 
-        held = LeadPattern._held_for(state, agent)
+        last = (state.run.trace_id, previous["id"]) if previous else None
+        held = [(module, card) for module, card in LeadPattern._held_for(state, agent)
+                if (card["run_id"], card["task_id"]) != last]
         if not held:
             return ""
         text, shown = logic_squad_memory.section(held, state.run.trace_id)
-        LeadPattern._note_given(state, agent, [pair for pair in held if pair[1] in shown])
+        LeadPattern._note_used(state, agent, [pair for pair in held if pair[1] in shown])
         return text
 
     @staticmethod
-    def _held_records(state: _LeadState, pdef: Any) -> list[dict[str, Any]]:
-        """The held results a part can work on: only the kind of data it takes."""
+    def _held_for_part(state: _LeadState, pdef: Any) -> list[tuple[dict[str, Any], dict[str, Any]]]:
+        """(module, card) for what a part can work on when the run has nothing for it: results of the other boxes, of
+        the kind it takes. A part that takes a question or any text always has the request."""
         needed = pdef.input_contract.kind
-        held = [(module, card) for module, card in LeadPattern._held_for(state, pdef.id)
-                if part_api.Contract(kind=card["kind"]).satisfies(pdef.input_contract)
-                or conscientia_steps.contract_feeds(card["kind"], needed)]
-        LeadPattern._note_given(state, pdef.id, held)
-        return [record for _, card in held for record in card["records"] or [{"text": card["output"]}]]
+        if needed in ("query", "text"):
+            return []
+        return [(module, card) for module, card in LeadPattern._held_for(state, pdef.id) if card["box"] != pdef.id
+                and (part_api.Contract(kind=card["kind"]).satisfies(pdef.input_contract)
+                     or conscientia_steps.contract_feeds(card["kind"], needed))]
 
     @staticmethod
     def _hold(state: _LeadState, agent: str, task_id: str, status: str, given: list[dict[str, Any]], output: Any) -> None:
-        """Give the modules that catch a box a card with what went in and what came out. A problem here never changes
+        """Give the modules a box is connected to a card with what went in and what came out. A problem here never changes
         the run."""
         from squads.interface_squads import logic_squad_memory, memory_cards
 
-        modules = logic_squad_memory.catches(state.memories, agent)
+        modules = logic_squad_memory.of_box(state.memories, agent)
         if not modules:
             return
         records = state.part_deliverables.get(task_id, [])
@@ -4217,9 +4224,9 @@ class LeadPattern(BasePattern):
             squad_scratchpad.post(state.run.trace_id, "orchestrator", "note", "Memory not saved", str(exc))
             return
         for module in modules:
-            caught = state.memory_report[module["id"]]["caught"]
-            if agent not in caught:
-                caught.append(agent)
+            held = state.memory_report[module["id"]]["held"]
+            if agent not in held:
+                held.append(agent)
 
     @staticmethod
     def _record_failure(run: _PatternRun, message: str) -> None:
@@ -5041,11 +5048,11 @@ class LeadPattern(BasePattern):
         previous part's deliverable; each item passes or fails on its own."""
         run, agent = state.run, task["agent"]
         pdef = state.part_defs[agent]
-        held = self._held_records(state, pdef)
+        held = LeadPattern._held_for_part(state, pdef)
         if previous and previous["agent"] in state.part_members:
             prev_out = state.part_defs[previous["agent"]].output_contract
             if not prev_out.satisfies(pdef.input_contract):
-                previous = None if held else previous  # a memory module gives it what the last box doesn't
+                previous = None if held else previous  # its memory has what the last box doesn't give
             if previous and not prev_out.satisfies(pdef.input_contract):
                 return None, RuntimeError(
                     f"Contract mismatch: {previous['agent']} produces '{prev_out.kind}', but {agent} needs "
@@ -5123,30 +5130,12 @@ class LeadPattern(BasePattern):
         return records
 
     def _part_items(self, state: _LeadState, pdef: Any, previous: dict[str, Any] | None,
-                    held: Iterable[dict[str, Any]] = ()) -> list[dict[str, Any]]:
-        """The single inputs this part works on: one per record of the previous part's deliverable, and then of what
-        a memory module gives it (``held``), that fits this part's input contract, else one item built from the run parameters or the objective."""
+                    held: Iterable[tuple[dict[str, Any], dict[str, Any]]] = ()) -> list[dict[str, Any]]:
+        """The single inputs this part works on: one per record of the previous part's deliverable that fits this
+        part's input contract, else one item built from the run parameters, else what its memory holds (``held``),
+        else the objective."""
         kind = pdef.input_contract.kind
-        items: list[dict[str, Any]] = []
-        prev_records = state.part_deliverables.get(previous["id"]) if previous else None
-        records = [*(prev_records or []), *held]
-        if records:
-            for record in records:
-                if not isinstance(record, dict):
-                    continue
-                if kind in ("url", "pdf_url"):
-                    value = record.get("url") or record.get(kind)
-                    if value:
-                        items.append({"url": value, kind: value, "title": record.get("title", "")})
-                elif kind in ("passage", "passages", "note", "section", "text"):
-                    value = record.get("quote") or record.get("text") or record.get("note") or record.get(kind)
-                    if value:
-                        items.append({"passage": value, "passages": [value], "text": value,
-                                      "url": record.get("url", "")})
-                elif kind in ("document_id", "file_path", "query"):
-                    value = record.get(kind) or record.get("text") or record.get("url")
-                    if value:
-                        items.append({kind: value})
+        items = LeadPattern._fitting_items(kind, state.part_deliverables.get(previous["id"]) if previous else None)
         if not items:
             params = state.run.request.parameters or {}
             single = {key: params[key] for key in
@@ -5154,6 +5143,10 @@ class LeadPattern(BasePattern):
                       if params.get(key)}
             if single:
                 items = [single]
+            elif remembered := LeadPattern._fitting_items(kind, [record for _, card in held for record in
+                                                          card["records"] or [{"text": card["output"]}]]):
+                items = remembered
+                LeadPattern._note_used(state, pdef.id, held)
             else:
                 items = [{"query" if kind == "query" else "text": state.objective}]
         # Drop duplicates (same locked value) and cap, so one step can't explode into unbounded calls.
@@ -5165,6 +5158,27 @@ class LeadPattern(BasePattern):
                 seen.add(key)
                 unique.append(item)
         return unique[: self._PART_ITEM_CAP]
+
+    @staticmethod
+    def _fitting_items(kind: str, records: Iterable[Any] | None) -> list[dict[str, Any]]:
+        """One input for each record that has the kind of data a part takes."""
+        items: list[dict[str, Any]] = []
+        for record in records or []:
+            if not isinstance(record, dict):
+                continue
+            if kind in ("url", "pdf_url"):
+                value = record.get("url") or record.get(kind)
+                if value:
+                    items.append({"url": value, kind: value, "title": record.get("title", "")})
+            elif kind in ("passage", "passages", "note", "section", "text"):
+                value = record.get("quote") or record.get("text") or record.get("note") or record.get(kind)
+                if value:
+                    items.append({"passage": value, "passages": [value], "text": value, "url": record.get("url", "")})
+            elif kind in ("document_id", "file_path", "query"):
+                value = record.get(kind) or record.get("text") or record.get("url")
+                if value:
+                    items.append({kind: value})
+        return items
 
     @staticmethod
     def _item_label(item: dict[str, Any]) -> str:
@@ -5648,7 +5662,7 @@ class LeadPattern(BasePattern):
             (f"Your task ({task['id']}, assigned by the Lead):", task["task"]),
             ("Expected output:", task["expected_output"] or "Not specified; return what the task asks for."),
         ]
-        memory = LeadPattern.memory_section(state, task["agent"])
+        memory = LeadPattern.memory_section(state, task["agent"], previous)
         if memory:
             state.memory_given[task["id"]] = memory
             sections.append(("Memory:", memory))

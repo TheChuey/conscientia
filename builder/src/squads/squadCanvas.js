@@ -256,15 +256,19 @@ function SquadCanvas({squad, memory, checks, payload, taskStatus, selected, show
     const leadLines = Object.keys(squad.members).filter(id => showLead || selected?.type === "lead" || selected?.type === "lead-line" || 
                                                                 (selected?.type === "node" && selected.id === id))
 
-    // the lines of the memory modules: from a box it catches to the module, and from the module to a box it gives to
-    const memoryLines = squad.memories.flatMap(module => [...new Set([...module.catch, ...module.give])].filter(id => id in boxes).map(id => {
+    // a connection to a memory module is not a step of the run, so it has no direction: a soft band that ends in a badge on the box
+    const memoryLines = squad.memories.flatMap(module => module.boxes.filter(id => id in boxes).map(id => {
         const from = {...at(module.id), ...MODULE}, to = boxes[id]
         const beside = Math.abs(from.y - to.y) < (from.height + to.height) / 2 // next to each other: from side to side
         const side = Math.sign(to.x - from.x), way = Math.sign(to.y - from.y)
-        return {id, module, catches: module.catch.includes(id), gives: module.give.includes(id), line: beside 
-            ? {x1: from.x + side * from.width / 2, y1: from.y, x2: to.x - side * to.width / 2, y2: to.y}
-            : {x1: from.x, y1: from.y + way * from.height / 2, x2: to.x, y2: to.y - way * to.height / 2}}
+        // one badge for each module, from left to right as the modules are
+        const shift = 26 * squad.memories.filter(({boxes: shared}) => shared.includes(id)).sort((one, other) => at(one.id).x - at(other.id).x).indexOf(module)
+        return {id, module, line: beside 
+            ? {x1: from.x + side * from.width / 2, y1: from.y, x2: to.x - side * to.width / 2, y2: to.y - 26 + shift * 2} // clear of the dot that draws arrows
+            : {x1: from.x, y1: from.y + way * from.height / 2, x2: to.x + shift, y2: to.y - way * to.height / 2}}
     }))
+
+    const isModuleSelected = ({id}) => selected?.type === "memory" && selected.id === id
 
     const labelAt = (from, to) => from === to ? loopLabel(from) : routes.get(`${from} ${to}`).label
 
@@ -275,7 +279,7 @@ function SquadCanvas({squad, memory, checks, payload, taskStatus, selected, show
         {drawn && gesture.current?.type === "connect" && 
             <div className="tw-absolute tw-z-20 tw-top-2 tw-left-1/2 tw-translate-x-[-50%] tw-w-[min(560px,90%)] tw-p-2 tw-text-sm tw-text-center tw-rounded-md 
                             tw-bg-white tw-shadow-lg tw-border-solid tw-border-[1px] tw-border-gray-300 tw-pointer-events-none" data-connect-help>
-                <b>{isModule(gesture.current.id) ? `${nameOf(gesture.current.id)} gives what it holds.` 
+                <b>{isModule(gesture.current.id) ? `Connect ${nameOf(gesture.current.id)} to a box.` 
                         : gesture.current.id === squad.lead.id ? "Connect the Lead to a memory module."
                         : `${nameOf(gesture.current.id)} sends ${labelOf(gesture.current.id, {gives: {kind: "request"}})}.`}</b>
                 <div>{fits?.[over]?.message || "Let go on a box marked ✓."}</div>
@@ -293,10 +297,6 @@ function SquadCanvas({squad, memory, checks, payload, taskStatus, selected, show
                                 <path d="M 0 0 L 10 5 L 0 10 z" fill={color} />
                             </marker>
                         ))}
-                        <marker id="arrow-memory" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="12" markerHeight="12" 
-                                markerUnits="userSpaceOnUse" orient="auto-start-reverse">
-                            <path d="M 0 0 L 10 5 L 0 10 z" fill="var(--memory)" />
-                        </marker>
                     </defs>
 
                     {leadLines.map(id => {
@@ -315,19 +315,13 @@ function SquadCanvas({squad, memory, checks, payload, taskStatus, selected, show
                         )
                     })}
 
-                    {memoryLines.map(({id, module, catches, gives, line}) => {
-                        const select = {type: "memory", id: module.id, tab: "links"}
-                        const active = selected?.type === "memory" && selected.id === module.id
-                        return (
-                            <g key={`${module.id} ${id}`} role="button" tabIndex={0} opacity={chosen ? 0.25 : 1} data-memory-line={`${id}${catches ? " catch" : ""}${gives ? " give" : ""}`}
-                                aria-label={`${module.name} ${[catches && "catches", gives && "gives to"].filter(Boolean).join(" and ")} ${nameOf(id)}`}
-                                className="tw-pointer-events-auto tw-cursor-pointer" onClick={() => onSelect(select)} onKeyDown={openWithKeyboard(select)}>
-                                <line {...line} stroke="transparent" strokeWidth={14} />
-                                <line {...line} stroke="var(--memory)" strokeWidth={active ? 3 : 2} strokeDasharray="2 5" strokeLinecap="round"
-                                        markerStart={catches ? "url(#arrow-memory)" : undefined} markerEnd={gives ? "url(#arrow-memory)" : undefined} />
-                            </g>
-                        )
-                    })}
+                    {memoryLines.map(({id, module, line}) => (
+                        <g key={`${module.id} ${id}`} opacity={chosen ? 0.25 : 1} className="tw-pointer-events-auto tw-cursor-pointer" data-memory-line={id}
+                            onClick={() => onSelect({type: "memory", id: module.id, tab: "links"})}>
+                            <line {...line} stroke="var(--memory)" strokeOpacity={isModuleSelected(module) ? 0.4 : 0.2} strokeWidth={12} strokeLinecap="round" />
+                            <line {...line} stroke="var(--memory)" strokeWidth={1.5} />
+                        </g>
+                    ))}
 
                     {arrows.filter(({from, to}) => from !== to).map(({from, to, check, level}) => (
                         <g key={`${from} ${to}`} className="tw-pointer-events-auto tw-cursor-pointer" 
@@ -350,11 +344,21 @@ function SquadCanvas({squad, memory, checks, payload, taskStatus, selected, show
                     leadFace(squad.lead), squad.memories.length > 0)}
 
                 {squad.memories.map(module => box(module.id, `tw-rounded-md tw-border-[color:var(--memory)] tw-bg-[color:var(--memory-tint)] 
-                                                    ${selected?.type === "memory" && selected.id === module.id ? "tw-shadow-xl" : "tw-shadow-sm"}`, moduleFace(module)))}
+                                                    ${isModuleSelected(module) ? "tw-shadow-xl" : "tw-shadow-sm"}`, moduleFace(module)))}
 
                 {Object.values(squad.members).map((member) => box(member.id, 
                     `tw-rounded-md ${KINDS[member.kind]} ${selected?.type === "node" && selected.id === member.id ? "tw-shadow-xl" : "tw-shadow-sm"}`,
                     memberFace(member)))}
+
+                {memoryLines.map(({id, module, line: {x2, y2}}) => (
+                    <button key={`${module.id} ${id}`} type="button" onClick={() => onSelect({type: "memory", id: module.id, tab: "links"})} data-memory-badge={id}
+                            title={`${nameOf(id)} has memory: ${module.name}`} aria-label={`${nameOf(id)} has memory: ${module.name}`}
+                            className="tw-absolute tw-translate-x-[-50%] tw-translate-y-[-50%] tw-w-6 tw-h-6 tw-p-0 tw-flex tw-place-items-center tw-place-content-center 
+                                        tw-rounded-full tw-border-solid tw-border-2 tw-border-[color:var(--memory)] tw-bg-[color:var(--memory-tint)] tw-text-sm tw-cursor-pointer"
+                            style={{left: x2, top: y2, color: "var(--memory)", opacity: chosen ? 0.25 : 1}}>
+                        {functionIcon("memory")}
+                    </button>
+                ))}
 
                 {arrows.map(({from, to, check, level, runs, flags}) => (
                     <button key={`${from} ${to}`} type="button" onClick={() => onSelect({type: "arrow", from, to})}

@@ -75,30 +75,23 @@ export function newSquad(name){
 }
 
 /**
- * a memory module: it holds what the boxes it catches were given and returned, and gives the held output to other boxes
+ * a memory module: it holds what the boxes connected to it were given and returned, and those boxes can use it
  */
 export const newModule = ({memories}) => ({
-    id: `MEMORY-${Date.now().toString(36)}`, name: memories.length ? `Memory ${memories.length + 1}` : "Memory", catch: [], give: [], hold: 10
+    id: `MEMORY-${Date.now().toString(36)}`, name: memories.length ? `Memory ${memories.length + 1}` : "Memory", boxes: [], hold: 10
 })
 
 export const isModule = (id) => id.startsWith("MEMORY-") // the ids of other boxes have no capitals
 
 /**
- * whether a memory module can give held data to a box, and why not
- * 
- * @returns {string} - empty when it can
+ * what a box does with the memory it is connected to. Its own work is held in any case.
  */
-export function giveProblem(squad, module, id){
-    const {kind, takes, name} = squad.members[id] || {kind: "agent"} // the Lead reads anything, as an agent does
-    if (kind === "step") return `${name} is a step, and a step only takes the last result.`
-    if (kind !== "part") return ""
-    const plain = (word) => word === "urls" ? "url" : word
-    const needed = plain(takes.kind)
-    const fits = module.catch.some(caught => {
-        const given = plain(squad.members[caught]?.gives?.kind || "text")
-        return given === needed || (given === "url" && needed === "pdf_url")
-    })
-    return fits ? "" : `${name} takes only ${dataLabel(takes.kind)}, and nothing this module catches gives that.`
+export function memoryUse(squad, id){
+    const {kind, takes} = squad.members[id] || {kind: "agent"} // the Lead reads anything, as an agent does
+    if (kind === "agent") return "Its work is held, and it reads what is held here before it works."
+    if (kind !== "part" || ["query", "text"].includes(takes.kind)) 
+        return "Its work is held for the others. It doesn't read the memory itself, because it always works on the request or the last result."
+    return `Its work is held. When a run gives it no ${dataLabel(takes.kind)}, it works on those that the other boxes left here.`
 }
 
 /**
@@ -110,10 +103,9 @@ export function modulePlace(layout){
 }
 
 /**
- * the modules without their links to a box that is gone
+ * the modules without their connections to a box that is gone
  */
-export const unlink = (memories, id) => memories.map(module => ({...module, catch: module.catch.filter(box => box !== id), 
-                                                                    give: module.give.filter(box => box !== id)}))
+export const unlink = (memories, id) => memories.map(module => ({...module, boxes: module.boxes.filter(box => box !== id)}))
 
 export const newAgent = (squadId, name) => ({
     id: agentId(squadId, name), name, kind: "agent", description: "", model: "", tools: [], isNew: true, settings: {},

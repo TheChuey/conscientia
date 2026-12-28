@@ -1,10 +1,11 @@
-"""The memory modules of a squad: what they catch, how long they hold it and which boxes they give it to.
+"""The memory modules of a squad: what they hold, for how long, and how the connected boxes use it.
 The model and the members' work are stubbed, so no Ollama is needed."""
 
 from __future__ import annotations
 
 import json
 import uuid
+from types import SimpleNamespace
 
 import pytest
 from fastapi.testclient import TestClient
@@ -24,8 +25,8 @@ ONE, TWO = "MEMORY-a", "MEMORY-b"
 URL = f"/api/squads/{SQUAD}/memory"
 
 
-def _module(module_id=ONE, catch=(), give=(), hold=10):
-    return {"id": module_id, "name": f"Held {module_id[-1]}", "catch": list(catch), "give": list(give), "hold": hold}
+def _module(module_id=ONE, *boxes, hold=10):
+    return {"id": module_id, "name": f"Held {module_id[-1]}", "boxes": list(boxes), "hold": hold}
 
 
 def _pipeline(*modules, member=AGENT):
@@ -95,7 +96,7 @@ def _card(**changes):
 
 
 def test_a_module_holds_exactly_what_went_in_and_out(run, squad):
-    squad(_module(catch=[AGENT, LEAD]))
+    squad(_module(ONE, AGENT, LEAD))
     long = "Panels last 27 years.\n" * 900  # longer than what the run report keeps
     response, _ = run(result=long)
     lead, member = _cards()
@@ -103,33 +104,42 @@ def test_a_module_holds_exactly_what_went_in_and_out(run, squad):
     assert (lead["input"], lead["output"]) == ([{"request": "How long do solar panels last?"}], "They last 27 years.")
     assert {member["run_id"], lead["run_id"]} == {response.trace_id} and member["status"] == lead["status"] == "done"
     assert response.result_payload["memory"] == [{
-        "id": ONE, "name": "Held a", "caught": [member["name"], "Research Lite Lead"], "given": [], "problem": ""}]
+        "id": ONE, "name": "Held a", "held": [member["name"], "Research Lite Lead"], "used": [], "problem": ""}]
 
 
-def test_the_held_output_reaches_the_linked_boxes_in_the_same_run_and_the_next(run, squad):
-    squad(_module(catch=[AGENT], give=[AGENT, LEAD]))
+@pytest.mark.parametrize("hold", [1, 10])
+def test_connected_boxes_remember_the_run_before(run, squad, hold):
+    squad(_module(ONE, AGENT, LEAD, hold=hold))
     _, seen = run()
-    assert "# Memory" not in seen["Lead"] + seen["agent"]
-    assert "Panels last 27 years." in seen["Lead again"].split("# Memory")[1].split("# Pipeline")[0]
+    assert not any("# Memory" in text for text in seen.values())  # the Lead sees this run's results already
     response, seen = run(result="Other words.")
-    for box in ("Lead", "agent"):
-        assert "Panels last 27 years." in seen[box] and 'for the request "How long do solar panels last?"' in seen[box]
-    assert "Other words." in seen["answer"].split("# Outcome")[0] and "27" not in seen["answer"].split("# Outcome")[0]
-    assert response.result_payload["memory"][0]["given"] == ["Research Lite Lead", _cards()[0]["name"]]
+    for box in ("Lead", "agent", "Lead again"):
+        assert "Panels last 27 years." in seen[box] and "They last 27 years." in seen[box]
+        assert 'for the request "How long do solar panels last?"' in seen[box]
+    assert "Other words." in seen["answer"]
+    assert response.result_payload["memory"][0]["used"] == ["Research Lite Lead", _cards()[1]["name"]]
     assert "memory" in response.result_payload["exchanges"][0]["inputs"][0]
 
 
-def test_only_linked_boxes_use_a_module_and_two_modules_are_apart(run, squad):
-    squad(_module(ONE, catch=[AGENT]), _module(TWO, catch=[LEAD], give=[AGENT]))
+def test_an_agent_is_not_given_its_input_twice(squad, monkeypatch):
+    module, now = _module(ONE, AGENT), _card(task_id="T1", output="from T1")
+    state = SimpleNamespace(lead=LEAD, memories=[module], memory_cards={ONE: [now, _card(box="b", task_id="T0", output="from T0")]},
+                            memory_shown={}, memory_report={ONE: {"used": []}}, run=SimpleNamespace(trace_id="r1"))
+    text = lo.LeadPattern.memory_section(state, AGENT, {"id": "T1"})
+    assert "from T0" in text and "earlier in this run" in text and "from T1" not in text
+
+
+def test_only_connected_boxes_use_a_module_and_two_modules_are_apart(run, squad):
+    squad(_module(ONE, AGENT), _module(TWO, AGENT, LEAD))
     run()
     _, seen = run()
-    assert "They last 27 years." in seen["agent"] and "# Memory" not in seen["Lead"]
-    assert {card["box"] for card in _cards(ONE)} == {AGENT} and {card["box"] for card in _cards(TWO)} == {LEAD}
+    assert "## Held a" in seen["agent"] and "They last 27 years." in seen["agent"] and "## Held a" not in seen["Lead"]
+    assert {card["box"] for card in _cards(ONE)} == {AGENT} and {card["box"] for card in _cards(TWO)} == {AGENT, LEAD}
 
 
 @pytest.mark.parametrize("hold, left", [(1, 1), (2, 2), (0, 3)])
 def test_a_module_holds_the_runs_it_is_set_to_and_pinned_cards(run, squad, hold, left):
-    squad(_module(catch=[AGENT], hold=hold))
+    squad(_module(ONE, AGENT, hold=hold))
     run("first")
     client.patch(f"{URL}/{_cards()[0]['id']}", json={"pinned": True})
     for text in ("second", "third", "fourth"):
@@ -138,22 +148,22 @@ def test_a_module_holds_the_runs_it_is_set_to_and_pinned_cards(run, squad, hold,
     assert outputs == ["fourth", "third", "second"][:left] + ["first"]
 
 
-def test_a_failed_task_is_held_but_not_passed_on(run, squad):
-    squad(_module(catch=[AGENT], give=[AGENT]))
+def test_a_failed_task_is_held_but_not_used(run, squad):
+    squad(_module(ONE, AGENT))
     run(error="No internet")
     assert _cards()[0]["status"] == "failed" and "No internet" in _cards()[0]["output"]
     assert "# Memory" not in run()[1]["agent"]
 
 
 def test_a_run_can_be_made_without_memory(run, squad):
-    squad(_module(catch=[AGENT], give=[AGENT]))
+    squad(_module(ONE, AGENT))
     run()
     response, seen = run(parameters={"memory": False})
     assert "# Memory" not in seen["agent"] and len(_cards()) == 1 and "memory" not in response.result_payload
 
 
 def test_an_unreadable_file_is_reported_and_left_alone(run, squad):
-    squad(_module(catch=[AGENT], give=[AGENT]))
+    squad(_module(ONE, AGENT))
     path = squad_manager.folder(SQUAD) / sm.CARDS_FILE
     path.write_text("{broken", encoding="utf-8")
     response, _ = run()
@@ -161,10 +171,12 @@ def test_an_unreadable_file_is_reported_and_left_alone(run, squad):
     assert path.read_text(encoding="utf-8") == "{broken"
 
 
-@pytest.mark.parametrize("kind, worked_on", [("url", ["https://example.com/held"]), ("passages", ["How long?"])])
-def test_a_part_works_on_held_data_of_the_kind_it_takes(run, squad, monkeypatch, kind, worked_on):
-    squad(_module(give=[PART]), member=PART)
-    sm.memory_cards.hold(SQUAD, [_module()], _card(kind=kind, records=[{kind: "https://example.com/held"}]))
+@pytest.mark.parametrize("box, kind, parameters, worked_on", [
+    ("other", "url", {}, "https://example.com/held"), ("other", "passages", {}, "How long?"), (PART, "url", {}, "How long?"),
+    ("other", "url", {"url": "https://example.com/new"}, "https://example.com/new")])
+def test_a_part_without_input_works_on_what_its_memory_holds(run, squad, monkeypatch, box, kind, parameters, worked_on):
+    squad(_module(ONE, PART), member=PART)
+    sm.memory_cards.hold(SQUAD, [_module()], _card(box=box, kind=kind, records=[{kind: "https://example.com/held"}]))
     seen = []
 
     def part(part, task, context):
@@ -172,9 +184,9 @@ def test_a_part_works_on_held_data_of_the_kind_it_takes(run, squad, monkeypatch,
         return lo.part_api.PartResult(status="nothing_found", deliverable=[])
 
     monkeypatch.setattr(lo.part_api, "run_part", part)
-    response, _ = run(member=PART, query="How long?")
-    assert seen == worked_on, response.final_answer
-    assert response.result_payload["memory"][0]["given"] == (["Page Reader"] if kind == "url" else [])
+    response, _ = run(member=PART, query="How long?", parameters=parameters)
+    assert seen == [worked_on], response.final_answer
+    assert response.result_payload["memory"][0]["used"] == (["Page Reader"] if "held" in worked_on else [])
 
 
 def test_what_a_box_reads_is_limited():
@@ -182,7 +194,7 @@ def test_what_a_box_reads_is_limited():
     text, shown = sm.section([(module, _card(output="x" * 5000)) for _ in range(5)], "r2")
     assert len(shown) == 2 and len(text) < sm.SHOWN_TOTAL + 600 and "Cut at 3000 of 5000" in text
     cards = [_card(output="new"), _card(output="old"), _card(output="kept", pinned=True), _card(box="other", output="b")]
-    assert [card["output"] for card in sm.to_give(cards)] == ["new", "kept", "b"]
+    assert [card["output"] for card in sm.to_use(cards)] == ["new", "kept", "b"]
 
 
 def test_cards_can_be_pinned_and_deleted(squad):
@@ -196,13 +208,11 @@ def test_cards_can_be_pinned_and_deleted(squad):
 
 
 def test_the_modules_are_checked():
-    def problems(*modules, steps=()):
-        return validate_pipeline(normalize_pipeline(_pipeline(*modules)), LEAD, [AGENT], None, steps)
+    def problems(*modules):
+        return validate_pipeline(normalize_pipeline(_pipeline(*modules)), LEAD, [AGENT])
 
-    assert problems(_module(catch=[AGENT, LEAD], give=[LEAD])) == []
-    assert any("not a box" in text for text in problems(_module(catch=["stranger"])))
-    assert any("a step takes only" in text for text in problems(_module(give=[AGENT]), steps=(AGENT,)))
-    assert not any("a step takes only" in text for text in problems(_module(catch=[AGENT]), steps=(AGENT,)))
+    assert problems(_module(ONE, AGENT, LEAD)) == []
+    assert any("not a box" in text for text in problems(_module(ONE, "stranger")))
     assert any("same id" in text for text in problems(_module(), _module()))
     assert any("MEMORY-" in text for text in problems(_module("agent")))
     assert any("runs" in text for text in problems(_module(hold=101)))
@@ -220,7 +230,7 @@ def test_a_save_that_does_not_know_the_modules_keeps_them(squad, monkeypatch):
             "members": [{"agent_id": PART, "name": "Page Reader"}], "pipeline": {**pipeline, **extra}}))
         return squad_manager.read_definition(SQUAD)["pipeline"]
 
-    module = _module(catch=[PART], hold=3)
+    module = _module(ONE, PART, hold=3)
     assert save(memories=[module], layout={ONE: {"x": 1, "y": 2}})["memories"] == [module]
     sm.memory_cards.hold(SQUAD, [module], _card())
     kept = save()

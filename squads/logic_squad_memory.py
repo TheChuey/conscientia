@@ -1,9 +1,9 @@
 """Memory modules: what a squad's boxes were given and returned, held after the run.
 
-A module on the squad's drawing (``pipeline.memories``) is linked to boxes. From each box it catches it holds a card
-after every task: an exact copy of what went in and what came out. It hands the newest output of each caught box on
-to the boxes it gives to, later in the same run and in the next ones. No model is asked, here or in
-``orchestration``, which fills and reads the modules while a run goes on.
+A module on the squad's drawing (``pipeline.memories``) is connected to boxes, which then have memory. After every task
+of such a box the module holds a card: an exact copy of what went in and what came out. The boxes of one module share
+it: each can use the newest output of all of them, later in the same run and in the next ones. No model is asked, here
+or in ``orchestration``, which fills and reads the modules while a run goes on.
 
 The cards are in ``library/squads/<id>/.memory-cards.json`` (gitignored), so they move with the squad's folder.
 """
@@ -43,17 +43,14 @@ def card(*, box: str, name: str, run_id: str, task_id: str, request: str, status
             "records": [{key: _text(value) for key, value in record.items()} for record in records]}
 
 
-def catches(modules: Iterable[dict[str, Any]], box: str) -> list[dict[str, Any]]:
-    return [module for module in modules if box in module["catch"]]
+def of_box(modules: Iterable[dict[str, Any]], box: str) -> list[dict[str, Any]]:
+    """The modules a box is connected to."""
+    return [module for module in modules if box in module["boxes"]]
 
 
-def gives(modules: Iterable[dict[str, Any]], box: str) -> list[dict[str, Any]]:
-    return [module for module in modules if box in module["give"]]
-
-
-def to_give(cards: Iterable[dict[str, Any]]) -> list[dict[str, Any]]:
-    """The cards a module hands on, of those given newest first: the newest result of each box, and the pinned ones.
-    A task that failed has nothing to hand on."""
+def to_use(cards: Iterable[dict[str, Any]]) -> list[dict[str, Any]]:
+    """The cards a box can use, of those given newest first: the newest result of each box, and the pinned ones.
+    A task that failed has nothing to use."""
     chosen, boxes = [], set()
     for item in cards:
         if item["status"] == DONE and item["output"].strip() and (item["pinned"] or item["box"] not in boxes):
