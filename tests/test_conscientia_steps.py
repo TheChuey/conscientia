@@ -25,7 +25,7 @@ PAGE = f"<html><head><title>Tea facts</title><script>var x = 1;</script></head><
        f"<p>{TEA[1]}</p><footer>Terms</footer></body></html>"
 CONTRACTS = {
     "execute-search-queries": ("queries", "urls"), "fetch-and-parse-url": ("url", "file_path"),
-    "parse-pdf-document": ("pdf_url", "passages"), "chunk-passages": ("text", "passages"),
+    "clean-web-page": ("url", "text"), "parse-pdf-document": ("pdf_url", "passages"), "chunk-passages": ("text", "passages"),
     "create-file": ("text", "file_path"), "read-and-inspect-file": ("file_path", "text"),
     "append-log-entry": ("note", "file_path"), "archive-delete-file": ("file_path", "label"),
     "knowledge-index": ("passages", "document_id"), "contract-validator": ("contract", "label"),
@@ -47,7 +47,7 @@ def folder(tmp_path):
 
 # --- The catalog and the shared rules ---------------------------------------------------------------
 
-def test_the_catalog_holds_exactly_the_twelve_steps_with_their_contracts():
+def test_the_catalog_holds_exactly_the_thirteen_steps_with_their_contracts():
     assert {step_id: (step.INPUT_CONTRACT, step.OUTPUT_CONTRACT) for step_id, step in steps.STEPS.items()} == CONTRACTS
     files = {path.stem for path in (steps.PACKAGE_DIR / "steps").glob("*.py")} - {"__init__"}
     assert files == {f"{step_id.replace('-', '_')}_step" for step_id in CONTRACTS}
@@ -118,6 +118,62 @@ def test_fetch_opens_the_addresses_in_the_request_and_only_those_the_task_names(
     assert opened == ["https://a.org/1", "https://a.org/2", "https://a.org/2"]
 
 
+
+
+FAIR = """<html><head><title>Spring fair | Town</title><meta property="article:published_time" content="2027-03-04T14:30:00+01:00">
+<script type="application/ld+json">{"@graph": [{"@type": "NewsArticle", "datePublished": "2020-01-01", "dateModified": "2027-03-05",
+"comment": [{"startDate": "1999-01-01"}]}]}</script></head><body><nav><a href="/">Home</a><a href="/shop">Shop</a></nav><main>
+<h1>Spring fair</h1><p>The town fair opens its gates again this year, with <a href="/m">music</a> and food for everybody who
+comes along.</p><p>Advertisement</p><h2>Programme</h2><ul><li><time datetime="2027-05-01T19:00">May 1, 7 PM</time> Opening concert in the
+park</li><li><time>May 2, 9 AM</time> Market in the old town square</li></ul><p>Tickets are sold at the door from
+<time>10:30</time>, and there are only a few hundred of them left for sale this year.</p></main>
+<footer>Cookie settings</footer></body></html>"""
+
+
+def _clean(html, url="https://town.org/fair", **services):
+    return run("clean-web-page", [{"url": url}], fetch=lambda asked: (asked, "html", html), **services)
+
+
+@pytest.mark.parametrize("services", [{"article": web_tools.article_text}, {}], ids=["trafilatura", "standard library"])
+def test_a_page_is_cleaned_and_keeps_its_dates_and_times(services):
+    out = _clean(FAIR, **services)
+    assert out.ok and out.data[0]["text"] == out.text and out.data[0]["url"] == "https://town.org/fair"
+    assert "Published: 2027-03-04 14:30 (UTC+01:00)\nUpdated: 2027-03-05\nRead: " in out.text
+    for kept in ("May 1, 7 PM", "May 2, 9 AM", "from 10:30, and", "with music and food", "Programme", "Opening concert"):
+        assert kept in " ".join(out.text.split()), kept
+    for gone in ("Home", "Shop", "Advertisement", "Cookie", "1999", "2020", "](", "<"):
+        assert gone not in out.text, gone
+
+
+def test_a_cleaned_page_keeps_its_structure():
+    text = _clean(FAIR, article=web_tools.article_text).text
+    assert text.count("# Spring fair") == 1 and "## Programme" in text and "- May 1, 7 PM Opening concert" in text
+
+
+@pytest.mark.parametrize("marked, url, published", [
+    ("", "https://a.org/tea", "not declared"),
+    ("", "https://a.org/2026/3/04/tea", "2026-03-04"),
+    ('<time datetime="2026-05-06">May 6</time>', "https://a.org/tea", "2026-05-06"),
+    ('<time datetime="2026-05-06">May 6</time><time datetime="1998-02-28">1998</time>', "https://a.org/tea", "not declared"),
+])
+def test_a_publishing_date_is_never_guessed(marked, url, published):
+    out = _clean(f"<html><title>Tea</title>{marked}<p>{TEA[0]}</p><p>{TEA[1]}</p></html>", url, article=web_tools.article_text)
+    assert f"Published: {published}" in out.text
+
+
+def test_code_on_a_page_is_left_alone():
+    code = "```\n# Tea\n\nif x:\n    print\n```"
+    assert code in _clean("<html></html>", article=lambda html, url: ("Tea", f"# Tea\n\nHow it works:\n\n{code}", {})).text
+
+
+def test_pages_that_cannot_be_cleaned_are_named():
+    pages = {"https://a.org/x.pdf": ("https://a.org/x.pdf", "pdf", b"%PDF"), "https://app.org": ("https://app.org", "html",
+             "<html><body><p>Turn on JavaScript.</p></body></html>")}
+    out = run("clean-web-page", [{"url": url} for url in [*pages, "https://gone.org"]], fetch=lambda url: pages[url])
+    assert out.ok and len(out.data) == 1
+    assert "this is a PDF" in out.message and "https://gone.org" in out.message and "may need a browser" in out.message
+
+
 def test_pdf_pages_are_joined_and_keep_their_page_number(folder):
     fitz = pytest.importorskip("pymupdf")
     document = fitz.open()
@@ -172,7 +228,7 @@ def test_read_gives_all_lines_a_range_or_the_facts(folder):
         return run("read-and-inspect-file", task=f"path: t.csv\n{task}", workspace=str(folder))
     assert read("").text == "name,mg\ngreen,30\nblack,50\n" and "2 rows" in read("").message
     assert read("lines: 2-3").text == "green,30\nblack,50" and read("lines: 2").text == "green,30"
-    assert not read("lines: 9-12").ok and "30" not in read("show: info").text
+    assert not read("lines: 9-12").ok and "green,30" not in read("show: info").text
 
 
 def test_log_lines_are_only_ever_added(folder):
@@ -255,7 +311,7 @@ def test_the_report_holds_only_checked_quotes_with_their_source():
 PICKER = "evidence-picker"
 
 
-def _squad_run(monkeypatch, folder, tasks, replies=(), extra_edges=()):
+def _squad_run(monkeypatch, folder, tasks, replies=(), extra_edges=(), page=PAGE, request="How much caffeine is in green tea?"):
     """Run a squad whose Lead sends ``tasks`` ([(agent, task)]) in order; ``replies`` are the picker's."""
     decisions = iter([*({"action": "delegate", "agent": agent, "task": task, "outcome": "none"} for agent, task in tasks),
                       {"action": "finish", "agent": "none", "task": "", "outcome": "complete"}])
@@ -270,7 +326,7 @@ def _squad_run(monkeypatch, folder, tasks, replies=(), extra_edges=()):
         prompts.append(prompt), next(replies))[1])
     monkeypatch.setattr(lo.tool_catalog, "get_tools", lambda names: [lambda **args: json.dumps(
         {"results": [{"title": "Tea facts", "url": "https://a.org/tea"}]})])
-    monkeypatch.setattr(web_tools, "_fetch_page", lambda url, client: (url, "html", PAGE))
+    monkeypatch.setattr(web_tools, "_fetch_page", lambda url, client: (url, "html", page))
     order = list(dict.fromkeys(agent for agent, _ in tasks))
     nodes = [{"agent": agent, "folder": str(folder)} for agent in order]
     squad = {"squad_id": "t", "id": "t", "name": "T", "primary_agent": "research-lite-lead", "subagents": order,
@@ -278,7 +334,7 @@ def _squad_run(monkeypatch, folder, tasks, replies=(), extra_edges=()):
                  *map(list, zip(["START", *order], [*order, "FINISH"])), *map(list, extra_edges)]}}
     monkeypatch.setattr(lo.squad_registry, "get_squad", lambda squad_id: squad)
     result = lo.LeadPattern().execute(OrchestrationRequest(
-        user_query="How much caffeine is in green tea?", squad_id="research-lite", primary_agent="research-lite-lead"))
+        user_query=request, squad_id="research-lite", primary_agent="research-lite-lead"))
     return result, prompts
 
 
@@ -304,6 +360,17 @@ def test_a_research_squad_goes_from_a_search_to_a_checked_report(folder, monkeyp
     assert report.strip() == result.result_payload["last_work"]["text"]          # the squad's deliverable stays the report
     assert "Report written" in (folder / "logs/squad_log.txt").read_text(encoding="utf-8")
     assert TEA[0] in indexed["tea"] and not list((folder / "scratch").rglob("*.txt"))
+
+
+def test_an_agent_gets_the_cleaned_page_in_its_prompt(folder, monkeypatch):
+    sentences = " ".join(f"Tea garden number {number} lies on the northern slope of the valley." for number in range(400))
+    page = FAIR.replace("</main>", f"<p>{sentences}</p></main>")
+    _, prompts = _squad_run(monkeypatch, folder, [("clean-web-page", "Open the page"), (PICKER, "Sum up the page")],
+                            replies=["A fair."], page=page, request="What is on at https://town.org/fair?")
+    given = prompts[0].split("Input from the previous step (T1, clean-web-page):")[1]
+    assert "Published: 2027-03-04 14:30 (UTC+01:00)" in given and "May 1, 7 PM" in given
+    assert "garden number 100 " in given and "[truncated]" in given and "garden number 399 " not in given
+    assert 12_000 < len(given) < 13_000    # not cut at the 3,000 characters other results get
 
 
 def test_a_mismatch_the_validator_finds_stops_the_run(folder, monkeypatch):

@@ -39,6 +39,10 @@ def _level(source, target):
     ("execute-search-queries", "pdf-reader", "check"),
     ("fetch-and-parse-url", "chunk-passages", "break"),   # a path is not the text inside the file
     ("fetch-and-parse-url", "read-and-inspect-file", "ok"),
+    ("START", "clean-web-page", "check"),
+    ("web-searcher", "clean-web-page", "ok"),
+    ("clean-web-page", "chunk-passages", "ok"),
+    ("clean-web-page", "FINISH", "ok"),
     ("page-reader", "chunk-passages", "ok"),
     ("page-reader", "check-evidence", "break"),    # nobody picked anything
     ("page-reader", "append-log-entry", "check"),  # it logs the Lead's note, not the passages

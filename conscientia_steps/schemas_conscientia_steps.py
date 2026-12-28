@@ -64,6 +64,8 @@ class StepServices:
     run_id: str = ""      # names the run's own scratch folder
     search: Callable[[str], list[dict[str, Any]]] | None = None        # query -> [{url, title}], best first
     fetch: Callable[[str], tuple[str, str, Any]] | None = None         # url -> (final url, "html" | "pdf", text or bytes)
+    article: Callable[[str, str], tuple[str, str, dict[str, str]]] | None = None  # (HTML, url) -> (title, the main
+    # content as Markdown, {"site"} when the page names it)
     pdf_pages: Callable[[bytes], tuple[str, list[str]]] | None = None  # a PDF's bytes -> (title, the text of each page)
     index: Callable[[str, str], str] | None = None                     # (title, text) -> the document's id
 
