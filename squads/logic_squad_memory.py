@@ -1,117 +1,89 @@
-"""Squad memory: the notes a squad keeps between its runs (the Memory block in the builder).
+"""Memory modules: what a squad's boxes were given and returned, held after the run.
 
-The squad scratchpad (scratchpadMemory) belongs to one run. These notes outlive it: when a run starts, Conscientia
-puts the ones that fit the request in front of the boxes linked to the block, and when it ends it saves what is
-worth keeping. ``orchestration`` does both; this module stores, finds and checks notes and calls no model.
+A module on the squad's drawing (``pipeline.memories``) is linked to boxes. From each box it catches it holds a card
+after every task: an exact copy of what went in and what came out. It hands the newest output of each caught box on
+to the boxes it gives to, later in the same run and in the next ones. No model is asked, here or in
+``orchestration``, which fills and reads the modules while a run goes on.
 
-The notes are in ``library/squads/<id>/.memory.json`` (gitignored), so they move with the squad's folder when it is
-deleted or put back. A note that waits for the user's OK is stored, but no run is given it.
+The cards are in ``library/squads/<id>/.memory-cards.json`` (gitignored), so they move with the squad's folder.
 """
 
 from __future__ import annotations
 
 import json
-import re
 import threading
 import uuid
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Iterable
 
-from squads.logic_squad_folders import (
-    MEMORY_DEFAULTS,
-    MEMORY_KEY,
-    MEMORY_KINDS,
-    squad_manager,
-)
+from squads.logic_squad_folders import squad_manager
 
-MEMORY_FILE = ".memory.json"
-MAX_NOTES = 500
-TEXT_LIMIT = 600
-SOURCE_LIMIT = 300
-RECALL_CHARS = 2500  # all notes one box is given, so they stay small in a local model's window
-SAME_NOTE = 0.8  # the share of words two notes have in common before the second is not saved again
-
-APPROVED, WAITING = "approved", "waiting"
-KIND_LABELS = {"fact": "Fact", "preference": "The user's preference", "lesson": "Lesson", "answer": "Earlier answer"}
-
-_WORD = re.compile(r"\w+")
-_COMMON = frozenset("a an and are as at be by can did do does for from had has have how i in is it its me my of on or "
-                    "our please that the their then there these they this to was we were what when where which who why "
-                    "will with you your".split())
+CARDS_FILE = ".memory-cards.json"
+DONE = "done"
+MAX_CARDS = 200  # a module that holds everything still lets go of older cards that are not pinned
+VALUE_CHARS = 50_000  # one value of a card
+SHOWN_EACH, SHOWN_TOTAL = 3000, 6000  # what a box is given to read, so it stays small in a local model's window
 
 
-def _words(text: str) -> set[str]:
-    """The words that say what a text is about, without a plural's s."""
-    found = (word for word in _WORD.findall(str(text or "").lower()) if word not in _COMMON)
-    return {word[:-1] if len(word) > 3 and word.endswith("s") and not word.endswith("ss") else word for word in found}
+def _text(value: Any) -> str:
+    text = value if isinstance(value, str) else json.dumps(value, ensure_ascii=False, default=str)
+    return text if len(text) <= VALUE_CHARS else f"{text[:VALUE_CHARS]}\n[Cut: {len(text) - VALUE_CHARS} more characters]"
 
 
-def _same(one: set[str], other: set[str]) -> bool:
-    return bool(one and other) and len(one & other) / len(one | other) >= SAME_NOTE
+def card(*, box: str, name: str, run_id: str, task_id: str, request: str, status: str, given: Iterable[dict[str, Any]],
+         output: Any, kind: str = "text", records: Iterable[dict[str, Any]] = ()) -> dict[str, Any]:
+    """What went into a box and what came out of it. ``records`` is a part's or step's typed result (``kind``), which
+    another part can work on."""
+    return {"id": uuid.uuid4().hex[:12], "box": box, "name": name, "run_id": run_id, "task_id": task_id,
+            "request": _text(request), "status": status, "pinned": False,
+            "at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+            "input": [{key: _text(value) for key, value in item.items()} for item in given],
+            "output": _text(output), "kind": kind,
+            "records": [{key: _text(value) for key, value in record.items()} for record in records]}
 
 
-def _clean(text: Any, limit: int) -> str:
-    value = " ".join(str(text or "").split())
-    return value if len(value) <= limit else value[:limit - 1].rstrip() + "…"
+def catches(modules: Iterable[dict[str, Any]], box: str) -> list[dict[str, Any]]:
+    return [module for module in modules if box in module["catch"]]
 
 
-def _now() -> str:
-    return datetime.now(timezone.utc).isoformat(timespec="seconds")
+def gives(modules: Iterable[dict[str, Any]], box: str) -> list[dict[str, Any]]:
+    return [module for module in modules if box in module["give"]]
 
 
-def settings_of(pipeline: dict[str, Any] | None) -> dict[str, Any] | None:
-    """The Memory block of a pipeline with every setting filled in; None for a squad without one."""
-    memory = (pipeline or {}).get(MEMORY_KEY)
-    return {**MEMORY_DEFAULTS, **memory} if isinstance(memory, dict) else None
-
-
-def reads(settings: dict[str, Any] | None, agent: str) -> bool:
-    return bool(settings) and settings["links"].get(agent) in ("read", "both")
-
-
-def saves(settings: dict[str, Any] | None, agent: str) -> bool:
-    return bool(settings) and settings["links"].get(agent) in ("save", "both")
-
-
-def recall(notes: Iterable[dict[str, Any]], text: str, limit: int) -> list[dict[str, Any]]:
-    """The approved notes for a request or a task: pinned ones, then the user's preferences, then those that share
-    the most words with ``text``. A note that shares none is left out. At most ``limit`` notes and RECALL_CHARS."""
-    wanted = _words(text)
-    ranked = []
-    for note in notes:
-        if note["status"] != APPROVED:
-            continue
-        shared = len(wanted & _words(f"{note['text']} {note['source']}"))
-        if note["pinned"] or note["kind"] == "preference" or shared:
-            ranked.append(((note["pinned"], note["kind"] == "preference", shared, note["updated_at"]), note))
-    ranked.sort(key=lambda pair: pair[0], reverse=True)
-    chosen, room = [], RECALL_CHARS
-    for _, note in ranked:
-        size = len(line_of(note)) + 1
-        if len(chosen) == limit:
-            break
-        if size <= room:
-            chosen.append(note)
-            room -= size
+def to_give(cards: Iterable[dict[str, Any]]) -> list[dict[str, Any]]:
+    """The cards a module hands on, of those given newest first: the newest result of each box, and the pinned ones.
+    A task that failed has nothing to hand on."""
+    chosen, boxes = [], set()
+    for item in cards:
+        if item["status"] == DONE and item["output"].strip() and (item["pinned"] or item["box"] not in boxes):
+            chosen.append(item)
+            boxes.add(item["box"])
     return chosen
 
 
-def line_of(note: dict[str, Any]) -> str:
-    source = f" (source: {note['source']})" if note["source"] else ""
-    return f"- {KIND_LABELS[note['kind']]}, {note['updated_at'][:10]}: {note['text']}{source}"
+def section(held: Iterable[tuple[dict[str, Any], dict[str, Any]]], run_id: str) -> tuple[str, list[dict[str, Any]]]:
+    """(module, card) pairs as a box reads them, and the cards that fitted."""
+    blocks, shown, room = [], [], SHOWN_TOTAL
+    for module, item in held:
+        text = item["output"].strip()
+        limit = min(SHOWN_EACH, room)
+        if limit < 200:
+            break
+        cut = f"\n[Cut at {limit} of {len(text)} characters]" if len(text) > limit else ""
+        when = "earlier in this run" if item["run_id"] == run_id else \
+            f"on {item['at'][:10]}, for the request \"{' '.join(item['request'].split())[:200]}\""
+        blocks.append(f"## {module['name']}: {item['name']} returned this {when}\n{text[:limit]}{cut}")
+        shown.append(item)
+        room -= min(len(text), limit)
+    if not blocks:
+        return "", []
+    return "\n\n".join(["Exact copies of what boxes of this squad returned. A result of an earlier run can be about "
+                        "another request or out of date.", *blocks]), shown
 
 
-def section(notes: list[dict[str, Any]]) -> str:
-    """The notes as a box reads them; '' when there are none."""
-    if not notes:
-        return ""
-    return "\n".join(["Notes this squad kept from earlier runs. They can be out of date: when a result of this run says "
-                      "something else, use the result.", *map(line_of, notes)])
-
-
-class SquadMemory:
-    """Reads and changes the notes of each squad."""
+class MemoryCards:
+    """Reads and changes the cards of each squad's modules."""
 
     def __init__(self) -> None:
         self._lock = threading.RLock()
@@ -121,93 +93,66 @@ class SquadMemory:
         folder = squad_manager.folder(squad_id)
         if not folder.is_dir():
             raise FileNotFoundError(f"Squad folder not found: {squad_id}")
-        return folder / MEMORY_FILE
+        return folder / CARDS_FILE
 
-    def notes(self, squad_id: str) -> list[dict[str, Any]]:
-        """Every note of a squad, newest first."""
+    def cards(self, squad_id: str) -> dict[str, list[dict[str, Any]]]:
+        """The cards of every module, newest first."""
         path = self._path(squad_id)
         with self._lock:
             if not path.is_file():
-                return []
+                return {}
             try:
-                notes = json.loads(path.read_text(encoding="utf-8"))["notes"]
-            except (OSError, ValueError, KeyError, TypeError) as exc:
-                raise RuntimeError(f"Could not read the memory of '{squad_id}' ({path}): {exc}") from exc
-        return list(reversed(notes))
+                found = json.loads(path.read_text(encoding="utf-8"))["modules"]
+                return {module: list(cards) for module, cards in found.items()}
+            except (OSError, ValueError, KeyError, TypeError, AttributeError) as exc:
+                raise RuntimeError(f"Could not read what the memory modules of '{squad_id}' hold ({path}): {exc}") from exc
 
-    def _write(self, squad_id: str, newest_first: list[dict[str, Any]]) -> None:
-        squad_manager._write_json(self._path(squad_id), {"notes": list(reversed(newest_first))}, prefix=".memory.")
+    def _write(self, squad_id: str, cards: dict[str, list[dict[str, Any]]]) -> None:
+        squad_manager._write_json(self._path(squad_id), {"modules": {key: held for key, held in cards.items() if held}},
+                                  prefix=".cards.")
 
-    def add(self, squad_id: str, notes: Iterable[dict[str, Any]], *, status: str = APPROVED,
-            run_id: str = "") -> list[dict[str, Any]]:
-        """Save the notes that say something new and return them. A full memory drops its oldest note that is not
-        pinned."""
+    def hold(self, squad_id: str, modules: Iterable[dict[str, Any]], item: dict[str, Any]) -> None:
+        """Put a card into these modules. Each keeps the cards of its newest ``hold`` runs (0: of every run), up to
+        MAX_CARDS, and its pinned ones."""
         with self._lock:
-            stored = self.notes(squad_id)
-            known = [(note["kind"], _words(note["text"])) for note in stored]
-            added = []
-            for note in notes:
-                kind, text = note.get("kind"), _clean(note.get("text"), TEXT_LIMIT)
-                if kind not in MEMORY_KINDS:
-                    raise ValueError(f"A note's kind is one of: {', '.join(MEMORY_KINDS)}.")
-                words = _words(text)
-                if not text or any(kind == other and _same(words, seen) for other, seen in known):
-                    continue
-                known.append((kind, words))
-                now = _now()
-                added.append({"id": uuid.uuid4().hex[:12], "kind": kind, "text": text,
-                              "source": _clean(note.get("source"), SOURCE_LIMIT), "status": status, "pinned": False,
-                              "run_id": run_id, "created_at": now, "updated_at": now})
-            if added:
-                kept = [*reversed(added), *stored]
-                while len(kept) > MAX_NOTES:
-                    oldest = next((note for note in reversed(kept) if not note["pinned"]), None)
-                    if oldest is None:
-                        raise ValueError(f"The memory is full: {MAX_NOTES} pinned notes. Unpin or delete some first.")
-                    kept.remove(oldest)
-                self._write(squad_id, kept)
-        return added
+            cards = self.cards(squad_id)
+            for module in modules:
+                held = [{**item, "id": uuid.uuid4().hex[:12]}, *cards.get(module["id"], [])]
+                runs = list(dict.fromkeys(entry["run_id"] for entry in held))
+                kept = set(runs[:module["hold"]] if module["hold"] else runs)
+                loose = [entry["id"] for entry in held if not entry["pinned"] and entry["run_id"] in kept][:MAX_CARDS]
+                cards[module["id"]] = [entry for entry in held if entry["pinned"] or entry["id"] in loose]
+            self._write(squad_id, cards)
 
-    def change(self, squad_id: str, note_id: str, update: dict[str, Any]) -> dict[str, Any]:
-        """Change a note's text, kind, source, pin or status."""
+    def pin(self, squad_id: str, card_id: str, pinned: bool) -> dict[str, Any]:
         with self._lock:
-            stored = self.notes(squad_id)
-            note = next((note for note in stored if note["id"] == note_id), None)
-            if note is None:
-                raise FileNotFoundError("That note is not there any more.")
-            if "text" in update:
-                update["text"] = _clean(update["text"], TEXT_LIMIT)
-                if not update["text"]:
-                    raise ValueError("A note needs some text.")
-            if "source" in update:
-                update["source"] = _clean(update["source"], SOURCE_LIMIT)
-            if any(update.get(key, note[key]) != note[key] for key in ("text", "source", "kind")):
-                update["updated_at"] = _now()
-            note.update(update)
-            self._write(squad_id, stored)
-        return note
+            cards = self.cards(squad_id)
+            found = next((entry for held in cards.values() for entry in held if entry["id"] == card_id), None)
+            if found is None:
+                raise FileNotFoundError("That card is not there any more.")
+            found["pinned"] = pinned
+            self._write(squad_id, cards)
+        return found
 
-    def delete(self, squad_id: str, note_ids: Iterable[str]) -> int:
-        """Delete these notes; returns how many there were."""
-        wanted = set(note_ids)
+    def delete(self, squad_id: str, card_ids: Iterable[str]) -> int:
+        """Delete these cards; returns how many there were."""
+        wanted, removed = set(card_ids), 0
         with self._lock:
-            stored = self.notes(squad_id)
-            kept = [note for note in stored if note["id"] not in wanted]
-            if len(kept) != len(stored):
-                self._write(squad_id, kept)
-        return len(stored) - len(kept)
+            cards = self.cards(squad_id)
+            for module, held in cards.items():
+                cards[module] = [entry for entry in held if entry["id"] not in wanted]
+                removed += len(held) - len(cards[module])
+            if removed:
+                self._write(squad_id, cards)
+        return removed
 
-    def approve(self, squad_id: str, note_ids: Iterable[str]) -> int:
-        """Let runs use these waiting notes; returns how many were waiting."""
-        wanted = set(note_ids)
+    def keep_only(self, squad_id: str, modules: Iterable[str]) -> None:
+        """Delete the cards of modules the squad no longer has."""
+        kept = set(modules)
         with self._lock:
-            stored = self.notes(squad_id)
-            waiting = [note for note in stored if note["id"] in wanted and note["status"] == WAITING]
-            for note in waiting:
-                note["status"] = APPROVED
-            if waiting:
-                self._write(squad_id, stored)
-        return len(waiting)
+            cards = self.cards(squad_id)
+            if set(cards) - kept:
+                self._write(squad_id, {module: held for module, held in cards.items() if module in kept})
 
 
-squad_memory = SquadMemory()
+memory_cards = MemoryCards()

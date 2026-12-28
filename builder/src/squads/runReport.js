@@ -7,7 +7,7 @@ import { InspectButton, RunStatus } from "./runs"
 /**
  * the progress and the result of the run that is shown
  */
-export function RunOutcome({squadRun: {running, progress, result, error}, onOpenNotes}){
+export function RunOutcome({squadRun: {running, progress, result, error}, onOpenModule}){
     return (
         <>
             {error && <div role="alert" className="tw-text-red-500">{error}</div>}
@@ -24,7 +24,7 @@ export function RunOutcome({squadRun: {running, progress, result, error}, onOpen
                         <div className="tw-text-sm tw-text-red-500">{result.result_payload.error}</div>}
                 </div>}
 
-            {result?.result_payload?.memory && <MemoryReport report={result.result_payload.memory} onOpen={onOpenNotes} />}
+            {Array.isArray(result?.result_payload?.memory) && <MemoryReport modules={result.result_payload.memory} onOpen={onOpenModule} />}
 
             {progress.length > 0 && 
                 <div>
@@ -42,7 +42,7 @@ export function RunOutcome({squadRun: {running, progress, result, error}, onOpen
 /**
  * the request box of a squad test with its Run and Stop buttons, and the progress and result below
  */
-function RunReport({query, onQueryChange, onRun, disabled=false, squadRun, options, onOpenNotes}){
+function RunReport({query, onQueryChange, onRun, disabled=false, squadRun, options, onOpenModule}){
 
     const {running, canStop, stop, shownId} = squadRun
 
@@ -57,7 +57,7 @@ function RunReport({query, onQueryChange, onRun, disabled=false, squadRun, optio
                 {options}
             </div>
 
-            <RunOutcome squadRun={squadRun} onOpenNotes={onOpenNotes} />
+            <RunOutcome squadRun={squadRun} onOpenModule={onOpenModule} />
         </div>
     )
 }

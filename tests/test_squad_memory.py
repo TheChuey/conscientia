@@ -1,5 +1,5 @@
-"""The Memory block of a squad: the notes it keeps between runs, who is given them and what a run adds.
-The model is stubbed, so no Ollama is needed."""
+"""The memory modules of a squad: what they catch, how long they hold it and which boxes they give it to.
+The model and the members' work are stubbed, so no Ollama is needed."""
 
 from __future__ import annotations
 
@@ -10,7 +10,6 @@ import pytest
 from fastapi.testclient import TestClient
 
 import orchestration.logic_orchestration as lo
-from orchestration import logic_memory
 from orchestration.schemas_orchestration import OrchestrationRequest
 from orchestration_engine.telemetry.telemetry import TelemetrySuite
 from server import app
@@ -20,202 +19,210 @@ from squads.logic_squads import squad_architect
 from squads.schemas_squads import SquadFolderSave
 
 client = TestClient(app)
-SQUAD, LEAD, AGENT = "memory-squad", "research-lite-lead", "code-troubleshooter"  # agents the library has
+SQUAD, LEAD, AGENT, PART = "memory-squad", "research-lite-lead", "code-troubleshooter", "page-reader"
+ONE, TWO = "MEMORY-a", "MEMORY-b"
 URL = f"/api/squads/{SQUAD}/memory"
-RESULT = "Solar panels last 27 years. Source: https://example.com/panels"
 
 
-def _pipeline(**memory):
-    return {"nodes": [{"agent": AGENT}], "edges": [["START", AGENT], [AGENT, "FINISH"]],
-            "layout": {"MEMORY": {"x": 700, "y": 60}},
-            "memory": {"links": {LEAD: "both", AGENT: "both"}, **memory}}
+def _module(module_id=ONE, catch=(), give=(), hold=10):
+    return {"id": module_id, "name": f"Held {module_id[-1]}", "catch": list(catch), "give": list(give), "hold": hold}
+
+
+def _pipeline(*modules, member=AGENT):
+    return {"nodes": [{"agent": member}], "edges": [["START", member], [member, "FINISH"]], "memories": list(modules)}
 
 
 @pytest.fixture
 def squad(tmp_path, monkeypatch):
     monkeypatch.setattr(type(squad_manager), "SQUAD_ROOT", tmp_path / "squads")
 
-    def define(**memory):
-        squad_manager.write_definition(SQUAD, {"name": "Memory squad", "pattern": "lead", "lead": LEAD,
-                                               "members": [AGENT], "pipeline": normalize_pipeline(_pipeline(**memory))})
+    def define(*modules, member=AGENT):
+        squad_manager.write_definition(SQUAD, {"name": "Memory squad", "pattern": "lead", "lead": LEAD, "members": [member],
+                                               "pipeline": normalize_pipeline(_pipeline(*modules, member=member))})
     define()
     return define
 
 
 @pytest.fixture
 def run(squad, tmp_path, monkeypatch):
-    """Runs the squad: the Lead sends one task, the agent returns RESULT, and the model proposes ``notes``."""
+    """Runs the squad: the Lead sends one task to the member, which returns ``result``."""
     suite = TelemetrySuite(tmp_path / "runs")
     monkeypatch.setattr(lo, "telemetry_suite", suite)
     monkeypatch.setattr(lo.telemetry_bus, "_archive", suite)
     monkeypatch.setattr(lo.run_results, "_archive", suite)
     monkeypatch.setattr(type(lo.squad_scratchpad), "PATH", tmp_path / "scratchpad.json")
     monkeypatch.setattr(lo.squad_registry, "record_squad_run", lambda *a: None)
-    seen = {}
+    real = lo.LeadPattern._run_task
 
-    def task(self, state, job, previous):
-        seen["agent"] = lo._render_sections(self.member_sections(state, job, previous))
-        return RESULT, None
+    def go(result="Panels last 27 years.", query="How long do solar panels last?", error=None, parameters=None, member=AGENT):
+        seen = {}
 
-    def go(query="How long do solar panels last?", notes=(), parameters=None, reply=None):
-        seen.clear()
+        def task(self, state, job, previous):
+            if job["agent"] in state.part_members:
+                return real(self, state, job, previous)
+            seen["agent"] = lo._render_sections(self.member_sections(state, job, previous))
+            return (None, RuntimeError(error)) if error else (result, None)
 
         def chat(**kwargs):
-            given, schema = kwargs["messages"][-1]["content"], kwargs.get("format")
-            if schema is None:
+            given = kwargs["messages"][-1]["content"]
+            if kwargs.get("format") is None:
                 seen["answer"] = given
                 return {"message": {"content": "They last 27 years."}}
-            if "notes" in schema["properties"]:
-                seen["learn"] = given
-                return {"message": {"content": reply or json.dumps({"notes": list(notes)})}}
             first = "Lead" not in seen
-            seen.setdefault("Lead", given)
+            seen["Lead" if first else "Lead again"] = given
             return {"message": {"content": json.dumps({
-                "assessment": "", "action": "delegate" if first else "finish", "agent": AGENT if first else "none",
+                "assessment": "", "action": "delegate" if first else "finish", "agent": member if first else "none",
                 "task": "Find how long they last." if first else "", "expected_output": "", "note": "",
-                "outcome": "none" if first else "complete"})}}
+                "outcome": "none" if first else "complete" if not error else "blocked"})}}
 
+        monkeypatch.setattr(lo.LeadPattern, "_run_task", task)
         monkeypatch.setattr(lo, "serialized_ollama_chat", chat)
         response = lo.LeadPattern().execute(OrchestrationRequest(
-            trace_id=f"tr_{uuid.uuid4().hex}", squad_id=SQUAD, user_query=query, primary_agent=LEAD, subagents=[AGENT],
+            trace_id=f"tr_{uuid.uuid4().hex}", squad_id=SQUAD, user_query=query, primary_agent=LEAD, subagents=[member],
             pattern="lead", parameters=parameters or {}))
-        assert response.status == "success", response.final_answer
-        return response, dict(seen)
+        return response, seen
 
-    monkeypatch.setattr(lo.LeadPattern, "_run_task", task)
     return go
 
 
-def _note(text, kind="fact", source=""):
-    return {"kind": kind, "text": text, "source": source}
+def _cards(module=ONE):
+    return client.get(URL).json()["modules"].get(module, [])
 
 
-def _texts():
-    return [note["text"] for note in client.get(URL).json()["notes"]]
+def _card(**changes):
+    return {**sm.card(box=AGENT, name="Finder", run_id="r1", task_id="T1", request="Panels?", status="done",
+                      given=[{"task": "Find"}], output="27 years"), **changes}
 
 
-def test_a_note_reaches_the_next_run_only_after_the_users_ok(run):
-    fact = _note("Solar panels last 27 years.", source="https://example.com/panels")
-    first, seen = run(notes=[fact])
-    report = first.result_payload["memory"]
-    assert report["used"] == [] and report["waiting"] and not report["problem"]
-    assert {note["kind"] for note in report["saved"]} == {"fact", "answer"}
-    assert RESULT in seen["learn"]
+def test_a_module_holds_exactly_what_went_in_and_out(run, squad):
+    squad(_module(catch=[AGENT, LEAD]))
+    long = "Panels last 27 years.\n" * 900  # longer than what the run report keeps
+    response, _ = run(result=long)
+    lead, member = _cards()
+    assert member["output"] == long and member["input"][0] == {"task": "Find how long they last."}
+    assert (lead["input"], lead["output"]) == ([{"request": "How long do solar panels last?"}], "They last 27 years.")
+    assert {member["run_id"], lead["run_id"]} == {response.trace_id} and member["status"] == lead["status"] == "done"
+    assert response.result_payload["memory"] == [{
+        "id": ONE, "name": "Held a", "caught": [member["name"], "Research Lite Lead"], "given": [], "problem": ""}]
 
+
+def test_the_held_output_reaches_the_linked_boxes_in_the_same_run_and_the_next(run, squad):
+    squad(_module(catch=[AGENT], give=[AGENT, LEAD]))
     _, seen = run()
-    assert "Squad memory" not in seen["Lead"]
-
-    ids = [note["id"] for note in client.get(URL).json()["notes"]]
-    assert client.post(f"{URL}/approve", json={"note_ids": ids}).json()["approved"] == len(ids)
-    second, seen = run()
-    for box in ("Lead", "agent", "answer"):
-        assert "Solar panels last 27 years. (source: https://example.com/panels)" in seen[box], box
-    assert "Solar panels last 27 years." in [note["text"] for note in second.result_payload["memory"]["used"]]
-
-
-def test_without_approval_the_next_run_has_the_notes(run, squad):
-    squad(approval=False)
-    run(notes=[_note("Solar panels last 27 years.")])
-    assert "Solar panels last 27 years." in run()[1]["Lead"]
+    assert "# Memory" not in seen["Lead"] + seen["agent"]
+    assert "Panels last 27 years." in seen["Lead again"].split("# Memory")[1].split("# Pipeline")[0]
+    response, seen = run(result="Other words.")
+    for box in ("Lead", "agent"):
+        assert "Panels last 27 years." in seen[box] and 'for the request "How long do solar panels last?"' in seen[box]
+    assert "Other words." in seen["answer"].split("# Outcome")[0] and "27" not in seen["answer"].split("# Outcome")[0]
+    assert response.result_payload["memory"][0]["given"] == ["Research Lite Lead", _cards()[0]["name"]]
+    assert "memory" in response.result_payload["exchanges"][0]["inputs"][0]
 
 
-def test_only_linked_boxes_are_given_notes(run, squad):
-    sm.squad_memory.add(SQUAD, [_note("Solar panels last 27 years.")])
-    squad(links={AGENT: "read"})
-    response, seen = run(notes=[_note("Solar panels cost money.")])
-    assert "Squad memory" in seen["agent"] and "Squad memory" not in seen["Lead"]
-    assert "learn" not in seen and response.result_payload["memory"]["saved"] == []
+def test_only_linked_boxes_use_a_module_and_two_modules_are_apart(run, squad):
+    squad(_module(ONE, catch=[AGENT]), _module(TWO, catch=[LEAD], give=[AGENT]))
+    run()
+    _, seen = run()
+    assert "They last 27 years." in seen["agent"] and "# Memory" not in seen["Lead"]
+    assert {card["box"] for card in _cards(ONE)} == {AGENT} and {card["box"] for card in _cards(TWO)} == {LEAD}
 
 
-def test_a_run_can_be_made_without_memory(run):
-    sm.squad_memory.add(SQUAD, [_note("Solar panels last 27 years.")])
+@pytest.mark.parametrize("hold, left", [(1, 1), (2, 2), (0, 3)])
+def test_a_module_holds_the_runs_it_is_set_to_and_pinned_cards(run, squad, hold, left):
+    squad(_module(catch=[AGENT], hold=hold))
+    run("first")
+    client.patch(f"{URL}/{_cards()[0]['id']}", json={"pinned": True})
+    for text in ("second", "third", "fourth"):
+        run(text)
+    outputs = [card["output"] for card in _cards()]
+    assert outputs == ["fourth", "third", "second"][:left] + ["first"]
+
+
+def test_a_failed_task_is_held_but_not_passed_on(run, squad):
+    squad(_module(catch=[AGENT], give=[AGENT]))
+    run(error="No internet")
+    assert _cards()[0]["status"] == "failed" and "No internet" in _cards()[0]["output"]
+    assert "# Memory" not in run()[1]["agent"]
+
+
+def test_a_run_can_be_made_without_memory(run, squad):
+    squad(_module(catch=[AGENT], give=[AGENT]))
+    run()
     response, seen = run(parameters={"memory": False})
-    assert "Squad memory" not in seen["Lead"] + seen["agent"] and "learn" not in seen
-    assert "memory" not in response.result_payload and len(_texts()) == 1
+    assert "# Memory" not in seen["agent"] and len(_cards()) == 1 and "memory" not in response.result_payload
 
 
-@pytest.mark.parametrize("reply", ["not json", '{"notes": "none"}', "[]"])
-def test_a_bad_reply_does_not_change_the_result(run, reply):
-    response, _ = run(reply=reply)
-    assert response.final_answer == "They last 27 years."
-    assert [note["kind"] for note in response.result_payload["memory"]["saved"]] == ["answer"]
-
-
-def test_an_unreadable_memory_is_reported_and_left_alone(run):
-    path = squad_manager.folder(SQUAD) / sm.MEMORY_FILE
+def test_an_unreadable_file_is_reported_and_left_alone(run, squad):
+    squad(_module(catch=[AGENT], give=[AGENT]))
+    path = squad_manager.folder(SQUAD) / sm.CARDS_FILE
     path.write_text("{broken", encoding="utf-8")
-    response, _ = run(notes=[_note("Solar panels last 27 years.")])
-    assert "Could not read the memory" in response.result_payload["memory"]["problem"]
+    response, _ = run()
+    assert response.status == "success" and "Could not read" in response.result_payload["memory"][0]["problem"]
     assert path.read_text(encoding="utf-8") == "{broken"
 
 
-def test_made_up_facts_are_refused_and_made_up_sources_left_out():
-    reply = json.dumps({"notes": [_note("They last 99 years."), _note("They last 27 years.", source="https://made.up"),
-                                  _note("Be brief.", kind="preference")]})
-    notes, refused = logic_memory.accepted(reply, ["fact"], [RESULT])
-    assert notes == [_note("They last 27 years.")]
-    assert len(refused) == 1 and "99" in refused[0]
+@pytest.mark.parametrize("kind, worked_on", [("url", ["https://example.com/held"]), ("passages", ["How long?"])])
+def test_a_part_works_on_held_data_of_the_kind_it_takes(run, squad, monkeypatch, kind, worked_on):
+    squad(_module(give=[PART]), member=PART)
+    sm.memory_cards.hold(SQUAD, [_module()], _card(kind=kind, records=[{kind: "https://example.com/held"}]))
+    seen = []
+
+    def part(part, task, context):
+        seen.append(task.input.get("url") or task.input["text"])
+        return lo.part_api.PartResult(status="nothing_found", deliverable=[])
+
+    monkeypatch.setattr(lo.part_api, "run_part", part)
+    response, _ = run(member=PART, query="How long?")
+    assert seen == worked_on, response.final_answer
+    assert response.result_payload["memory"][0]["given"] == (["Page Reader"] if kind == "url" else [])
 
 
-def test_recall_takes_pinned_and_matching_notes_within_the_limits(squad):
-    memory = sm.squad_memory
-    memory.add(SQUAD, [_note("Bananas are yellow."), _note("Solar panels need sun."), _note("Write in Spanish.", "preference"),
-                       _note("The office is closed.")])
-    ids = {note["text"]: note["id"] for note in memory.notes(SQUAD)}
-    client.patch(f"{URL}/{ids['The office is closed.']}", json={"pinned": True})
-    found = [note["text"] for note in sm.recall(memory.notes(SQUAD), "What does a solar panel need?", 8)]
-    assert found == ["The office is closed.", "Write in Spanish.", "Solar panels need sun."]
-    assert len(sm.recall(memory.notes(SQUAD), "solar", 1)) == 1
-    memory.add(SQUAD, [_note(f"solar word{number} " + f"x{number}y " * 100) for number in range(12)])
-    assert len(sm.section(sm.recall(memory.notes(SQUAD), "solar", 20))) < sm.RECALL_CHARS + 300
+def test_what_a_box_reads_is_limited():
+    module = _module()
+    text, shown = sm.section([(module, _card(output="x" * 5000)) for _ in range(5)], "r2")
+    assert len(shown) == 2 and len(text) < sm.SHOWN_TOTAL + 600 and "Cut at 3000 of 5000" in text
+    cards = [_card(output="new"), _card(output="old"), _card(output="kept", pinned=True), _card(box="other", output="b")]
+    assert [card["output"] for card in sm.to_give(cards)] == ["new", "kept", "b"]
 
 
-def test_notes_can_be_written_changed_and_deleted(squad):
-    note = client.post(URL, json=_note("Panels need sun.")).json()
-    assert note["status"] == "approved"
-    assert client.post(URL, json=_note("panels need SUN")).status_code == 409
-    changed = client.patch(f"{URL}/{note['id']}", json={"text": "Panels need light."}).json()
-    assert changed["text"] == "Panels need light." and changed["kind"] == "fact"
-    assert client.patch(f"{URL}/{note['id']}", json={"text": "  "}).status_code == 400
-    assert client.patch(f"{URL}/nope", json={"pinned": True}).status_code == 404
-    assert client.post(f"{URL}/delete", json={"note_ids": [note["id"]]}).json() == {"deleted": 1}
-    assert _texts() == []
+def test_cards_can_be_pinned_and_deleted(squad):
+    sm.memory_cards.hold(SQUAD, [_module(ONE), _module(TWO)], _card())
+    card_id = _cards()[0]["id"]
+    assert client.patch(f"{URL}/{card_id}", json={"pinned": True}).json()["pinned"]
+    assert client.post(f"{URL}/delete", json={"card_ids": [card_id]}).json() == {"deleted": 1}
+    assert not _cards(ONE) and len(_cards(TWO)) == 1
+    assert client.patch(f"{URL}/{card_id}", json={"pinned": True}).status_code == 404
     assert client.get("/api/squads/no-such-squad/memory").status_code == 404
 
 
-def test_a_full_memory_drops_the_oldest_note_that_is_not_pinned(squad, monkeypatch):
-    monkeypatch.setattr(sm, "MAX_NOTES", 2)
-    first, _ = sm.squad_memory.add(SQUAD, [_note("alpha"), _note("beta")])
-    sm.squad_memory.change(SQUAD, first["id"], {"pinned": True})
-    sm.squad_memory.add(SQUAD, [_note("gamma")])
-    assert _texts() == ["gamma", "alpha"]
+def test_the_modules_are_checked():
+    def problems(*modules, steps=()):
+        return validate_pipeline(normalize_pipeline(_pipeline(*modules)), LEAD, [AGENT], None, steps)
+
+    assert problems(_module(catch=[AGENT, LEAD], give=[LEAD])) == []
+    assert any("not a box" in text for text in problems(_module(catch=["stranger"])))
+    assert any("a step takes only" in text for text in problems(_module(give=[AGENT]), steps=(AGENT,)))
+    assert not any("a step takes only" in text for text in problems(_module(catch=[AGENT]), steps=(AGENT,)))
+    assert any("same id" in text for text in problems(_module(), _module()))
+    assert any("MEMORY-" in text for text in problems(_module("agent")))
+    assert any("runs" in text for text in problems(_module(hold=101)))
+    # the block of the version before this one is dropped
+    assert "memory" not in normalize_pipeline({**_pipeline(), "memory": {"links": {}}})
 
 
-def test_the_block_is_checked():
-    def problems(members=(AGENT,), parts=(), **memory):
-        return validate_pipeline(normalize_pipeline(_pipeline(**memory)), LEAD, list(members), None, (), parts)
-
-    assert problems() == []
-    assert any("not the Lead or a member" in text for text in problems(links={"stranger": "read"}))
-    assert any("can't read notes" in text for text in problems(parts=(AGENT,)))
-    assert problems(parts=(AGENT,), links={AGENT: "save"}) == []
-    assert any("notes" in text for text in problems(max_notes=0))
-
-
-def test_a_save_that_does_not_know_the_block_keeps_it(squad, monkeypatch):
+def test_a_save_that_does_not_know_the_modules_keeps_them(squad, monkeypatch):
     monkeypatch.setattr(lo.squad_registry, "_validate_definition", lambda *a: None)  # it looks in the real library
-    member = {"agent_id": "page-reader", "name": "Page Reader"}
-    pipeline = {"nodes": [{"agent": "page-reader"}], "edges": [["START", "page-reader"], ["page-reader", "FINISH"]]}
+    pipeline = {"nodes": [{"agent": PART}], "edges": [["START", PART], [PART, "FINISH"]]}
 
     def save(**extra):
-        draft = SquadFolderSave.model_validate({
+        squad_architect.save_folder(SQUAD, SquadFolderSave.model_validate({
             "name": "Memory squad", "lead": {"agent_id": "memory-squad-lead", "name": "Lead", "prompt": "Lead."},
-            "members": [member], "pipeline": {**pipeline, **extra}})
-        squad_architect.save_folder(SQUAD, draft)
+            "members": [{"agent_id": PART, "name": "Page Reader"}], "pipeline": {**pipeline, **extra}}))
         return squad_manager.read_definition(SQUAD)["pipeline"]
 
-    memory = {"links": {"page-reader": "save"}, "keep": ["fact"], "approval": False, "max_notes": 3}
-    assert save(memory=memory, layout={"MEMORY": {"x": 1, "y": 2}})["memory"] == memory
+    module = _module(catch=[PART], hold=3)
+    assert save(memories=[module], layout={ONE: {"x": 1, "y": 2}})["memories"] == [module]
+    sm.memory_cards.hold(SQUAD, [module], _card())
     kept = save()
-    assert kept["memory"] == memory and kept["layout"]["MEMORY"] == {"x": 1, "y": 2}
-    assert "memory" not in save(memory=None)
+    assert kept["memories"] == [module] and kept["layout"][ONE] == {"x": 1, "y": 2} and len(_cards()) == 1
+    assert "memories" not in save(memories=[]) and _cards() == []

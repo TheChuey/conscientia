@@ -1,275 +1,280 @@
 import { useCallback, useEffect, useState } from "react"
 
-import { Button, Checkbox, Input, InputNumber, Popconfirm, Select, Switch, Tabs, Tag } from "antd"
-import { CheckOutlined, DeleteOutlined, EditOutlined, PushpinFilled, PushpinOutlined } from "@ant-design/icons"
+import { Button, Checkbox, Input, Modal, Popconfirm, Select, Tabs, Tag } from "antd"
+import { DeleteOutlined, PushpinFilled, PushpinOutlined } from "@ant-design/icons"
 
 import { request } from "./api"
 import { Field } from "./nodePanel"
-import { canRead } from "./model"
+import { giveProblem } from "./model"
+import { InspectButton } from "./runs"
+import { Data, Values } from "./values"
 
-const KINDS = {
-    fact: {label: "Fact", many: "Facts, with their source", color: "blue"},
-    preference: {label: "Preference", many: "How you want things done", color: "purple"},
-    lesson: {label: "Lesson", many: "What worked and what failed", color: "orange"},
-    answer: {label: "Past answer", many: "Your requests and their answers", color: "green"}
+const HOLD = [
+    {value: 1, label: "The last run"}, {value: 3, label: "The last 3 runs"}, {value: 10, label: "The last 10 runs"}, 
+    {value: 50, label: "The last 50 runs"}, {value: 0, label: "Every run"}
+]
+const EMPTY = {}
+
+const when = (time) => new Date(time).toLocaleString([], {dateStyle: "short", timeStyle: "short"})
+
+/**
+ * the cards of each run, newest run first and in the order in which the boxes worked
+ */
+function byRun(cards){
+    const runs = new Map()
+    cards.forEach(card => runs.set(card.run_id, [card, ...(runs.get(card.run_id) || [])]))
+    return [...runs].map(([id, found]) => ({id, cards: found, request: found[0].request, at: found[0].at}))
 }
-const KIND_OPTIONS = Object.entries(KINDS).map(([value, {label}]) => ({value, label}))
 
-const USES = {read: "Reads notes", save: "Saves notes", both: "Reads and saves"}
-
-const day = (time) => new Date(time).toLocaleDateString()
+export function holding(cards){
+    const runs = new Set(cards.map(card => card.run_id)).size
+    return runs ? `Holding ${runs} ${runs === 1 ? "run" : "runs"}` : "Empty until a run"
+}
 
 
 /**
- * the notes a saved squad keeps between its runs
+ * what the memory modules of a saved squad hold
  * 
- * @param {string} squadId - empty for a squad without a Memory block, or one that is not saved yet
+ * @param {string} squadId - empty for a squad without modules, or one that is not saved yet
  */
 export function useMemory(squadId){
 
-    const [found, setFound] = useState({squadId: "", notes: [], error: ""})
+    const [found, setFound] = useState({squadId: "", modules: EMPTY, error: ""})
 
     const refresh = useCallback(async () => {
         if (!squadId) return
         try {
-            const {notes} = await request(`/squads/${squadId}/memory`)
-            setFound({squadId, notes, error: ""})
+            const {modules} = await request(`/squads/${squadId}/memory`)
+            setFound({squadId, modules, error: ""})
         } catch (err) {
-            setFound({squadId, notes: [], error: err.message})
+            setFound({squadId, modules: EMPTY, error: err.message})
         }
     }, [squadId])
 
     useEffect(() => { refresh() }, [refresh])
 
-    const {notes, error} = found.squadId === squadId ? found : {notes: [], error: ""}
+    const {modules, error} = found.squadId === squadId ? found : {modules: EMPTY, error: ""}
 
     /**
-     * sends a change to Conscientia and reads the notes again
+     * sends a change to Conscientia and reads the cards again
      */
     const send = async (path, body, method) => {
         await request(`/squads/${squadId}/memory${path}`, body, method)
         await refresh()
     }
 
-    return {ready: Boolean(squadId), notes, error, waiting: notes.filter(({status}) => status === "waiting"), refresh, send}
+    return {cardsOf: (id) => modules[id] || [], error, refresh, send}
 }
 
 
 /**
- * the fields of one note, to write a new one or change one
+ * what went into one box in one run, and what came out
  */
-function NoteForm({note={kind: "fact", text: "", source: ""}, okText, onSave, onCancel}){
+function Card({card, act}){
 
-    const [draft, setDraft] = useState({kind: note.kind, text: note.text, source: note.source})
+    const {id, name, status, pinned, input, output} = card
 
     return (
-        <div className="tw-flex tw-flex-col tw-gap-2">
-            <Select value={draft.kind} options={KIND_OPTIONS} aria-label="Kind of note" onChange={(kind) => setDraft({...draft, kind})} />
-            <Input.TextArea autoSize={{minRows: 2, maxRows: 8}} maxLength={600} value={draft.text} placeholder="What should the squad remember?" 
-                            aria-label="Note" onChange={(e) => setDraft({...draft, text: e.target.value})} />
-            <Input value={draft.source} maxLength={300} placeholder="Source, if there is one" aria-label="Source" 
-                    onChange={(e) => setDraft({...draft, source: e.target.value})} />
-            <div className="tw-flex tw-gap-2">
-                <Button type="primary" size="small" disabled={!draft.text.trim()} onClick={() => onSave(draft)}>{okText}</Button>
-                <Button size="small" onClick={onCancel}>Cancel</Button>
+        <details className="tw-rounded-md tw-bg-white tw-border-solid tw-border-[1px] tw-border-gray-300 tw-p-2 tw-text-sm" data-card={name}>
+            <summary className="tw-cursor-pointer">
+                <b>{name}</b> {status !== "done" && <Tag color="red">{status.replace(/_/g, " ")}</Tag>}
+                {pinned && <PushpinFilled title="Pinned" />}
+                <span className="tw-text-gray-600 tw-line-clamp-2 tw-break-words">Out: {output.slice(0, 200) || "nothing"}</span>
+            </summary>
+            <div className="tw-flex tw-flex-col tw-gap-2 tw-mt-2">
+                <b>What went in</b>
+                {input.map((values, index) => <Values key={index} values={values} />)}
+                <b>What came out</b>
+                <Data>{output}</Data>
+                <div className="tw-flex tw-gap-2">
+                    <Button size="small" icon={pinned ? <PushpinFilled /> : <PushpinOutlined />} title="A pinned card stays when newer runs come in, and is always given"
+                            onClick={() => act(`/${id}`, {pinned: !pinned}, "PATCH")}>{pinned ? "Unpin" : "Pin"}</Button>
+                    <Button size="small" danger icon={<DeleteOutlined />} onClick={() => act("/delete", {card_ids: [id]})}>Delete</Button>
+                </div>
             </div>
-        </div>
-    )
-}
-
-function Note({note, act}){
-
-    const [editing, setEditing] = useState(false)
-    const {id, kind, text, source, status, pinned, run_id: runId, created_at: created} = note
-    const waiting = status === "waiting"
-    const change = (update) => act(`/${id}`, update, "PATCH")
-
-    return (
-        <div className={`tw-p-2 tw-rounded-md tw-border-solid tw-border-[1px] tw-text-sm tw-flex tw-flex-col tw-gap-1 
-                            ${waiting ? "tw-bg-orange-50 tw-border-orange-300" : "tw-bg-white tw-border-gray-300"}`} data-note={status}>
-            {editing 
-                ? <NoteForm note={note} okText="Save note" onCancel={() => setEditing(false)}
-                            onSave={async (draft) => { if (await change(draft)) setEditing(false) }} />
-                : <>
-                    <div className="tw-flex tw-gap-1 tw-place-items-center">
-                        <Tag color={KINDS[kind].color} className="tw-m-0">{KINDS[kind].label}</Tag>
-                        {waiting && <b className="tw-text-orange-700">Waits for your OK</b>}
-                        <span className="tw-ml-auto tw-flex">
-                            {!waiting && 
-                                <Button type="text" size="small" icon={pinned ? <PushpinFilled /> : <PushpinOutlined />} aria-pressed={pinned}
-                                        title={pinned ? "Unpin" : "Pin: always give this note"} aria-label={pinned ? "Unpin note" : "Pin note"} 
-                                        onClick={() => change({pinned: !pinned})} />}
-                            <Button type="text" size="small" icon={<EditOutlined />} title="Edit" aria-label="Edit note" onClick={() => setEditing(true)} />
-                            <Button type="text" size="small" danger icon={<DeleteOutlined />} title="Delete" aria-label="Delete note" 
-                                    onClick={() => act("/delete", {note_ids: [id]})} />
-                        </span>
-                    </div>
-                    <div className="tw-break-words">{text}</div>
-                    {source && <div className="tw-text-gray-600 tw-break-all">Source: {source}</div>}
-                    <div className="tw-text-gray-600">
-                        {day(created)}, {runId 
-                            ? <a href={`${CONSCIENTIA_URL}/run-inspector?run=${encodeURIComponent(runId)}`} target="_blank" rel="noopener noreferrer">from this run</a> 
-                            : "written by you"}
-                    </div>
-                    {waiting && <div><Button size="small" type="primary" icon={<CheckOutlined />} onClick={() => act("/approve", {note_ids: [id]})}>Keep</Button></div>}
-                </>}
-        </div>
+        </details>
     )
 }
 
 /**
- * every note of the squad: search, write, keep, change, pin and delete
+ * two runs side by side, box by box
  */
-function Notes({memory}){
+function Compare({runs, onClose}){
 
-    const {ready, notes, waiting, error, send} = memory
+    const [chosen, setChosen] = useState([runs[1].id, runs[0].id])
+    const pair = chosen.map(id => runs.find(run => run.id === id) || runs[0])
+    // a box that worked more than once in a run has a row for each time
+    const rows = [...new Map(pair.flatMap(({cards}) => {
+        const times = {}
+        return cards.map(({box, name}) => {
+            times[box] = (times[box] || 0) + 1
+            return [`${box} ${times[box]}`, {box, name, turn: times[box]}]
+        })
+    }))]
+    const options = runs.map(({id, at, request: asked}) => ({value: id, label: `${when(at)}: ${asked}`}))
+
+    return (
+        <Modal title="Compare two runs" open onCancel={onClose} footer={null} width="min(1200px, 94vw)">
+            <div className="tw-grid tw-grid-cols-2 tw-gap-3 tw-text-sm" data-compare>
+                {chosen.map((id, side) => (
+                    <Select key={side} value={id} options={options} className="tw-min-w-0" aria-label={side ? "Second run" : "First run"} 
+                            onChange={(run) => setChosen(chosen.map((before, at) => at === side ? run : before))} />
+                ))}
+                {rows.map(([key, {box, name, turn}]) => {
+                    const cards = pair.map(run => run.cards.filter(card => card.box === box)[turn - 1])
+                    const same = cards[0] && cards[1] && cards[0].output === cards[1].output
+                    return [
+                        <div key={key} className="tw-col-span-2 tw-mt-2">
+                            <b>{name}{turn > 1 && `, time ${turn}`}</b> <Tag color={same ? "green" : "orange"}>{same ? "Same output" : "Different output"}</Tag>
+                        </div>,
+                        ...cards.map((card, side) => (
+                            <div key={`${key} ${side}`} className="tw-min-w-0 tw-flex tw-flex-col tw-gap-1">
+                                {card 
+                                    ? <>
+                                        <details><summary className="tw-cursor-pointer">What went in</summary>
+                                            {card.input.map((values, index) => <Values key={index} values={values} />)}</details>
+                                        <Data>{card.output}</Data>
+                                    </> 
+                                    : <span className="tw-text-gray-600">It has no card in this run.</span>}
+                            </div>
+                        ))
+                    ]
+                })}
+            </div>
+        </Modal>
+    )
+}
+
+/**
+ * everything a module holds, one group for each run
+ */
+function Held({module, memory}){
+
+    const {cardsOf, error, send} = memory
+    const cards = cardsOf(module.id)
     const [search, setSearch] = useState("")
-    const [kind, setKind] = useState("")
-    const [adding, setAdding] = useState(false)
+    const [comparing, setComparing] = useState(false)
     const [problem, setProblem] = useState("")
-
-    if (!ready) return <div className="tw-text-sm">Save the squad first. Its notes are kept in its folder.</div>
 
     const act = async (...change) => {
         setProblem("")
         try {
             await send(...change)
-            return true
         } catch (err) {
             setProblem(err.message)
-            return false
         }
     }
 
     const words = search.toLowerCase().split(/\s+/).filter(Boolean)
-    const shown = notes.filter(note => (!kind || note.kind === kind) && words.every(word => `${note.text} ${note.source}`.toLowerCase().includes(word)))
-    // what needs an answer comes first, then the pinned notes
-    const rank = ({status, pinned}) => status === "waiting" ? 0 : pinned ? 1 : 2
-    const ordered = [...shown].sort((one, other) => rank(one) - rank(other))
-    const ids = (list) => ({note_ids: list.map(({id}) => id)})
-    const filtered = shown.length !== notes.length
+    const shown = cards.filter(({name, request: asked, input, output}) => {
+        const text = `${name} ${asked} ${input.map(values => Object.values(values).join(" ")).join(" ")} ${output}`.toLowerCase()
+        return words.every(word => text.includes(word))
+    })
+    const runs = byRun(cards)
 
     return (
-        <div className="tw-flex tw-flex-col tw-gap-2" data-notes>
+        <div className="tw-flex tw-flex-col tw-gap-3" data-held>
             {(problem || error) && <div role="alert" className="tw-text-sm tw-text-red-600 tw-break-words">{problem || error}</div>}
-
-            {waiting.length > 0 && 
-                <div className="tw-flex tw-flex-wrap tw-gap-2 tw-place-items-center tw-text-sm">
-                    <span>{waiting.length} {waiting.length === 1 ? "note waits" : "notes wait"} for your OK.</span>
-                    <Button size="small" type="primary" onClick={() => act("/approve", ids(waiting))}>Keep all</Button>
-                    <Button size="small" danger onClick={() => act("/delete", ids(waiting))}>Discard all</Button>
+            {!cards.length && !error && 
+                <div className="tw-text-sm tw-text-gray-600">
+                    {module.catch.length ? "Nothing yet. Run the squad, and each box it catches leaves a card here." 
+                                            : "Nothing yet. First connect a box: drag from the dot on the box to this module."}
                 </div>}
 
-            {adding 
-                ? <NoteForm okText="Add note" onCancel={() => setAdding(false)}
-                            onSave={async (draft) => { if (await act("", draft)) setAdding(false) }} />
-                : <Button onClick={() => setAdding(true)}>Write a note</Button>}
-
-            {notes.length > 0 && 
+            {cards.length > 0 && 
                 <div className="tw-flex tw-gap-2">
-                    <Input value={search} allowClear placeholder="Search notes" aria-label="Search notes" onChange={(e) => setSearch(e.target.value)} />
-                    <Select value={kind} className="tw-w-[130px] tw-shrink-0" aria-label="Show" onChange={setKind} options={[{value: "", label: "All kinds"}, ...KIND_OPTIONS]} />
+                    <Input value={search} allowClear placeholder="Search" aria-label="Search what it holds" onChange={(e) => setSearch(e.target.value)} />
+                    {runs.length > 1 && <Button onClick={() => setComparing(true)}>Compare</Button>}
                 </div>}
+            {comparing && runs.length > 1 && <Compare runs={runs} onClose={() => setComparing(false)} />}
 
-            {ordered.map(note => <Note key={note.id} note={note} act={act} />)}
-            {notes.length === 0 && !error && <div className="tw-text-sm tw-text-gray-600">No notes yet. Run the squad, or write one.</div>}
-            {notes.length > 0 && !shown.length && <div className="tw-text-sm tw-text-gray-600">No note matches.</div>}
+            {byRun(shown).map(({id, cards: found, request: asked, at}) => (
+                <div key={id} className="tw-flex tw-flex-col tw-gap-1" data-run={id}>
+                    <div className="tw-text-sm tw-break-words"><b>{when(at)}</b> {asked}</div>
+                    {found.map(card => <Card key={card.id} card={card} act={act} />)}
+                    <div className="tw-flex tw-gap-2">
+                        <InspectButton runId={id} size="small" />
+                        <Button size="small" danger onClick={() => act("/delete", {card_ids: found.map(card => card.id)})}>Delete</Button>
+                    </div>
+                </div>
+            ))}
+            {cards.length > 0 && !shown.length && <div className="tw-text-sm tw-text-gray-600">Nothing matches.</div>}
 
-            {shown.length > 1 && 
-                <Popconfirm title={`Delete ${shown.length} notes?`} description="They can't be brought back." okText="Delete" okButtonProps={{danger: true}}
-                            onConfirm={() => act("/delete", ids(shown))}>
-                    <Button danger size="small" className="tw-self-start">{filtered ? "Delete the notes shown" : "Delete all notes"}</Button>
+            {runs.length > 1 && !search && 
+                <Popconfirm title="Empty this module?" description="What it holds can't be brought back." okText="Empty" okButtonProps={{danger: true}}
+                            onConfirm={() => act("/delete", {card_ids: cards.map(({id}) => id)})}>
+                    <Button danger size="small" className="tw-self-start">Empty it</Button>
                 </Popconfirm>}
         </div>
     )
 }
 
 /**
- * which boxes use the memory, and how
+ * the boxes a module catches, the ones it gives to, and how much it holds
  */
-function Links({squad, onChange}){
+function Links({module, squad, onChange}){
 
-    const {links} = squad.memory
-
-    const setLink = (id, use) => {
-        const {[id]: before, ...rest} = links
-        onChange({links: use ? {...rest, [id]: use} : rest})
-    }
+    const toggle = (side, id, on) => onChange({[side]: on ? [...module[side], id] : module[side].filter(box => box !== id)})
 
     return (
-        <div className="tw-flex tw-flex-col tw-gap-3">
-            <div className="tw-text-sm tw-text-gray-600">A box that reads is given the notes that fit the request. From a box that saves, new notes are 
-                taken when the run ends. Parts and steps work from fixed data, so they can only save.</div>
-            {[squad.lead, ...Object.values(squad.members)].filter(({kind}) => kind !== "missing").map(({id, name}) => (
-                <Field key={id} label={name}>
-                    <Select value={links[id] || ""} aria-label={`Memory of ${name}`} onChange={(use) => setLink(id, use)} options={[
-                        {value: "", label: "Not linked"}, 
-                        ...(canRead(squad, id) ? ["read", "save", "both"] : ["save"]).map(use => ({value: use, label: USES[use]}))
-                    ]} />
-                </Field>
-            ))}
+        <div className="tw-flex tw-flex-col tw-gap-3 tw-text-sm">
+            <Field label="Hold">
+                <Select value={module.hold} onChange={(hold) => onChange({hold})} aria-label="Hold"
+                        options={HOLD.some(({value}) => value === module.hold) ? HOLD : [...HOLD, {value: module.hold, label: `The last ${module.hold} runs`}]} />
+            </Field>
+            <div className="tw-text-gray-600"><b>Catch</b> keeps a copy of what goes into the box and what comes out. <b>Give</b> hands the newest output it holds 
+                to the box, later in the same run and in the next runs.</div>
+            {[squad.lead, ...Object.values(squad.members)].filter(({kind}) => kind !== "missing").map(({id, name, kind}) => {
+                const problem = giveProblem(squad, module, id)
+                const gives = module.give.includes(id)
+                return (
+                    <div key={id} data-link={name}>
+                        <div className="tw-flex tw-gap-2 tw-place-items-center">
+                            <span className="tw-flex-1 tw-min-w-0 tw-break-words tw-font-medium">{name}</span>
+                            <Checkbox checked={module.catch.includes(id)} onChange={(e) => toggle("catch", id, e.target.checked)}>Catch</Checkbox>
+                            <Checkbox checked={gives} disabled={kind === "step" && !gives} title={problem} onChange={(e) => toggle("give", id, e.target.checked)}>Give</Checkbox>
+                        </div>
+                        {gives && problem && <div role="alert" className="tw-text-orange-700">{problem}</div>}
+                    </div>
+                )
+            })}
         </div>
     )
 }
 
-const Settings = ({memory: {keep, approval, max_notes: maxNotes}, onChange}) => (
-    <div className="tw-flex tw-flex-col tw-gap-4 tw-text-sm">
-        <div className="tw-flex tw-flex-col tw-gap-1">
-            <span className="tw-font-medium">What to keep</span>
-            <Checkbox.Group value={keep} onChange={(chosen) => onChange({keep: chosen})} className="tw-flex tw-flex-col tw-gap-1"
-                            options={Object.entries(KINDS).map(([value, {many}]) => ({value, label: many}))} />
-        </div>
-        <label className="tw-flex tw-gap-2 tw-place-items-center">
-            <Switch size="small" checked={approval} onChange={(on) => onChange({approval: on})} />
-            <span>New notes wait for my OK</span>
-        </label>
-        {!approval && <div className="tw-text-orange-700">A wrong note will reach every later run until you delete it.</div>}
-        <Field label="Most notes a box is given">
-            <InputNumber min={1} max={20} value={maxNotes} onChange={(value) => onChange({max_notes: value ?? 8})} />
-        </Field>
-        <div className="tw-text-gray-600">Pinned notes come first, then your preferences, then the notes that share the most words with the request.</div>
-    </div>
-)
-
 
 /**
- * the Memory block: its notes, the boxes it is linked to and its settings
+ * one memory module: what it holds and the boxes it is connected to
  */
-function MemoryPanel({squad, memory, tab="notes", onTabChange, onChange, onRemove}){
-
-    const page = (key, label, children) => ({key, label, children})
-
+function MemoryPanel({module, squad, memory, tab="held", onTabChange, onChange, onRemove}){
     return (
         <div className="tw-flex tw-flex-col tw-gap-2" data-memory-panel>
-            <div className="tw-text-lg tw-font-medium">Memory</div>
-            <div className="tw-text-sm tw-text-gray-600">What this squad remembers from one run to the next.</div>
+            <Field label="Memory module">
+                <Input value={module.name} maxLength={40} aria-label="Name of the module" onChange={(e) => onChange({name: e.target.value})} />
+            </Field>
             <Tabs size="small" activeKey={tab} onChange={onTabChange} items={[
-                page("notes", `Notes (${memory.notes.length})`, <Notes key={squad.id} memory={memory} />),
-                page("links", "Links", <Links squad={squad} onChange={onChange} />),
-                page("settings", "Settings", <Settings memory={squad.memory} onChange={onChange} />)
+                {key: "held", label: holding(memory.cardsOf(module.id)), children: <Held module={module} memory={memory} />},
+                {key: "links", label: "Connections", children: <Links module={module} squad={squad} onChange={onChange} />}
             ]} />
             <Button danger onClick={onRemove}>Remove from squad</Button>
-            <div className="tw-text-sm tw-text-gray-600">Removing the block keeps its notes. They are back when you add it again.</div>
         </div>
     )
 }
 
 /**
- * what the last test run did with the memory
+ * what each module did in the last run
  */
-export function MemoryReport({report, onOpen}){
-
-    const {used, saved, waiting, problem} = report
-
+export function MemoryReport({modules, onOpen}){
     return (
         <div className="tw-text-sm tw-flex tw-flex-col tw-gap-1" data-memory-report>
             <div className="tw-font-medium">Memory</div>
-            <div>
-                {used.length ? `Used ${used.length} ${used.length === 1 ? "note" : "notes"}. ` : "Used no notes. "}
-                {saved.length ? `${saved.length} new ${saved.length === 1 ? "note" : "notes"}${waiting ? " to check" : ""}. ` : "Nothing new to keep. "}
-                {onOpen && <Button size="small" onClick={onOpen}>Open notes</Button>}
-            </div>
-            {problem && <div role="alert" className="tw-text-red-600 tw-break-words">{problem}</div>}
+            {modules.map(({id, name, caught, given, problem}) => (
+                <div key={id}>
+                    <b>{name}</b> {caught.length ? `caught ${caught.join(", ")}` : "caught nothing"}{given.length > 0 && ` and gave to ${given.join(", ")}`}.{" "}
+                    {onOpen && <Button size="small" onClick={() => onOpen(id)}>Open</Button>}
+                    {problem && <div role="alert" className="tw-text-red-600 tw-break-words">{problem}</div>}
+                </div>
+            ))}
         </div>
     )
 }

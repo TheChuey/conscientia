@@ -4,13 +4,14 @@ import { dataLabel, guideOf } from "./guide"
 import { DataLine } from "./inOut"
 import { LEVELS } from "./levels"
 import { BOX_BUTTONS, KIND_ICONS, KIND_NAMES, KIND_NOTES, functionIcon } from "./symbols"
+import { holding } from "./memory"
 import { routeArrows } from "./routes"
-import { AREA, FINISH, LEAD, MEMORY, START, exchangesFor, flagsFor } from "./model"
+import { AREA, FINISH, LEAD, START, exchangesFor, flagsFor, isModule, nodeName } from "./model"
 
 const NODE = {width: 196, height: 150}
 const LEAD_BOX = {width: 172, height: 84}
 const END = {width: 84, height: 40}
-const MEMORY_BOX = {width: 172, height: 72}
+const MODULE = {width: 172, height: 64}
 
 const KINDS = {
     part: "tw-border-blue-500 tw-bg-blue-50",
@@ -26,7 +27,7 @@ const clamp = (value, max) => Math.max(50, Math.min(max - 30, value))
 /**
  * the drawing of a squad: nodes to move and connect, and arrows to click
  */
-function SquadCanvas({squad, notes, checks, payload, taskStatus, selected, showLead, onSelect, onOpen, onMove, onConnect, onTryConnect, onDropItem}){
+function SquadCanvas({squad, memory, checks, payload, taskStatus, selected, showLead, onSelect, onOpen, onMove, onConnect, onTryConnect, onDropItem}){
 
     const area = useRef(null)
     const gesture = useRef(null) // the node being moved or the arrow being drawn
@@ -48,7 +49,7 @@ function SquadCanvas({squad, notes, checks, payload, taskStatus, selected, showL
     // the boxes are taller than the ones the positions were made for
     const scaleY = Math.max(1.35, scale)
 
-    const sizeOf = (id) => id === START || id === FINISH ? END : id === squad.lead.id ? LEAD_BOX : id === MEMORY ? MEMORY_BOX : NODE
+    const sizeOf = (id) => id === START || id === FINISH ? END : id === squad.lead.id ? LEAD_BOX : isModule(id) ? MODULE : NODE
 
     const at = (id) => ({x: squad.layout[id].x * scale, y: squad.layout[id].y * scaleY})
 
@@ -100,7 +101,7 @@ function SquadCanvas({squad, notes, checks, payload, taskStatus, selected, showL
         const start = pointIn(event)
         gesture.current = {type: "move", id, start, offset: {x: start.x - at(id).x, y: start.y - at(id).y}}
         if (id === squad.lead.id) onSelect({type: "lead"})
-        else if (id === MEMORY) onSelect({type: "memory"})
+        else if (isModule(id)) onSelect({type: "memory", id})
         else if (id in squad.members) onSelect({type: "node", id})
         else onSelect(null)
     }
@@ -174,21 +175,14 @@ function SquadCanvas({squad, notes, checks, payload, taskStatus, selected, showL
         )
     }
 
-    const memoryFace = () => (
-        <>
-            <div className="tw-flex tw-gap-2 tw-place-items-center">
-                <span className="tw-text-xl" style={{color: "var(--memory)"}}>{functionIcon("memory")}</span>
-                <span className="tw-flex tw-flex-col">
-                    <b>Memory</b>
-                    <span className="tw-text-xs tw-text-gray-700">{notes.notes.length} {notes.notes.length === 1 ? "note" : "notes"} kept</span>
-                </span>
-            </div>
-            {notes.waiting.length > 0 && 
-                <button type="button" onPointerDown={(e) => e.stopPropagation()} onClick={() => onSelect({type: "memory", tab: "notes"})}
-                        className="tw-mt-1 tw-px-1 tw-text-xs tw-rounded tw-cursor-pointer tw-border-solid tw-border-[1px] tw-border-orange-300 tw-bg-orange-50 tw-text-orange-700">
-                    {notes.waiting.length} to check
-                </button>}
-        </>
+    const moduleFace = ({id, name}) => (
+        <div className="tw-flex tw-gap-2 tw-place-items-center tw-min-w-0">
+            <span className="tw-text-xl" style={{color: "var(--memory)"}}>{functionIcon("memory")}</span>
+            <span className="tw-flex tw-flex-col tw-min-w-0">
+                <b className="tw-truncate" title={name}>{name}</b>
+                <span className="tw-text-xs tw-text-gray-700" data-holding>{holding(memory.cardsOf(id))}</span>
+            </span>
+        </div>
     )
 
     const openWithKeyboard = (selection) => (event) => {
@@ -262,26 +256,27 @@ function SquadCanvas({squad, notes, checks, payload, taskStatus, selected, showL
     const leadLines = Object.keys(squad.members).filter(id => showLead || selected?.type === "lead" || selected?.type === "lead-line" || 
                                                                 (selected?.type === "node" && selected.id === id))
 
-    // a line from the Memory block to every box it is linked to
-    const memoryLines = squad.memory ? Object.entries(squad.memory.links).filter(([id]) => id in boxes).map(([id, use]) => {
-        const from = {...at(MEMORY), ...MEMORY_BOX}, to = boxes[id]
+    // the lines of the memory modules: from a box it catches to the module, and from the module to a box it gives to
+    const memoryLines = squad.memories.flatMap(module => [...new Set([...module.catch, ...module.give])].filter(id => id in boxes).map(id => {
+        const from = {...at(module.id), ...MODULE}, to = boxes[id]
         const beside = Math.abs(from.y - to.y) < (from.height + to.height) / 2 // next to each other: from side to side
         const side = Math.sign(to.x - from.x), way = Math.sign(to.y - from.y)
-        return {id, use, line: beside 
+        return {id, module, catches: module.catch.includes(id), gives: module.give.includes(id), line: beside 
             ? {x1: from.x + side * from.width / 2, y1: from.y, x2: to.x - side * to.width / 2, y2: to.y}
             : {x1: from.x, y1: from.y + way * from.height / 2, x2: to.x, y2: to.y - way * to.height / 2}}
-    }) : []
+    }))
 
     const labelAt = (from, to) => from === to ? loopLabel(from) : routes.get(`${from} ${to}`).label
 
-    const nameOf = (id) => squad.members[id]?.name || id
+    const nameOf = (id) => id === squad.lead.id || isModule(id) ? nodeName(squad, id) : squad.members[id]?.name || id
 
     return (
         <div className="tw-relative tw-flex-1 tw-min-h-0 tw-flex">
         {drawn && gesture.current?.type === "connect" && 
             <div className="tw-absolute tw-z-20 tw-top-2 tw-left-1/2 tw-translate-x-[-50%] tw-w-[min(560px,90%)] tw-p-2 tw-text-sm tw-text-center tw-rounded-md 
                             tw-bg-white tw-shadow-lg tw-border-solid tw-border-[1px] tw-border-gray-300 tw-pointer-events-none" data-connect-help>
-                <b>{gesture.current.id === MEMORY ? "Memory gives notes from earlier runs." 
+                <b>{isModule(gesture.current.id) ? `${nameOf(gesture.current.id)} gives what it holds.` 
+                        : gesture.current.id === squad.lead.id ? "Connect the Lead to a memory module."
                         : `${nameOf(gesture.current.id)} sends ${labelOf(gesture.current.id, {gives: {kind: "request"}})}.`}</b>
                 <div>{fits?.[over]?.message || "Let go on a box marked ✓."}</div>
             </div>}
@@ -298,7 +293,7 @@ function SquadCanvas({squad, notes, checks, payload, taskStatus, selected, showL
                                 <path d="M 0 0 L 10 5 L 0 10 z" fill={color} />
                             </marker>
                         ))}
-                        <marker id="arrow-memory" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="11" markerHeight="11" 
+                        <marker id="arrow-memory" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="12" markerHeight="12" 
                                 markerUnits="userSpaceOnUse" orient="auto-start-reverse">
                             <path d="M 0 0 L 10 5 L 0 10 z" fill="var(--memory)" />
                         </marker>
@@ -320,15 +315,19 @@ function SquadCanvas({squad, notes, checks, payload, taskStatus, selected, showL
                         )
                     })}
 
-                    {memoryLines.map(({id, use, line}) => (
-                        <g key={id} role="button" tabIndex={0} aria-label={`Memory of ${id === squad.lead.id ? squad.lead.name : nameOf(id)}`} data-memory-line={`${id} ${use}`} 
-                            className="tw-pointer-events-auto tw-cursor-pointer" opacity={chosen ? 0.25 : 1}
-                            onClick={() => onSelect({type: "memory", tab: "links"})} onKeyDown={openWithKeyboard({type: "memory", tab: "links"})}>
-                            <line {...line} stroke="transparent" strokeWidth={14} />
-                            <line {...line} stroke="var(--memory)" strokeWidth={selected?.type === "memory" ? 3 : 2} strokeDasharray="2 5" strokeLinecap="round"
-                                    markerEnd={use === "save" ? undefined : "url(#arrow-memory)"} markerStart={use === "read" ? undefined : "url(#arrow-memory)"} />
-                        </g>
-                    ))}
+                    {memoryLines.map(({id, module, catches, gives, line}) => {
+                        const select = {type: "memory", id: module.id, tab: "links"}
+                        const active = selected?.type === "memory" && selected.id === module.id
+                        return (
+                            <g key={`${module.id} ${id}`} role="button" tabIndex={0} opacity={chosen ? 0.25 : 1} data-memory-line={`${id}${catches ? " catch" : ""}${gives ? " give" : ""}`}
+                                aria-label={`${module.name} ${[catches && "catches", gives && "gives to"].filter(Boolean).join(" and ")} ${nameOf(id)}`}
+                                className="tw-pointer-events-auto tw-cursor-pointer" onClick={() => onSelect(select)} onKeyDown={openWithKeyboard(select)}>
+                                <line {...line} stroke="transparent" strokeWidth={14} />
+                                <line {...line} stroke="var(--memory)" strokeWidth={active ? 3 : 2} strokeDasharray="2 5" strokeLinecap="round"
+                                        markerStart={catches ? "url(#arrow-memory)" : undefined} markerEnd={gives ? "url(#arrow-memory)" : undefined} />
+                            </g>
+                        )
+                    })}
 
                     {arrows.filter(({from, to}) => from !== to).map(({from, to, check, level}) => (
                         <g key={`${from} ${to}`} className="tw-pointer-events-auto tw-cursor-pointer" 
@@ -348,10 +347,10 @@ function SquadCanvas({squad, notes, checks, payload, taskStatus, selected, showL
                 {box(FINISH, "tw-rounded-full tw-border-gray-500 tw-bg-gray-100 tw-font-medium tw-text-center", FINISH, false)}
                 {box(squad.lead.id, `tw-rounded-md tw-border-gray-700 tw-bg-gray-800 tw-text-white 
                                     ${selected?.type === "lead" ? "tw-shadow-xl" : ""}`, 
-                    leadFace(squad.lead), false)}
+                    leadFace(squad.lead), squad.memories.length > 0)}
 
-                {squad.memory && box(MEMORY, `tw-rounded-md tw-border-[color:var(--memory)] tw-bg-[color:var(--memory-tint)] 
-                                                ${selected?.type === "memory" ? "tw-shadow-xl" : "tw-shadow-sm"}`, memoryFace())}
+                {squad.memories.map(module => box(module.id, `tw-rounded-md tw-border-[color:var(--memory)] tw-bg-[color:var(--memory-tint)] 
+                                                    ${selected?.type === "memory" && selected.id === module.id ? "tw-shadow-xl" : "tw-shadow-sm"}`, moduleFace(module)))}
 
                 {Object.values(squad.members).map((member) => box(member.id, 
                     `tw-rounded-md ${KINDS[member.kind]} ${selected?.type === "node" && selected.id === member.id ? "tw-shadow-xl" : "tw-shadow-sm"}`,

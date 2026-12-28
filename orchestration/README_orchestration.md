@@ -17,7 +17,6 @@ server.py
         │                                 Research Squad's flow (Conscientia runs the plan's calls, the report)
         ├── logic_exchanges.py            what went over each arrow of a Lead run, and the facts in a reply
         │                                 that are in none of the data it was given (result_payload["exchanges"])
-        ├── logic_memory.py               what a Lead run learns for its squad's Memory block, and the checks on it
         └── logic_orchestration.py
               ├── PipelineRegistry       code-squad -> CodeSquadPipeline; other squads -> ordered workflow
               ├── OrchestrationRunService  serialized background runs

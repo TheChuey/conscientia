@@ -4,11 +4,15 @@
  * Positions use Conscientia's own drawing area, so a squad looks the same in both designers.
  */
 
+import { dataLabel } from "./guide"
+
 export const START = "START"
 export const FINISH = "FINISH"
 export const LEAD = "LEAD" // the selected Lead, whatever its id
-export const MEMORY = "MEMORY" // the Memory block, the notes the squad keeps between runs
 export const AREA = {width: 900, height: 520}
+
+const MODULE_SPOTS = [{x: 720, y: 60}, {x: 180, y: 60}]
+export const MAX_MODULES = 10
 
 const LEAD_PROMPT = `You lead a small squad. You choose which member runs next. Conscientia runs it and gives you its result. You never do a member's work yourself.
 
@@ -61,28 +65,55 @@ const newLead = (squadId) => ({
     model: "", tools: [], prompt: LEAD_PROMPT, steps: [], isNew: true
 })
 
-const MEMORY_SPOT = {x: 720, y: 60}
-
 export function newSquad(name){
     const id = slug(name)
     return {
         id, name, description: "", objective: "", knowledgeBranch: "", lead: newLead(id), members: {}, edges: [],
-        layout: {[START]: {x: 70, y: 290}, [FINISH]: {x: 830, y: 290}, [MEMORY]: MEMORY_SPOT, [agentId(id, "lead")]: {x: 450, y: 60}},
-        limits: {}, micro: {}, reportMicro: null, memory: null
+        layout: {[START]: {x: 70, y: 290}, [FINISH]: {x: 830, y: 290}, [agentId(id, "lead")]: {x: 450, y: 60}},
+        limits: {}, micro: {}, reportMicro: null, memories: []
     }
 }
 
 /**
- * a new Memory block, linked to the Lead
+ * a memory module: it holds what the boxes it catches were given and returned, and gives the held output to other boxes
  */
-export const newMemory = (squad) => ({
-    links: {[squad.lead.id]: "both"}, keep: ["fact", "preference", "lesson", "answer"], approval: true, max_notes: 8
+export const newModule = ({memories}) => ({
+    id: `MEMORY-${Date.now().toString(36)}`, name: memories.length ? `Memory ${memories.length + 1}` : "Memory", catch: [], give: [], hold: 10
 })
 
+export const isModule = (id) => id.startsWith("MEMORY-") // the ids of other boxes have no capitals
+
 /**
- * parts and steps are given fixed data, so only the Lead and agents can read notes
+ * whether a memory module can give held data to a box, and why not
+ * 
+ * @returns {string} - empty when it can
  */
-export const canRead = (squad, id) => id === squad.lead.id || squad.members[id]?.kind === "agent"
+export function giveProblem(squad, module, id){
+    const {kind, takes, name} = squad.members[id] || {kind: "agent"} // the Lead reads anything, as an agent does
+    if (kind === "step") return `${name} is a step, and a step only takes the last result.`
+    if (kind !== "part") return ""
+    const plain = (word) => word === "urls" ? "url" : word
+    const needed = plain(takes.kind)
+    const fits = module.catch.some(caught => {
+        const given = plain(squad.members[caught]?.gives?.kind || "text")
+        return given === needed || (given === "url" && needed === "pdf_url")
+    })
+    return fits ? "" : `${name} takes only ${dataLabel(takes.kind)}, and nothing this module catches gives that.`
+}
+
+/**
+ * a place for a new module: beside the Lead when there is room, else where any new box goes
+ */
+export function modulePlace(layout){
+    const free = MODULE_SPOTS.find(spot => !Object.values(layout).some(({x, y}) => Math.abs(x - spot.x) < 190 && Math.abs(y - spot.y) < 95))
+    return free || freePlace(layout)
+}
+
+/**
+ * the modules without their links to a box that is gone
+ */
+export const unlink = (memories, id) => memories.map(module => ({...module, catch: module.catch.filter(box => box !== id), 
+                                                                    give: module.give.filter(box => box !== id)}))
 
 export const newAgent = (squadId, name) => ({
     id: agentId(squadId, name), name, kind: "agent", description: "", model: "", tools: [], isNew: true, settings: {},
@@ -133,7 +164,7 @@ function arrange(ids, edges, layout, leadId){
         })
     }
     const columns = Math.max(1, ...ids.map(id => depth[id] || 0)) + 1
-    const placed = {[MEMORY]: MEMORY_SPOT, ...layout}
+    const placed = {...layout}
     const rows = {}
     const place = (id, column) => {
         if (placed[id]) return
@@ -146,6 +177,9 @@ function arrange(ids, edges, layout, leadId){
     if (!placed[leadId]) placed[leadId] = {x: AREA.width / 2, y: 60}
     return placed
 }
+
+const placeModules = (memories, layout) => 
+    memories.reduce((placed, {id}) => placed[id] ? placed : {...placed, [id]: modulePlace(placed)}, layout)
 
 export function fromDetail(id, {squad, nodes}){
     const {pipeline} = squad
@@ -160,8 +194,8 @@ export function fromDetail(id, {squad, nodes}){
     return {
         id, name: squad.name, description: squad.description || "", objective: squad.objective || "",
         knowledgeBranch: squad.knowledge_branch || "", lead, members, edges: pipeline.edges,
-        layout: arrange(Object.keys(members), pipeline.edges, pipeline.layout, lead.id),
-        limits: pipeline.limits, micro: pipeline.micro || {}, reportMicro: pipeline.report_micro || null, memory: pipeline.memory || null
+        layout: placeModules(pipeline.memories || [], arrange(Object.keys(members), pipeline.edges, pipeline.layout, lead.id)),
+        limits: pipeline.limits, micro: pipeline.micro || {}, reportMicro: pipeline.report_micro || null, memories: pipeline.memories || []
     }
 }
 
@@ -172,7 +206,7 @@ const agentDraft = ({id, name, description, model="", tools, prompt=null}) => ({
 export function toSave(squad){
     const ids = Object.keys(squad.members)
     const known = [...ids, squad.lead.id]
-    const {memory} = squad
+    const {memories} = squad
     return {
         name: squad.name, description: squad.description, objective: squad.objective,
         knowledge_branch: squad.knowledgeBranch,
@@ -184,10 +218,10 @@ export function toSave(squad){
             nodes: ids.map(id => ({agent: id, ...squad.members[id].settings})),
             edges: squad.edges,
             limits: squad.limits,
-            layout: Object.fromEntries(Object.entries(squad.layout).filter(([id]) => [START, FINISH, ...(memory ? [MEMORY] : []), ...known].includes(id))),
+            layout: Object.fromEntries(Object.entries(squad.layout).filter(([id]) => [START, FINISH, ...memories.map(module => module.id), ...known].includes(id))),
             micro: Object.fromEntries(Object.entries(squad.micro).filter(([id]) => known.includes(id))),
             report_micro: squad.reportMicro,
-            memory: memory && {...memory, links: Object.fromEntries(Object.entries(memory.links).filter(([id]) => known.includes(id)))}
+            memories: memories.map(module => ({...module, name: module.name.trim() || "Memory"}))
         }
     }
 }
@@ -201,7 +235,7 @@ export const toCheck = (squad) => ({
 })
 
 export const nodeName = (squad, id) => 
-    id === START || id === FINISH ? id : squad.members[id]?.name || (id === squad.lead.id ? squad.lead.name : id)
+    id === START || id === FINISH ? id : isModule(id) ? squad.memories.find(module => module.id === id)?.name : squad.members[id]?.name || (id === squad.lead.id ? squad.lead.name : id)
 
 /**
  * the records of a test run that belong to one arrow, or to the Lead's line to one member

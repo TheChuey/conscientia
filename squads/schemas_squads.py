@@ -123,14 +123,14 @@ class PipelineNodeDraft(BaseModel):
     tool_folders: Optional[Dict[str, str]] = Field(default=None, max_length=40)
 
 
-class MemoryDraft(BaseModel):
-    """The Memory block: the notes a squad keeps between runs (squads/logic_squad_memory.py)."""
+class MemoryModuleDraft(BaseModel):
+    """A memory module: it holds what boxes were given and returned (squads/logic_squad_memory.py)."""
 
-    links: Dict[str, Literal["read", "save", "both"]] = Field(default_factory=dict, max_length=21)
-    keep: List[Literal["fact", "preference", "lesson", "answer"]] = Field(
-        default_factory=lambda: ["fact", "preference", "lesson", "answer"], max_length=4)
-    approval: bool = Field(default=True, description="New notes wait for the user's OK before a run is given them")
-    max_notes: int = Field(default=8, ge=1, le=20, description="The most notes one box is given")
+    id: str = Field(..., max_length=30)
+    name: str = Field(default="Memory", min_length=1, max_length=40)
+    catch: List[str] = Field(default_factory=list, max_length=21, description="The boxes whose input and output it holds")
+    give: List[str] = Field(default_factory=list, max_length=21, description="The boxes it gives the held output to")
+    hold: int = Field(default=10, ge=0, le=100, description="How many runs it holds; 0 holds every run")
 
 
 class PipelineDraft(BaseModel):
@@ -142,8 +142,8 @@ class PipelineDraft(BaseModel):
     micro: Dict[str, List[Union[str, List[str]]]] = Field(default_factory=dict)
     # The Lead's micro agent that writes the Research Squad's report, one subtopic at a time.
     report_micro: Optional[str] = Field(default=None, min_length=1, max_length=64)
-    # None removes the Memory block. Left out, the saved block stays: the older squad builder doesn't know it.
-    memory: Optional[MemoryDraft] = None
+    # Left out, the saved modules stay: the older squad builder doesn't know them.
+    memories: List[MemoryModuleDraft] = Field(default_factory=list, max_length=10)
 
 
 class ArrowCheckRequest(BaseModel):
@@ -194,26 +194,12 @@ class SquadFolderSave(BaseModel):
     )
 
 
-class MemoryNote(BaseModel):
-    """A note the user writes into a squad's memory."""
-
-    kind: Literal["fact", "preference", "lesson", "answer"] = "fact"
-    text: str = Field(..., min_length=1, max_length=600)
-    source: str = Field(default="", max_length=300)
+class MemoryCardPin(BaseModel):
+    pinned: bool
 
 
-class MemoryNoteChange(BaseModel):
-    """What to change in a note; a field that is left out stays as it is."""
-
-    kind: Literal["fact", "preference", "lesson", "answer"] = "fact"
-    text: str = Field(default="", max_length=600)
-    source: str = Field(default="", max_length=300)
-    pinned: bool = False
-    status: Literal["approved", "waiting"] = "approved"
-
-
-class MemoryNoteIds(BaseModel):
-    note_ids: List[str] = Field(..., max_length=500)
+class MemoryCardIds(BaseModel):
+    card_ids: List[str] = Field(..., max_length=5000)
 
 
 class SquadDraftSave(BaseModel):
