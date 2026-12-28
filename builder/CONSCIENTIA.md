@@ -61,6 +61,7 @@ To run the builder on its own, run `npm install` once in this folder, then `npm 
   addresses. Open a card for exact copies.
 - An agent or the Lead reads its last result before it works again, later in the same run or in the next one. The work of parts and
   steps is only held. A task that failed is held but not read.
+- Memories are separate until you join them: tick **All memories** or some of them under **Connection**. The drawing doesn't show it. Agents and the Lead then read the last result of every joined memory. Each keeps its own cards.
 - Click a module to read, search, pin and delete its cards, and to **Compare** two runs. **Connection** sets the box and how many
   runs the module holds. Pinned cards stay, and are always used. **Every run** stops at 200 cards.
 - **Without memory**, next to **Run**, makes one run that neither uses nor fills the modules.

@@ -43,7 +43,8 @@ REPORT_MICRO_KEY = "report_micro"
 # parallel on its turn, and up to this many pairs for the Lead.
 MICRO_PER_MEMBER, MICRO_PAIRS_PER_LEAD = 4, 3
 # The memory modules (pipeline.memories, squads/logic_squad_memory.py): the box that has memory through each one ("" when
-# it is not connected yet), and how many runs it holds (0: every run). A module's id is also its place in the layout; an agent's id never has capitals, so the two can't be the same.
+# it is not connected yet), its group ("" when it is not joined to others), and how many runs it holds (0: every run).
+# A module's id is also its place in the layout; an agent's id never has capitals, so the two can't be the same.
 MEMORIES_KEY = "memories"
 MEMORY_ID = re.compile(r"^MEMORY-[a-z0-9]{1,20}$")
 MEMORY_HOLD, MEMORY_HOLD_DEFAULT = (0, 100), 10
@@ -110,6 +111,7 @@ def normalize_pipeline(raw: dict[str, Any] | None) -> dict[str, Any]:
     if memories:
         shaped[MEMORIES_KEY] = [
             {"id": module.get("id"), "name": module.get("name") or "Memory", "box": module.get("box") or "",
+             "group": module.get("group") or "",
              "hold": module.get("hold", MEMORY_HOLD_DEFAULT)}
             if isinstance(module, dict) else module for module in memories] if isinstance(memories, list) else memories
     return shaped
@@ -196,6 +198,8 @@ def validate_memories(memories: Any, lead: str, members: list[str]) -> list[str]
         box = module.get("box")
         if box and box != lead and box not in members:
             errors.append(f"Memory module '{name}' is connected to {box}, not a box of this squad.")
+        if not isinstance(module.get("group"), str):
+            errors.append(f"Memory module '{name}': group must be a text.")
         low, high = MEMORY_HOLD
         if not _is_count(module.get("hold")) or not low <= module["hold"] <= high:
             errors.append(f"Memory module '{name}' can hold from {low} (every run) to {high} runs.")

@@ -129,6 +129,7 @@ class MemoryModuleDraft(BaseModel):
     id: str = Field(..., max_length=30)
     name: str = Field(default="Memory", min_length=1, max_length=40)
     box: str = Field(default="", max_length=120, description="The box that has memory through it")
+    group: str = Field(default="", max_length=30, description="Modules with the same group are joined: their boxes read each other's results")
     hold: int = Field(default=10, ge=0, le=100, description="How many runs it holds; 0 holds every run")
 
 

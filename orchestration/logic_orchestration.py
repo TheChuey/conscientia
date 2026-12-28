@@ -3907,9 +3907,10 @@ class _LeadState:
         self.research_report = ""
         # The memory modules (squads/logic_squad_memory.py), what they hold ({module id: cards, newest first}), the
         # held results each task was given, those given to any box, and what each module did in this run
-        # (LeadPattern.load_memories fills in the first two).
+        # (LeadPattern.load_memories fills in the first three).
         self.memories: list[dict[str, Any]] = []
         self.memory_cards: dict[str, list[dict[str, Any]]] = {}
+        self.memory_before: dict[str, list[dict[str, Any]]] = {}  # what they held when the run started
         self.memory_given: dict[str, str] = {}
         self.memory_shown: dict[str, str] = {}
         self.memory_report: dict[str, dict[str, Any]] = {}
@@ -4150,7 +4151,7 @@ class LeadPattern(BasePattern):
         state.memory_report = {module["id"]: {"name": module["name"], "held": [], "used": [], "problem": ""}
                                for module in modules}
         try:
-            state.memory_cards = memory_cards.cards(state.squad_id)
+            state.memory_cards = state.memory_before = memory_cards.cards(state.squad_id)
         except (OSError, RuntimeError, ValueError) as exc:  # the squad can work without them
             for report in state.memory_report.values():
                 report["problem"] = str(exc)
@@ -4159,11 +4160,13 @@ class LeadPattern(BasePattern):
 
     @staticmethod
     def _held_for(state: _LeadState, agent: str) -> list[tuple[dict[str, Any], dict[str, Any]]]:
-        """(module, card) for every held result a box can use."""
+        """(module, card) for every held result a box can use. The Lead sees the results of this run anyway, so it
+        reads what the modules held before it."""
         from squads.interface_squads import logic_squad_memory
 
-        return [(module, card) for module in logic_squad_memory.of_box(getattr(state, "memories", []), agent)
-                for card in logic_squad_memory.to_use(state.memory_cards.get(module["id"], []))]
+        modules = logic_squad_memory.read_by(getattr(state, "memories", []), agent)
+        cards = state.memory_before if modules and agent == state.lead else getattr(state, "memory_cards", {})
+        return [(module, card) for module in modules for card in logic_squad_memory.to_use(cards.get(module["id"], []))]
 
     @staticmethod
     def _note_used(state: _LeadState, agent: str, held: list[tuple[dict[str, Any], dict[str, Any]]]) -> None:
