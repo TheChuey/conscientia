@@ -16,7 +16,7 @@ Runs go through /api/orchestration/run/start. Agents run skills with the run_ski
 Public API for other components (orchestration reads squad folders through these):
     squad_architect, squad_manager, DEFINITION_FILE,
     normalize_pipeline(pipeline), derive_linear_pipeline(members), validate_pipeline(...),
-    squad_memory, logic_squad_memory (the notes a squad keeps between runs)
+    memory_cards, logic_squad_memory (what the memory modules of a squad hold)
 """
 
 from pathlib import Path
@@ -26,7 +26,7 @@ from fastapi import APIRouter, HTTPException
 
 from core_engine.interface_core_engine import agent_management
 from orchestration.interface_orchestration import SkillsHost, skills_host, squad_registry
-from squads import logic_blocks, logic_prompt_starter as starter
+from squads import logic_blocks, logic_prompt_starter as starter, logic_squad_memory
 from squads.logic_squad_folders import (
     DEFINITION_FILE,
     derive_linear_pipeline,
@@ -34,8 +34,7 @@ from squads.logic_squad_folders import (
     squad_manager,
     validate_pipeline,
 )
-from squads import logic_squad_memory
-from squads.logic_squad_memory import squad_memory
+from squads.logic_squad_memory import memory_cards
 from squads.logic_squads import squad_architect
 from squads.schemas_squads import (
     AgentPromptRequest,
@@ -45,9 +44,8 @@ from squads.schemas_squads import (
     BlueprintValidation,
     FolderPickRequest,
     MemberCreateRequest,
-    MemoryNote,
-    MemoryNoteChange,
-    MemoryNoteIds,
+    MemoryCardIds,
+    MemoryCardPin,
     SquadBlueprint,
     SquadDraftSave,
     SquadFolderSave,
@@ -60,8 +58,8 @@ from squads.schemas_squads import (
     ToolAssignmentRequest,
 )
 
-__all__ = ["DEFINITION_FILE", "derive_linear_pipeline", "folders_router", "logic_squad_memory", "normalize_pipeline",
-           "prompt_starter_router", "router", "skills_router", "squad_architect", "squad_manager", "squad_memory",
+__all__ = ["DEFINITION_FILE", "derive_linear_pipeline", "folders_router", "logic_squad_memory", "memory_cards",
+           "normalize_pipeline", "prompt_starter_router", "router", "skills_router", "squad_architect", "squad_manager",
            "validate_pipeline"]
 
 router = APIRouter(prefix="/api/squads-architect", tags=["Squads"])
@@ -209,32 +207,19 @@ def api_delete_squad_draft(squad_id: str):
 
 
 @folders_router.get("/api/squads/{squad_id}/memory")
-def api_squad_memory(squad_id: str):
-    """The notes a squad keeps between runs, newest first."""
-    return {"notes": _invoke(squad_memory.notes, squad_id)}
-
-
-@folders_router.post("/api/squads/{squad_id}/memory", status_code=201)
-def api_add_memory_note(squad_id: str, note: MemoryNote):
-    added = _invoke(squad_memory.add, squad_id, [note.model_dump()])
-    if not added:
-        raise HTTPException(status_code=409, detail="The memory already has a note like this.")
-    return added[0]
-
-
-@folders_router.post("/api/squads/{squad_id}/memory/approve")
-def api_approve_memory_notes(squad_id: str, req: MemoryNoteIds):
-    return {"approved": _invoke(squad_memory.approve, squad_id, req.note_ids)}
+def api_memory_cards(squad_id: str):
+    """What each memory module of a squad holds, newest first."""
+    return {"modules": _invoke(memory_cards.cards, squad_id)}
 
 
 @folders_router.post("/api/squads/{squad_id}/memory/delete")
-def api_delete_memory_notes(squad_id: str, req: MemoryNoteIds):
-    return {"deleted": _invoke(squad_memory.delete, squad_id, req.note_ids)}
+def api_delete_memory_cards(squad_id: str, req: MemoryCardIds):
+    return {"deleted": _invoke(memory_cards.delete, squad_id, req.card_ids)}
 
 
-@folders_router.patch("/api/squads/{squad_id}/memory/{note_id}")
-def api_change_memory_note(squad_id: str, note_id: str, change: MemoryNoteChange):
-    return _invoke(squad_memory.change, squad_id, note_id, change.model_dump(exclude_unset=True))
+@folders_router.patch("/api/squads/{squad_id}/memory/{card_id}")
+def api_pin_memory_card(squad_id: str, card_id: str, req: MemoryCardPin):
+    return _invoke(memory_cards.pin, squad_id, card_id, req.pinned)
 
 
 @folders_router.get("/api/conscientia-steps")
