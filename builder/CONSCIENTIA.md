@@ -3,20 +3,30 @@
 This is PaulleDemon's PyUIBuilder with a connection to Conscientia. The original license files still apply: the
 canvas and code generator are for non-commercial use.
 
-1. Start Ollama and Conscientia (`python server.py` in the folder above this one).
-2. In this folder, run `npm install` once, then `npm run start:conscientia`.
-3. Open http://localhost:3000.
+1. Start Ollama and Conscientia (`python server.py` in the folder above this one). That starts the builder too.
+2. When the window says `Builder: ready`, open http://localhost:3000.
+
+To run the builder on its own, run `npm install` once in this folder, then `npm run start:conscientia`.
 
 - The **squad menu** at the top left lists your Conscientia squads. **Test squad** runs the chosen one and shows its
   progress and result. The customtk and tkinter menu is at the top right.
+- **Test runs** lists the runs of every squad, also after a restart. Start a run there, follow it, stop it, run the same request
+  again or delete it. **Delete all** deletes the runs in the list that have ended; choose a squad first to delete only its runs. Conscientia runs one squad at a time, so the others wait. The number on the button counts the runs that
+  are waiting or running. **Show on the drawing** opens the run's squad with the data that went over its arrows. Conscientia
+  keeps the newest 300 runs.
+- **Run Inspector** opens a run in Conscientia's Run Inspector, in its own browser tab. The button is in **Test runs** and next to
+  **Run** and **Stop** wherever a squad is tested.
 - **Window** and **Squad** switch between designing a GUI and designing a squad.
 - **Parts** lists your Conscientia parts. Drag one onto the window.
 - **Files** sets the folder that Conscientia reads files from. It changes the same setting as Conscientia's own File Manager.
 - **Steps** shows the steps Conscientia runs inside a squad, and their code.
+- **Save** keeps the window under its name in `library/windows/`, with the uploaded files. **Designs** opens, deletes or starts one.
+  The design that was open comes back when the page is loaded again. A red dot on Save means there are unsaved changes, and those are
+  lost on a reload. Deleted and replaced designs move to `library/.trash`.
 - **Preview** runs the window as a real Python app on this computer, and opens it again about two seconds after each change to
   the design. It uses the Python that runs Conscientia, so that one needs `customtkinter`. If something is missing, the builder
   shows the command that installs it.
-- The two **A** buttons change the text size of the side panels. The moon turns on night mode. The browser remembers both. The
+- The two **A** buttons change the text size of the side panels, which keep their size on the screen. The moon turns on night mode. The browser remembers both. The
   window on the canvas keeps its own colors, because those are what the exported window looks like.
 - **Export code** downloads the window as Python. Run `pip install -r requirements.txt`, then `python main.py`.
 
@@ -25,7 +35,11 @@ canvas and code generator are for non-commercial use.
 - **Delete squad** moves the open squad's folder to `library/.trash`. To get it back, move the folder to `library/squads` and take
   the date off its name. `code-squad` and `rag-squad` come with Conscientia and can't be deleted.
 - Drag parts, steps and agents onto the drawing. Drop a tool on an agent. Drag from the dot on a box to another box to connect them.
-- The buttons on a box open its prompt or code, its parameters and its return. The Lead has **Description** and **Steps**.
+- Every box says if it is a part (code and a prompt), a step (code, no prompt) or an agent (your own prompt), and what it does, with **In** for what goes in and **Out** for what comes out. Click a box to see an
+  example of both, where the data comes from and goes to, and which other boxes would fit.
+- While you drag from a dot, each box is marked ✓ (fits), ! (runs, but check it) or ✕ (doesn't fit). Hold the arrow over a box to
+  read why.
+- **Prompt** or **Code**, **In** and **Out** on a box open its details. The Lead has **Description** and **Steps**.
 - A box that uses files has a **Folder** in its side panel. Paste a Windows path or choose **Browse**. Left empty, it uses the
   folder set in **Files**. A tool of an agent can have its own folder. A box can't reach anything outside its folder.
 - **Lead's lines** shows the lines from the Lead to every box. Selecting the Lead or a box shows them too.
@@ -40,6 +54,19 @@ canvas and code generator are for non-commercial use.
   panel. If RAG-Memory is somewhere other than `C:\Rag-memory`, set `rag_folder` in Conscientia's `path_change/paths.json`.
 - Drag the border of the panel at the right (**Details**) or at the bottom (**Test run**) to change its size. **Open large** shows
   it over the whole screen, and so does a double-click on a box. Escape closes it.
+- **Memory** adds a module that gives one box memory: an agent, part or step, or the Lead. Drag between the module and the box, in
+  either direction. The connection is one soft band without an arrow, and the box gets a memory badge. Connect the module to another
+  box to move it there. A box has one module at most.
+- Each time the box works, its module gets a card: the data that went in and the data that came out, each with its type, such as web
+  addresses. Open a card for exact copies.
+- An agent or the Lead reads its last result before it works again, later in the same run or in the next one. The work of parts and
+  steps is only held. A task that failed is held but not read.
+- Memories are separate until you join them: tick **All memories** or some of them under **Connection**. The drawing doesn't show it. Agents and the Lead then read the last result of every joined memory. Each keeps its own cards.
+- Click a module to read, search, pin and delete its cards, and to **Compare** two runs. **Connection** sets the box and how many
+  runs the module holds. Pinned cards stay, and are always used. **Every run** stops at 200 cards.
+- **Without memory**, next to **Run**, makes one run that neither uses nor fills the modules.
+- The cards are in `.memory-cards.json` in the squad's folder. They are not in git, and move along with the folder when the squad is
+  deleted. Removing a module deletes its cards when you save.
 - Click an arrow to see what goes in and out. Green works, orange is not guarded, red will break.
 - After a test run each arrow also shows the real data. **To check** marks numbers, addresses, file names and quotes that are in
   none of the data the model was given. Words that only reword the data are not checked.

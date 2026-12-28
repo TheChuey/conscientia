@@ -15,6 +15,7 @@ this component's `validate_pipeline`.
 | `logic_squads.py` | `SquadArchitect` (`squad_architect`): overview, blueprints, members, prompts and tools, and the folder use-cases (create, save with rollback, delete to trash, step code). |
 | `logic_arrows.py` | `check_arrows`: what each pipeline arrow carries, what the receiver takes, and whether the handoff works (`ok`, `check`, `break`). |
 | `logic_squad_folders.py` | `SquadManager` (`squad_manager`): reads and writes `squad.json`, drafts, rename, trash, legacy migration; `normalize_pipeline`, `derive_linear_pipeline`, `validate_pipeline`. Imports nothing from orchestration at module level, so orchestration can read squad folders lazily. |
+| `logic_squad_memory.py` | `MemoryCards` (`memory_cards`): what a squad's memory modules (`pipeline.memories`) hold, in `library/squads/<id>/.memory-cards.json`, and which of it the connected box can read. LeadPattern fills and reads them during a run. |
 | `logic_prompt_starter.py` | The Prompt Starter the builder uses: the Lead prompt templates, saved choices and templates, the `## Available Tools` section a save writes, and prompt generation with a local model. |
 | `data/prompt_starter/` | Its templates and saved choices (data, not code). |
 

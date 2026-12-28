@@ -16,9 +16,10 @@ export async function request(path, body, method=body ? "POST" : "GET"){
     if (!data) throw new Error("Could not reach Conscientia. Start it with python server.py, then try again.")
     if (!response.ok) {
         const {detail} = data
+        const refuse = (text) => { throw Object.assign(new Error(text), {status: response.status}) }
         // FastAPI lists the fields it refused
-        if (Array.isArray(detail)) throw new Error(detail.map(({loc, msg}) => `${loc.slice(1).join(" ")}: ${msg}`).join("; "))
-        throw new Error(typeof detail === "string" ? detail : "Conscientia refused the request.")
+        if (Array.isArray(detail)) refuse(detail.map(({loc, msg}) => `${loc.slice(1).join(" ")}: ${msg}`).join("; "))
+        refuse(typeof detail === "string" ? detail : "Conscientia refused the request.")
     }
     return data
 }

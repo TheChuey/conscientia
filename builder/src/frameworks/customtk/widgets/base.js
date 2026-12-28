@@ -553,10 +553,10 @@ export class CustomTkBase extends Widget {
         if (index >= widgets.length) return null;
     
         const widget = widgets[index];
-        const widgetRef = widget.ref?.current;
-        if (!widgetRef) return null; // Ensure ref exists before accessing
-    
-        const { side = "top", expand = false, anchor } = widgetRef.getPackAttrs() || {};
+        if (!widget) return this.renderPackWidgetsRecursively(widgets, index + 1, lastSide, previousExpandValue);
+
+        // a widget that was just added has no ref until it is rendered here
+        const { side = "top", expand = false, anchor } = widget.ref?.current?.getPackAttrs() || widget.props.initialData?.packAttrs || {};
     
         // console.log("rerendering:", side, expand);
     

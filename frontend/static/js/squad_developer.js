@@ -1400,6 +1400,8 @@ export function renderSquadDeveloper(container, payload = null) {
           + 'Page Reader.',
         'fetch-and-parse-url': 'Put it after Run web searches or Web Searcher, or first when your request holds the '
           + 'addresses. The text of each page is saved in scratch/ and the next step gets the file paths.',
+        'clean-web-page': 'Put it right before the agent that should know the page, or first when your request holds the '
+          + 'address. The agent gets the text itself, up to 12,000 characters, and nothing is saved. Up to 5 pages are opened.',
         'parse-pdf-document': 'Put it after a step that gives PDF addresses, or first when your request holds one. Follow '
           + 'it with Number the passages before an agent picks. Scanned PDFs have no text to read.',
         'chunk-passages': 'Put it right before the agent that picks passages. Long text is cut down to at most 10 '

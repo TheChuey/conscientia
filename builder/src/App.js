@@ -22,6 +22,7 @@ import { FileUploadProvider, useFileUploadContext } from './contexts/fileUploadC
 import ConscientiaStepsContainer from './sidebar/conscientiaStepsContainer'
 import SquadDesigner from './squads/squadDesigner'
 import usePreview from './preview/usePreview'
+import useDesigns, { DEFAULT_NAME } from './designs/useDesigns'
 import { request } from './squads/api'
 import FrameWorks from './constants/frameworks'
 
@@ -43,6 +44,10 @@ import { Modal } from 'antd'
 
 const SAVED_SQUAD = "conscientia-squad"
 
+const widgetsOf = (framework) => framework === FrameWorks.TKINTER 
+									? [...TkinterWidgets, ...TkinterPluginWidgets] 
+									: [...CustomTkWidgets, ...CustomTkPluginWidgets]
+
 function App() {
 
 	/**
@@ -50,7 +55,7 @@ function App() {
 	*/
 	const canvasRef = useRef() 
 
-	const [projectName, setProjectName] = useState('untitled project')
+	const [projectName, setProjectName] = useState(DEFAULT_NAME)
 	const [UIFramework, setUIFramework] = useState(FrameWorks.CUSTOMTK) // Conscientia parts need customtk
 	
 	const [shownNotChromiumAlert, setShownNotChromiumAlert] = useState(false) // if the user isn't using a chromium based browser alerts the user
@@ -58,15 +63,16 @@ function App() {
     // const [uploadedAssets, setUploadedAssets] = useState([]) //  a global storage for assets, since redux can't store files(serialize files)
 
 	// third-party widgets (map, video, table, time picker) are listed after the standard ones
-	const [sidebarWidgets, setSidebarWidgets] = useState([...CustomTkWidgets, ...CustomTkPluginWidgets])
+	const [sidebarWidgets, setSidebarWidgets] = useState(widgetsOf(FrameWorks.CUSTOMTK))
 
 	const [view, setView] = useState("window") // "window" designs a GUI, "squad" designs a Conscientia squad
 	const [squads, setSquads] = useState([])
 	const [squadsError, setSquadsError] = useState("")
 	const [squadId, setSquadId] = useState(localStorage.getItem(SAVED_SQUAD))
 	const [squadChanged, setSquadChanged] = useState(false) // the squad on screen has unsaved changes
+	const [shownRun, setShownRun] = useState(null) // a past run to show on the drawing of its squad
 
-	const {uploadedAssets} = useFileUploadContext()
+	const {uploadedAssets, setUploadedAssets} = useFileUploadContext()
 
 	const loadSquads = useCallback(() => 
 		request("/squads").then(data => { setSquads(data.squads); setSquadsError("") })
@@ -97,6 +103,15 @@ function App() {
 			okButtonProps: {danger: true},
 			onOk: change
 		})
+	}
+
+	const showRun = (run) => {
+		const show = () => {
+			setView("squad")
+			setShownRun(run)
+		}
+		if (run.squad_id === squadId) show()
+		else handleSquadChange(run.squad_id, show)
 	}
 
 	const handleSquadSaved = async (id) => {
@@ -168,60 +183,24 @@ function App() {
 	]
 
 
-	useEffect(() => {
+	/**
+	 * adds an empty main window in the middle of the canvas
+	 */
+	const addMainWindow = (framework) => {
+		const {width, left, height, top} = canvasRef.current.getCanvasContainerBoundingRect()
+		const {initialSize} = TkMainWindow
 
-		if (!canvasRef)
-			return
+		canvasRef.current.createWidget(framework === FrameWorks.TKINTER ? TkMainWindow : CTkMainWindow, {
+			x: (width - left) / 2 - (initialSize.width - left) / 2, 
+			y: (height - top) / 2 - (initialSize.height - top) / 2
+		})
+	}
 
-		const canvasBoundingBox = canvasRef.current.getCanvasContainerBoundingRect()
-		const canvasCenterX = (canvasBoundingBox.width - canvasBoundingBox.left) / 2
-		const canvasCenterY = (canvasBoundingBox.height - canvasBoundingBox.top) / 2
-
-		// console.log("position: ", TkMainWindow.)
-		if (UIFramework === FrameWorks.TKINTER){
-
-			const widgetCenterX = (TkMainWindow.initialSize.width - canvasBoundingBox.left) / 2
-			const widgetCenterY = (TkMainWindow.initialSize.height - canvasBoundingBox.top) / 2
-
-			canvasRef?.current?.createWidget(TkMainWindow, {x: canvasCenterX - widgetCenterX, y: canvasCenterY - widgetCenterY}, ({id, widgetRef}) => {
-				
-				// center the widget when adding to canvas
-				if (!widgetRef.current){
-					return
-				}
-
-				const widgetBoundingBox = widgetRef.current?.getBoundingRect()
-				const widgetCenterX = (widgetBoundingBox.width - widgetBoundingBox.left) / 2
-				const widgetCenterY = (widgetBoundingBox.height - widgetBoundingBox.top) / 2
-
-
-				// widgetRef.current?.setPos(canvasCenterX-widgetCenterX, canvasCenterY-widgetCenterY)
-			})
-
-		}else if (UIFramework === FrameWorks.CUSTOMTK){
-
-			const widgetCenterX = (TkMainWindow.initialSize.width - canvasBoundingBox.left) / 2
-			const widgetCenterY = (TkMainWindow.initialSize.height - canvasBoundingBox.top) / 2
-
-
-			canvasRef?.current?.createWidget(CTkMainWindow, {x: canvasCenterX - widgetCenterX, y: canvasCenterY - widgetCenterY}, ({id, widgetRef}) => {
-
-				// center the widget when adding to canvas
-				if (!widgetRef.current){
-					return
-				}
-
-				const widgetBoundingBox = widgetRef.current?.getBoundingRect()
-				const widgetCenterX = (widgetBoundingBox.width - widgetBoundingBox.left) / 2
-				const widgetCenterY = (widgetBoundingBox.height - widgetBoundingBox.top) / 2
-
-
-				// widgetRef.current?.setPos(canvasCenterX-widgetCenterX, canvasCenterY-widgetCenterY)
-			})
-		}
-
-
-	}, [UIFramework, canvasRef])
+	// the window that the builder starts with
+	useEffect(() => { 
+		addMainWindow(UIFramework) 
+		// eslint-disable-next-line react-hooks/exhaustive-deps
+	}, [])
 
 	// const handleDragStart = (event) => {
 	// 	console.log("Drag start: ", event)
@@ -315,32 +294,33 @@ function App() {
 		return build(canvasRef.current.getWidgets(), canvasRef.current.widgetRefs, uploadedAssets)
 	})
 
-	const handleFrameworkChange = (framework) => {
-
-		if (framework === UIFramework) return
-
-		// canvasRef?.current?.closeToolBar()
-		canvasRef?.current?.clearSelections()
-		canvasRef?.current?.clearCanvas()
+	const showFramework = (framework) => {
 		setUIFramework(framework)
-		
-		if (framework === FrameWorks.TKINTER){
-			setSidebarWidgets([...TkinterWidgets, ...TkinterPluginWidgets])
-
-
-		}else if (framework === FrameWorks.CUSTOMTK){
-			setSidebarWidgets([...CustomTkWidgets, ...CustomTkPluginWidgets])
-		}
-
+		setSidebarWidgets(widgetsOf(framework))
 	}
+
+	const startWindow = (framework) => {
+		canvasRef.current.clearSelections()
+		canvasRef.current.clearCanvas()
+		showFramework(framework)
+		// the canvas has to be empty before the new window is added
+		setTimeout(() => addMainWindow(framework), 1)
+	}
+
+	const designs = useDesigns({
+		canvasRef, widgetsOf, showFramework, startWindow,
+		framework: UIFramework,
+		name: projectName, setName: setProjectName,
+		assets: uploadedAssets, setAssets: setUploadedAssets
+	})
 
 	return (
 		<div className="tw-w-full tw-h-[100vh] tw-flex tw-flex-col tw-bg-primaryBg">
 			<Header className="tw-h-[6vh]" onExportClick={handleCodeGen} preview={preview}
 					projectName={projectName} onProjectNameChange={setProjectName}
-					framework={UIFramework} onFrameworkChange={handleFrameworkChange}
+					framework={UIFramework} onFrameworkChange={designs.changeFramework} designs={designs}
 					view={view} onViewChange={setView}
-					squadMenu={{squads, squadId, onSquadChange: handleSquadChange, onOpenMenu: loadSquads, error: squadsError}}/>
+					squadMenu={{squads, squadId, onSquadChange: handleSquadChange, onOpenMenu: loadSquads, onShowRun: showRun, error: squadsError}}/>
 			
 			{/* <Modal title={"FrameWork Change"} open={isModalOpen} onClose={handleCancel}
                     okText={"Yes"}
@@ -352,7 +332,8 @@ function App() {
 			{/* both stay mounted, so switching keeps the window and the squad */}
 			<div className={view === "squad" ? "" : "tw-hidden"}>
 				<SquadDesigner squadId={squadId} squads={squads} onSaved={handleSquadSaved} onDeleted={handleSquadDeleted}
-								onDirtyChange={setSquadChanged} onSquadChange={handleSquadChange} />
+								onDirtyChange={setSquadChanged} onSquadChange={handleSquadChange}
+								shownRun={shownRun} onRunShown={() => setShownRun(null)} />
 			</div>
 
 			<WidgetContextProvider>

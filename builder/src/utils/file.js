@@ -15,3 +15,21 @@ export function getFileType(file){
     return "others"
 
 }
+
+
+/**
+ * @param {string | Blob} data
+ * @returns {Promise<string>}
+ */
+export const toBase64 = (data) => new Promise((resolve, reject) => {
+    const reader = new FileReader()
+    reader.onload = () => resolve(reader.result.split(",")[1] || "")
+    reader.onerror = () => reject(new Error("A file of the design could not be read."))
+    reader.readAsDataURL(new Blob([data]))
+})
+
+/**
+ * @param {string} text
+ * @returns {Uint8Array}
+ */
+export const fromBase64 = (text) => Uint8Array.from(atob(text), (char) => char.charCodeAt(0))

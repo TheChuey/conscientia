@@ -91,6 +91,10 @@ class OrchestrationResponse(BaseModel):
     execution_trace: List[TraceStep] = Field(default_factory=list)
 
 
+class RunsDelete(BaseModel):
+    run_ids: List[str] = Field(..., min_length=1, max_length=2000)
+
+
 @dataclass
 class CodeSquadRunContext:
     """Mutable state of one Code Development Squad run."""

@@ -32,6 +32,7 @@ from skill_verifier.interface_skill_verifier import router as skill_verifier_rou
 from tools.interface_tools import router as tools_router
 from agent_diagnostics.interface_agent_diagnostics import router as agent_diagnostics_router
 from project_launcher.interface_project_launcher import router as project_launcher_router
+from window_designs.interface_window_designs import router as window_designs_router
 # The Orchestration Engine's capabilities (artifacts, telemetry, ...) through its root interface.
 from orchestration_engine import interface as orchestration_engine
 
@@ -92,6 +93,7 @@ app.include_router(library_router)
 app.include_router(subagent_library_router)
 app.include_router(project_launcher_router)
 app.include_router(app_preview_router)
+app.include_router(window_designs_router)
 for engine_router in orchestration_engine.routers:
     app.include_router(engine_router)
 
@@ -164,6 +166,9 @@ def test_page():
 
 if __name__ == "__main__":
     import uvicorn
+
+    from builder_launcher.interface_builder_launcher import builder
+
     host = os.getenv("PROJECT_MANAGER_HOST", "127.0.0.1")
     port = int(os.getenv("PROJECT_MANAGER_PORT", "8000"))
     # Open streams (squad runs) are cut after 5 s on Ctrl+C instead of blocking shutdown.
@@ -171,5 +176,10 @@ if __name__ == "__main__":
     # uvicorn matches excluded folders as absolute paths.
     root = Path(__file__).resolve().parent
     skill_folders = [root / "library" / "skills" / "scripts-skills"]
-    uvicorn.run("server:app", host=host, port=port, reload=True, timeout_graceful_shutdown=5,
-                reload_excludes=[str(folder) for folder in skill_folders if folder.is_dir()] or None)
+    # The builder starts here, in the main process, so that a reload of the server leaves it running.
+    builder.start(f"http://{'127.0.0.1' if host == '0.0.0.0' else host}:{port}")
+    try:
+        uvicorn.run("server:app", host=host, port=port, reload=True, timeout_graceful_shutdown=5,
+                    reload_excludes=[str(folder) for folder in skill_folders if folder.is_dir()] or None)
+    finally:
+        builder.stop()

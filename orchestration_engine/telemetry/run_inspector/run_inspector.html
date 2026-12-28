@@ -19,6 +19,10 @@
           <p class="ri-run-meta" data-role="run-meta"></p>
           <button type="button" class="ri-btn ri-btn-sm" data-role="refresh">Refresh</button>
         </div>
+        <div class="ri-row">
+          <button type="button" class="ri-btn ri-btn-sm ri-btn-danger" data-role="delete-run" disabled>Delete run</button>
+          <button type="button" class="ri-btn ri-btn-sm ri-btn-danger" data-role="delete-all" disabled>Delete all runs</button>
+        </div>
       </div>
       <nav class="ri-left-body" data-role="timeline" aria-label="Run steps"></nav>
     </aside>
@@ -42,6 +46,16 @@
     </main>
   </div>
   <div class="ri-final" data-role="final" role="dialog" aria-label="Final answer" hidden></div>
+  <dialog class="ri-dialog" data-role="confirm" aria-labelledby="ri-confirm-title">
+    <form method="dialog">
+      <h2 id="ri-confirm-title" data-role="confirm-title"></h2>
+      <p>Results, events, model requests and scratchpad notes are deleted and can't be brought back. Files and artifacts are kept.</p>
+      <div class="ri-row">
+        <button class="ri-btn" value="cancel">Cancel</button>
+        <button class="ri-btn ri-btn-danger" value="delete">Delete</button>
+      </div>
+    </form>
+  </dialog>
   <script type="module" src="/run-inspector/static/js/run_inspector.js"></script>
 </body>
 </html>

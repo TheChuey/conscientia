@@ -64,8 +64,9 @@ BUILT_IN_STEP_CODE = {
 REPO_ROOT = Path(__file__).resolve().parent.parent
 from squads.logic_arrows import check_arrows, folder_problems
 from squads.logic_squad_folders import (
-    DEFINITION_FILE, derive_linear_pipeline, normalize_pipeline, squad_manager, validate_pipeline,
+    DEFINITION_FILE, MEMORIES_KEY, derive_linear_pipeline, normalize_pipeline, squad_manager, validate_pipeline,
 )
+from squads.logic_squad_memory import memory_cards
 from squads.schemas_squads import (
     ArrowCheckRequest, BlueprintValidation, FolderAgentDraft, SquadBlueprint, SquadFolderSave, SquadMember,
 )
@@ -609,6 +610,10 @@ class SquadArchitect:
                 folder.rmdir()
             raise
         removed_files = self._trash_removed_agents(squad_id, folder, removed)
+        try:
+            memory_cards.keep_only(squad_id, [module["id"] for module in pipeline.get(MEMORIES_KEY, [])])
+        except RuntimeError:
+            pass  # an unreadable file is left as it is; the module's panel says why
         squad_manager.delete_draft(squad_id)  # the unsaved work is now the saved squad
         return {**self.folder_detail(squad_id), "removed_files": removed_files}
 
@@ -759,12 +764,25 @@ class SquadArchitect:
             plan.append((kind, agent, local, exists, source))
         member_ids = [member.agent_id for member in draft.members]
         raw = draft.pipeline.model_dump() if draft.pipeline else derive_linear_pipeline(member_ids)
+        if draft.pipeline is None or MEMORIES_KEY not in draft.pipeline.model_fields_set:
+            self._keep_memories(folder.name, raw, {draft.lead.agent_id, *member_ids})
         pipeline = normalize_pipeline(raw)
         errors.extend(validate_pipeline(pipeline, draft.lead.agent_id, member_ids, micro_ids(folder.name),
                                         CONSCIENTIA_STEP_IDS))
         if errors:
             raise ValueError("; ".join(dict.fromkeys(errors)))
         return plan, pipeline
+
+    @staticmethod
+    def _keep_memories(squad_id: str, raw: dict[str, Any], boxes: set[str]) -> None:
+        """Carry the saved memory modules over to a save that says nothing about them, without their connections to boxes
+        the squad no longer has."""
+        saved = normalize_pipeline((squad_manager.read_definition(squad_id) or {}).get("pipeline"))
+        modules = saved.get(MEMORIES_KEY)
+        if modules:
+            raw[MEMORIES_KEY] = [{**module, "box": module["box"] if module["box"] in boxes else ""} for module in modules]
+            places = {module["id"]: saved["layout"][module["id"]] for module in modules if module["id"] in saved["layout"]}
+            raw["layout"] = {**places, **raw["layout"]}
 
     def _create_agent_file(self, kind: str, path: Path, agent: FolderAgentDraft) -> None:
         model = agent.model or self.DEFAULT_MODEL

@@ -57,9 +57,13 @@ def _clean(text: str) -> str:
     return re.sub(r"\n{3,}", "\n\n", "\n".join(lines)).strip()
 
 
+def is_html(text: str) -> bool:
+    return bool(re.search(r"<(?:!doctype|html|head|body|div|p|title|h\d|table)\b", text, re.IGNORECASE))
+
+
 def page_text(html: str) -> tuple[str, str]:
     """(title, readable text) of a page. Text that is not HTML is only tidied."""
-    if not re.search(r"<(?:!doctype|html|head|body|div|p|title|h\d|table)\b", html, re.IGNORECASE):
+    if not is_html(html):
         return "", _clean(html)
     title = text = ""
     for skipped in (SKIPPED, CODE):  # a page built entirely inside a form or header still gives its text

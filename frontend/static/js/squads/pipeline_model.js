@@ -332,6 +332,10 @@ export const CONSCIENTIA_STEPS = {
     name: 'Save web pages',
     role: 'Conscientia step: downloads web pages, takes the readable text out of each and saves it as a file in the scratch folder.',
   },
+  'clean-web-page': {
+    name: 'Clean web page',
+    role: 'Conscientia step: opens web pages, removes menus, ads and links, and passes on the content as tidy text with its headings, lists, dates and times.',
+  },
   'parse-pdf-document': {
     name: 'Read a PDF',
     role: 'Conscientia step: reads a PDF from the web or the workspace folder page by page and passes on its passages with their page numbers.',

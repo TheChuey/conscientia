@@ -27,6 +27,7 @@ const STEP_KINDS = {
   questionnaire: 'input', 'rag-retriever': 'input', 'save-file': 'output',
   'execute-search-queries': 'input',
   'fetch-and-parse-url': 'input',
+  'clean-web-page': 'input',
   'parse-pdf-document': 'input',
   'chunk-passages': 'input',
   'create-file': 'output',

@@ -1,7 +1,8 @@
-import { Select, Input, Button, Segmented, Tooltip } from "antd"
+import { Select, Button, Segmented, Tooltip } from "antd"
 import { DownloadOutlined, EyeOutlined, StopOutlined } from "@ant-design/icons"
 import FrameWorks from "../constants/frameworks"
 import AppearanceControls from "./appearanceControls"
+import DesignControls from "../designs/designControls"
 import SquadTester from "./squadTester"
 
 
@@ -17,7 +18,7 @@ const items = [
 ]
 
 
-function Header({projectName, onProjectNameChange, framework, onFrameworkChange,
+function Header({projectName, onProjectNameChange, designs, framework, onFrameworkChange,
                  onExportClick, preview, view, onViewChange, squadMenu, className=''}){
 
 
@@ -32,30 +33,17 @@ function Header({projectName, onProjectNameChange, framework, onFrameworkChange,
             </div>
             <div className="tw-ml-auto tw-flex tw-gap-2 tw-place-items-center tw-shrink-0 tw-whitespace-nowrap">
                 <AppearanceControls />
-                <button data-tally-open="mVDY7N" data-tally-layout="modal" data-tally-emoji-text="👋" 
-                    data-tally-emoji-animation="wave" className="tw-hidden 2xl:tw-block tw-p-1 tw-w-full tw-outline-none tw-bg-transparent tw-border-[1px] 
-                                    tw-border-gray-400 tw-rounded-md tw-no-underline tw-border-solid hover:tw-bg-[#9333EA]
-                                    hover:tw-text-white tw-duration-200
-                                    tw-text-black tw-text-center tw-px-4 tw-text-sm tw-cursor-pointer">
-                                        Get Updates
-                </button>
-                <Select
-                    // defaultValue={framework}
-                    value={framework}
-                    options={items}
-                    // onSelect={(key) => {console.log("value: ", key); onFrameworkChange(key); }}
-                    onChange={(key) => {onFrameworkChange(key)}}
-                    className="tw-min-w-[110px]"
-                />
-                <Input value={projectName} onChange={(e) => onProjectNameChange(e.target.value)} placeholder="project name" className="tw-w-[130px]"/>
-                {view === "window" && (preview.active 
-                    ? <Button danger icon={<StopOutlined />} onClick={preview.stop}>Stop preview</Button>
-                    : <Tooltip title="Run this design as a real window. It updates while you change the design.">
-                        <Button type="primary" icon={<EyeOutlined />} loading={preview.starting} onClick={preview.start}>Preview</Button>
-                    </Tooltip>)}
-                <Button icon={<DownloadOutlined />} onClick={onExportClick}>
-                    Export code
-                </Button>
+                {view === "window" && <>
+                    <Select value={framework} options={items} onChange={onFrameworkChange} disabled={designs.busy} aria-label="Framework"
+                            className="tw-min-w-[110px]" />
+                    <DesignControls designs={designs} name={projectName} onNameChange={onProjectNameChange} />
+                    {preview.active 
+                        ? <Button danger icon={<StopOutlined />} onClick={preview.stop}>Stop preview</Button>
+                        : <Tooltip title="Run this design as a real window. It updates while you change the design.">
+                            <Button type="primary" icon={<EyeOutlined />} loading={preview.starting} onClick={preview.start}>Preview</Button>
+                        </Tooltip>}
+                    <Button icon={<DownloadOutlined />} onClick={onExportClick}>Export code</Button>
+                </>}
             </div>
 
         </div>

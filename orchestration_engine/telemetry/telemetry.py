@@ -6,6 +6,7 @@ here, so a run survives a server restart or reload. Per run, in ``data/runs/<run
 - ``events.jsonl``: every event except streamed tokens, appended as it happens;
 - ``result.json``: the run's final result, written whole;
 - ``meta.json``: squad, pattern, status and times, for the run list;
+- ``start.json``: the whole request a queued run was started with, so it can be run again;
 - ``requests.jsonl``: what was sent to the model on each call. The first call of a turn is kept whole; a later
   call in the same turn keeps only the messages added since, plus the id it extends, so the record stays exact
   without repeating the conversation.
@@ -158,6 +159,39 @@ class TelemetrySuite:
                 for key in [key for key in self._chains if key[0] == run_id]:
                     self._chains.pop(key, None)
 
+    def record_queued(self, run_id: str, squad_id: str, request: dict[str, Any]) -> None:
+        """Archive a run that was accepted but may still have to wait for its turn, with its whole request."""
+        if not self.valid_run_id(run_id):
+            return
+        with self._lock:
+            folder = self._open_run(run_id)
+            self._write_json(folder / "start.json", plain(request))
+            self._update_meta(run_id, squad_id=squad_id, status="queued", queued_at=_now(),
+                              query=str(request.get("user_query") or "")[:300])
+
+    def read_start(self, run_id: str) -> dict[str, Any] | None:
+        """The request a run was queued with (None for a run that was never queued)."""
+        if not self.valid_run_id(run_id):
+            return None
+        try:
+            return json.loads((self._run_dir(run_id) / "start.json").read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError):
+            return None
+
+    def delete_run(self, run_id: str) -> bool:
+        """Delete one archived run's folder; False when there is none. The caller checks that it has ended."""
+        if not self.valid_run_id(run_id):
+            return False
+        with self._lock:
+            folder = self._run_dir(run_id)
+            if not folder.is_dir():
+                return False
+            shutil.rmtree(folder)
+            self._request_counts.pop(run_id, None)
+            for key in [key for key in self._chains if key[0] == run_id]:
+                self._chains.pop(key, None)
+            return True
+
     def record_result(self, run_id: str, result: dict[str, Any]) -> None:
         """Archive a run's final result (the same dict the run-results store keeps)."""
         if not self.valid_run_id(run_id):
@@ -198,7 +232,8 @@ class TelemetrySuite:
             return []
         found = [{"run_id": folder.name, **self._meta(folder.name)}
                  for folder in runs.iterdir() if folder.is_dir() and self.valid_run_id(folder.name)]
-        return sorted(found, key=lambda row: str(row.get("started_at") or row.get("updated_at") or ""),
+        return sorted(found, key=lambda row: str(row.get("queued_at") or row.get("started_at")
+                                                 or row.get("updated_at") or ""),
                       reverse=True)
 
     # --- exact model requests --------------------------------------------------------

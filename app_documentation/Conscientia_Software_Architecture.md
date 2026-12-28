@@ -94,7 +94,7 @@ Two lookups happen at call time on purpose:
 | Component | Files | Interface offers (beyond its routes) |
 | --- | --- | --- |
 | `core_engine` | interface, schemas, logic_core_engine, logic_context_window, logic_library_sources, README | `Agent`, `AgentProfile`, `agent_library`, `agent_management`, `apply_model_limits`, `model_catalog`, `tool_catalog`, `tool`, `serialized_ollama_chat`, session helpers, hooks, `context_window`, `library_sources` |
-| `orchestration` | interface, schemas, logic_orchestration, logic_manager (the Manager), README, LEAD_ORCHESTRATION.md, MANAGER_ORCHESTRATION.md, LESSONS_orchestration.md (+ `templates/`) | `squad_registry`, `run_service`, `run_results`, `LeadPattern`, `SequentialPattern`, `ManagerPattern`, `manager_definition`, `manager_runs`, `skills_host`, `micro_host`, `subagent_runner`, `telemetry_bus`, ... |
+| `orchestration` | interface, schemas, logic_orchestration, logic_manager (the Manager), logic_runs (the list of squad runs), README, LEAD_ORCHESTRATION.md, MANAGER_ORCHESTRATION.md, LESSONS_orchestration.md (+ `templates/`) | `squad_registry`, `run_service`, `run_results`, `LeadPattern`, `SequentialPattern`, `ManagerPattern`, `manager_definition`, `manager_runs`, `skills_host`, `micro_host`, `subagent_runner`, `telemetry_bus`, ... |
 | `squads` | interface (four routers), schemas, logic_squads, logic_squad_folders, logic_prompt_starter, README (+ `data/prompt_starter/`) | `squad_manager`, `squad_architect`, `normalize_pipeline`, `derive_linear_pipeline`, `validate_pipeline` |
 | `library` | interface, schemas, logic_library, README (+ the library data folders) | `library_catalog`, `subagent_catalog`, `all_sources`, `sync_libraries_on_startup` |
 | `micro_agents` | interface, schemas, logic, README, `micro_tools/` | definitions, prompts, micro tools, `run_micro` / `run_group` / `run_pair` |
@@ -111,7 +111,9 @@ Two lookups happen at call time on purpose:
 | `mcpServers` | interface, schemas, logic, README | `start`, `catalog_tools` |
 | `modelProfiles` | interface, schemas, logic, README | `model_profiles` |
 | `scratchpadMemory` | interface, schemas, logic, README | the four scratchpads, `available_scratchpad_pairs`, `match_scratchpad_entries` |
+| `builder_launcher` | interface, logic, README | `builder` (started and stopped by the main process of `server.py`; no routes) |
 | `app_preview` | interface, schemas, logic, README, `preview_runner.py` (runs as a separate process) | `app_preview` (closed by `server.py`; its routes serve the builder's Preview button) |
+| `window_designs` | interface, schemas, logic, README (its files are in `library/windows/`) | nothing beyond its routes: the builder's saved windows |
 | `path_change` | interface, schemas, logic, README (+ `paths.json`, the folder locations) | `app_paths` (no routes) |
 
 ## Orchestration Engine
