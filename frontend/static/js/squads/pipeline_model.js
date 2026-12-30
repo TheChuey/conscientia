@@ -18,7 +18,7 @@ const PLACEHOLDER = /\[([A-Z][A-Z0-9 _-]{0,63})\]/g;
 export const LIMIT_RANGES = {
   max_cycles: [1, 50], max_invalid_retries: [0, 5], lead_timeout_s: [10, 1800], run_timeout_s: [60, 21600],
 };
-export const NODE_RANGES = { max_calls: [1, 20], timeout_s: [10, 3600] };
+export const NODE_RANGES = { max_calls: [1, 20], timeout_s: [10, 3600], max_files: [1, 25], context_chars: [500, 100000] };
 
 export function toId(name) {
   return String(name || '').trim().toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 64);
@@ -69,7 +69,7 @@ function agentFromNode(agentId, node, fallbackName) {
 function newAgent(agentId, name) {
   return {
     agent_id: agentId, name, description: '', model: '', tools: [], prompt: '',
-    exists: false, inFolder: false, programmatic: false, max_calls: null, timeout_s: null,
+    exists: false, inFolder: false, programmatic: false, max_calls: null, timeout_s: null, max_files: null, context_chars: null,
     remindEveryTurn: false, toolReminder: '', requireToolCall: false, skills: [],
   };
 }
@@ -100,6 +100,8 @@ export function draftFromDetail(detail) {
   members.forEach(member => {
     member.max_calls = settings.get(member.agent_id)?.max_calls ?? null;
     member.timeout_s = settings.get(member.agent_id)?.timeout_s ?? null;
+    member.max_files = settings.get(member.agent_id)?.max_files ?? null;
+    member.context_chars = settings.get(member.agent_id)?.context_chars ?? null;
     // Where its files are: set in the squad designer, kept on save.
     member.folder = settings.get(member.agent_id)?.folder ?? null;
     member.tool_folders = settings.get(member.agent_id)?.tool_folders ?? null;
@@ -351,6 +353,10 @@ export const CONSCIENTIA_STEPS = {
   'read-and-inspect-file': {
     name: 'Read a file',
     role: 'Conscientia step: reads a text file, or only some of its lines, or only its size, line count and row count, and passes that on.',
+  },
+  'read-document': {
+    name: 'Read a document',
+    role: 'Conscientia step: reads every readable document in its own folder (or the files a step before it gave) in full and passes them on as formatted text, each file a labeled section with its metadata, so the next agent can read it by section. Reads text, PDF and Office files; images, video and other non-text files are skipped.',
   },
   'append-log-entry': {
     name: 'Add to a log',
@@ -808,6 +814,8 @@ export function savePayload(draft) {
         agent: member.agent_id,
         ...(Number.isInteger(member.max_calls) ? { max_calls: member.max_calls } : {}),
         ...(Number.isInteger(member.timeout_s) ? { timeout_s: member.timeout_s } : {}),
+        ...(Number.isInteger(member.max_files) ? { max_files: member.max_files } : {}),
+        ...(Number.isInteger(member.context_chars) ? { context_chars: member.context_chars } : {}),
         ...(member.folder ? { folder: member.folder } : {}),
         ...(member.tool_folders ? { tool_folders: member.tool_folders } : {}),
         ...(member.search_retry_micro ? { search_retry_micro: member.search_retry_micro } : {}),

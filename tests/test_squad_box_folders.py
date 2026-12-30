@@ -58,6 +58,20 @@ def test_the_pipeline_keeps_the_folders():
     assert any("folder" in error for error in errors)
 
 
+def test_the_pipeline_keeps_and_checks_the_read_document_file_limit():
+    node = {"agent": "read-document", "max_files": 10}
+    assert normalize_pipeline({"nodes": [node]})["nodes"] == [node]        # a box's "Max files to read" is kept
+    bad = validate_pipeline({"nodes": [{"agent": "x", "max_files": 99}], "edges": [["START", "x"], ["x", "FINISH"]]}, "", ["x"])
+    assert any("max_files" in error for error in bad)                     # out of the 1..25 range is rejected
+
+
+def test_the_pipeline_keeps_and_checks_the_context_chars_limit():
+    node = {"agent": "read-document", "context_chars": 20000}
+    assert normalize_pipeline({"nodes": [node]})["nodes"] == [node]        # a box's "Chars into next agent" is kept
+    bad = validate_pipeline({"nodes": [{"agent": "x", "context_chars": 10}], "edges": [["START", "x"], ["x", "FINISH"]]}, "", ["x"])
+    assert any("context_chars" in error for error in bad)                 # below the 500..100000 range is rejected
+
+
 def _check(nodes):
     return squad_architect.check_arrows(ArrowCheckRequest(
         members=["file-finder", "file-reader"], nodes=nodes,
@@ -77,6 +91,24 @@ def test_a_missing_folder_is_reported_on_its_box_and_the_arrow_into_it():
     reply = _check([{"agent": "file-finder", "folder": "/no/such/folder"}, {"agent": "file-reader"}])
     assert "not found" in reply["folder_problems"]["file-finder"][""]
     assert [arrow["level"] for arrow in reply["arrows"]] == ["break", "ok", "ok"]
+
+
+def test_a_read_document_box_warns_when_its_folder_holds_more_files_than_its_limit(tmp_path):
+    folder = tmp_path / "docs"
+    folder.mkdir()
+    for n in range(3):
+        (folder / f"f{n}.txt").write_text("body", encoding="utf-8")
+    (folder / "skip.png").write_bytes(b"not an image")               # a binary type is not counted
+
+    def warn(node):
+        return squad_architect.check_arrows(ArrowCheckRequest(
+            members=["read-document"], nodes=[{"agent": "read-document", "folder": str(folder), **node}],
+            edges=[("START", "read-document"), ("read-document", "FINISH")]))["folder_warnings"]
+
+    over = warn({"max_files": 2})                                     # 3 readable files, box reads 2
+    assert "3" in over["read-document"] and "2" in over["read-document"]
+    assert warn({}) == {}                                            # the default of 5 covers 3 files: no warning
+    assert warn({"max_files": 5}) == {}
 
 
 def test_a_part_can_be_tried_in_a_folder(folders, monkeypatch):

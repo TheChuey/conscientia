@@ -62,7 +62,7 @@ BUILT_IN_STEP_CODE = {
     "save-file": ("_save_file", "last_work", "report_file_name", "plain_text"),
 }
 REPO_ROOT = Path(__file__).resolve().parent.parent
-from squads.logic_arrows import check_arrows, folder_problems
+from squads.logic_arrows import check_arrows, folder_file_warnings, folder_problems
 from squads.logic_squad_folders import (
     DEFINITION_FILE, MEMORIES_KEY, derive_linear_pipeline, normalize_pipeline, squad_manager, validate_pipeline,
 )
@@ -457,6 +457,9 @@ class SquadArchitect:
         return [{"id": step_id, "name": name, "description": summary.removeprefix("Conscientia step: "),
                  "folder_use": "Saves the file in" if step_id == "save-file"
                  else getattr(conscientia_steps.get(step_id), "FOLDER_USE", ""),
+                 # How much of the step's output the next agent gets by default (3000 = the orchestrator's
+                 # LEAD_CAPS["latest"] when a step sets no CONTEXT_CHARS); the builder shows it and lets a box override it.
+                 "context_chars": getattr(conscientia_steps.get(step_id), "CONTEXT_CHARS", 3000),
                  **self._step_contracts(step_id)}
                 for step_id, (name, summary) in CONSCIENTIA_STEP_INFO.items()]
 
@@ -552,6 +555,7 @@ class SquadArchitect:
         folders = {node.agent: node for node in draft.nodes}
         return {"arrows": check_arrows(draft.edges, describe, folders),
                 "folder_problems": folder_problems(draft.nodes),
+                "folder_warnings": folder_file_warnings(draft.nodes),
                 "problems": validate_pipeline(pipeline, draft.lead, members, None, CONSCIENTIA_STEP_IDS)}
 
     def save_folder(self, squad_id: str, draft: SquadFolderSave) -> dict[str, Any]:

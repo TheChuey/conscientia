@@ -78,7 +78,7 @@ function SquadDesigner({squadId, squads, onSaved, onDeleted, onDirtyChange, onSq
     const [catalog, setCatalog] = useState(EMPTY_CATALOG)
     const [squad, setSquad] = useState(null)
     const [dirty, setDirty] = useState(false)
-    const [check, setCheck] = useState({arrows: [], problems: [], folder_problems: {}})
+    const [check, setCheck] = useState({arrows: [], problems: [], folder_problems: {}, folder_warnings: {}})
     const [selected, setSelected] = useState(null)
     const [dialog, setDialog] = useState(null)
     const [query, setQuery] = useState("")
@@ -382,7 +382,7 @@ function SquadDesigner({squadId, squads, onSaved, onDeleted, onDirtyChange, onSq
                                 check={check.arrows.find(({from, to}) => from === selected.from && to === selected.to)} />
         if (selected?.type === "node")
             return <NodePanel node={squad.members[selected.id]} squad={squad} checks={check.arrows} items={items} knowledgeBranch={squad.knowledgeBranch} payload={payload} tab={selected.tab} onTabChange={openTab}
-                                folderUse={folderUseOf(squad.members[selected.id])} folderProblems={check.folder_problems[selected.id]}
+                                folderUse={folderUseOf(squad.members[selected.id])} folderProblems={check.folder_problems[selected.id]} folderWarning={check.folder_warnings?.[selected.id]}
                                 prompt={catalog.parts.find(({id}) => id === selected.id)?.prompt} onLook={setLooking} tools={catalog.tools} onRemove={remove}
                                 onChange={(update) => changeMember(selected.id, update)} />
         const module = selected?.type === "memory" && squad.memories.find(({id}) => id === selected.id)

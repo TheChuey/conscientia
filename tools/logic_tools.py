@@ -12,6 +12,7 @@ import inspect
 import json
 import re
 import sys
+from datetime import datetime
 from difflib import SequenceMatcher
 from pathlib import Path
 from typing import Callable
@@ -180,6 +181,10 @@ class WorkspaceFileTools:
                     "encrypted, damaged, unsupported, or image-only. Try an unprotected, "
                     "text-searchable PDF or another supported document."
                 ) from exc
+            try:  # best-effort page/slide count for metadata; never fatal across Docling versions
+                source["pages"] = len(getattr(result.document, "pages", None) or [])
+            except Exception:
+                source["pages"] = 0
             if not content or not content.strip():
                 raise ValueError(
                     f"Docling found no extractable text in '{path}'. It may be image-only, "
@@ -1109,3 +1114,69 @@ def write_file(path: str, content: str) -> str:
     except Exception as exc:
         raise RuntimeError(f"Could not write '{path}': {exc}") from exc
     return json.dumps(result, ensure_ascii=False, indent=2)
+
+
+# --- Full-document reader (shared by the read_document tool and the read-document pipeline step) ----
+
+_DOC_TYPE_LABELS = {
+    ".txt": "Text (.txt)", ".md": "Markdown (.md)", ".csv": "CSV (.csv)", ".json": "JSON (.json)",
+    ".htm": "HTML (.htm)", ".html": "HTML (.html)", ".py": "Python (.py)", ".js": "JavaScript (.js)",
+    ".css": "CSS (.css)", ".pdf": "PDF (.pdf)", ".docx": "Word document (.docx)",
+    ".pptx": "PowerPoint (.pptx)", ".odt": "OpenDocument text (.odt)",
+}
+
+
+def _doc_type_label(suffix: str) -> str:
+    """A human label for a file's type, from its extension."""
+    suffix = (suffix or "").lower()
+    if suffix in _DOC_TYPE_LABELS:
+        return _DOC_TYPE_LABELS[suffix]
+    return f"{suffix.lstrip('.').upper()} ({suffix})" if suffix else "File"
+
+
+def read_document_block(path: str) -> str:
+    """Return one formatted block for a single local document: a header with the file's name, type, size,
+    modified date, word count and (when known) page/slide count, then '--- CONTENT ---' and the full
+    extracted text with the document's own headings kept as sections.
+
+    Text files pass through as-is; PDF, DOCX, PPTX and ODT are text-extracted with Docling. The path is
+    resolved through the active file-manager folder, so a squad box's folder (or a tool folder) applies.
+    """
+    source, content = workspace_files.read_document(path)
+    resolved = source["resolved_path"]
+    relative = source.get("path") or resolved.name
+    suffix = resolved.suffix.lower()
+    size_bytes = int(source.get("size_bytes") or 0)
+    size_text = f"{round(size_bytes / 1024)} KB" if size_bytes >= 1024 else f"{size_bytes} bytes"
+    try:
+        modified = datetime.fromtimestamp(resolved.stat().st_mtime).strftime("%Y-%m-%d %H:%M")
+    except OSError:
+        modified = "unknown"
+    counts = f"Words: {len(content.split())}"
+    pages = int(source.get("pages") or 0)
+    if pages:
+        counts += f"    {'Slides' if suffix == '.pptx' else 'Pages'}: {pages}"
+    meta = [f"Type: {_doc_type_label(suffix)}", f"Size: {size_text}    Modified: {modified}", counts,
+            f"Source: {relative}"]
+    return (f"=== FILE: {resolved.name} ===\n" + "\n".join(meta)
+            + f"\n\n--- CONTENT ---\n{content}\n\n=== END {resolved.name} ===")
+
+
+@tool(provider="tools")
+@in_own_folder
+def read_document(path: str) -> str:
+    """Read one local document in full and return it as formatted text for the next agent to read.
+
+    Handles text files (.txt, .md, .csv, .json, …) and, via Docling, PDF, Word (.docx) and PowerPoint
+    (.pptx) files. The result starts with a header — the file's name, type, size, modified date, word count
+    and (when known) page or slide count — then a line '--- CONTENT ---' and the full text, with the
+    document's own headings kept as sections. When a folder holds several files, call map_files first to see
+    them, then call read_document with the path of the one you want to open. The path is relative to the
+    workspace (or the box's) folder.
+    """
+    if not path or not path.strip():
+        raise ValueError("A file path is required.")
+    try:
+        return read_document_block(path)
+    except Exception as exc:
+        raise RuntimeError(f"Could not read '{path}': {exc}") from exc

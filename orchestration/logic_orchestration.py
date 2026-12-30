@@ -5526,6 +5526,7 @@ class LeadPattern(BasePattern):
             work_label=f"{work['id']} ({work['agent']})" if work else "",
             tool_results=tool_results(state.run.trace_id),
             input_contract=kind, data=data, passages=LeadPattern.last_passages(state),
+            max_files=int(state.nodes.get(task["agent"], {}).get("max_files") or 0),
         )
 
     @staticmethod
@@ -5533,7 +5534,7 @@ class LeadPattern(BasePattern):
         """What the steps can use of Conscientia: the box's folder, web search and pages, PDFs and the knowledge
         branch. Called inside the box's own folder."""
         from file_manager.interface_file_manager import file_backend
-        from tools.interface_tools import web_documents
+        from tools.interface_tools import read_document_block, web_documents
 
         def search(query: str) -> list[dict[str, Any]]:
             args = {"search_term": query, "search": "general", "max_results": "6"}
@@ -5551,7 +5552,7 @@ class LeadPattern(BasePattern):
         return conscientia_steps.StepServices(
             workspace=str(file_backend.workspace_root()), run_id=state.run.trace_id, search=search,
             fetch=web_documents().fetch_document, article=web_documents().article_text,
-            pdf_pages=web_documents().pdf_raw_pages, index=index)
+            pdf_pages=web_documents().pdf_raw_pages, index=index, read_document=read_document_block)
 
     def _run_conscientia_step(self, state: _LeadState, task: dict[str, Any]) -> tuple[str | None, Exception | None]:
         """Run a step from conscientia_steps/ (plain Python, no model): a failed StepOutput fails the task;
@@ -5666,8 +5667,10 @@ class LeadPattern(BasePattern):
             sections.append(merged)
         elif previous:
             shown = state.results.get(previous["id"])
-            # A step whose text is meant to be read whole (Clean web page) says how much of it the member gets.
-            cap = getattr(conscientia_steps.get(previous["agent"]), "CONTEXT_CHARS", LEAD_CAPS["latest"])
+            # How much of the previous box's output the member sees: its box's "Chars into next agent" field, else the
+            # step's own CONTEXT_CHARS (Clean web page reads whole), else the usual limit.
+            cap = (state.nodes.get(previous["agent"], {}).get("context_chars")
+                   or getattr(conscientia_steps.get(previous["agent"]), "CONTEXT_CHARS", LEAD_CAPS["latest"]))
             sections.append((f"Input from the previous step ({previous['id']}, {previous['agent']}):",
                              _lead_cap(shown, cap)
                              + LeadPattern.rest_line(state, task, shown, state.result_artifacts.get(previous["id"]), cap)))

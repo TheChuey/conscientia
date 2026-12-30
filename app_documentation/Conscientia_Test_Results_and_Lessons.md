@@ -733,3 +733,23 @@ Most runs use `qwen2.5-coder:14b`. These lessons are about how such a model beha
       discovery agent's rounds — the fix there was to make the work equally cheap and code-assembled (lesson 37).
     - **Status:** observation (2026-12-19); validates the require-tool-call retry (lesson 33's "more than one
       correction") and the code-assembly pattern (lessons 27, 32, 37). No change needed.
+
+41. **An input step's text is for the next node, not for the final answer; a step wired to FINISH is summarized away.**
+    - **Seen in:** a TEST-squad run (2026-12-29) wired `START → read-document → FINISH` over the box's documents
+      folder. The new `read-document` step read five files in full and emitted their whole text as its output, but
+      nothing consumed it. In a Lead run a step's text reaches the result only through the Lead's consolidation,
+      which caps each task result at `LEAD_CAPS["final_each"]` (~3000 characters) and hands that capped text to the
+      local Lead model to rewrite. So the final answer showed the step's status line ("Read 5 files in full") and
+      almost none of the content: the files looked "only partly read," and most of them were not shown at all.
+    - **Lesson:** a Conscientia step of kind *input* (or any transform) produces its `text` for the **next** node's
+      context — the way `clean-web-page` feeds the Summary Agent — not as a standalone deliverable. A producing step
+      drawn straight to FINISH has its output truncated and re-summarized by the Lead during consolidation, so full
+      contents vanish and a small Lead model tends to echo the status line. To keep or use a step's full output, give
+      it a consumer: send it to a **Create a file** step, which writes the text word for word with no model and no cap
+      (`conscientia_steps/steps/create_file_step.py`), when the goal is to *keep/see* every file; or to a
+      writer/summary agent, which receives the full text in its context (bounded by the agent's `num_ctx`, not the
+      ~3000-char consolidation cap), when a model should *work from* it. Companion to lesson 39 (know what each step
+      emits and what the next agent must reason from) and lesson 3 (a result that must survive must be earned on the
+      path to FINISH, not assumed).
+    - **Status:** addressed by wiring, no code change: the supported shapes are `read-document → Create a file →
+      FINISH` and `read-document → writer agent → …`. The step reads correctly; only its placement was wrong.

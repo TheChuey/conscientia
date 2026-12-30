@@ -150,7 +150,7 @@ const LastTest = ({values}) => values.length > 0 &&
 /**
  * one box of the squad: its prompt or code, its parameters and what it returns
  */
-function NodePanel({node, squad, checks, items, knowledgeBranch, folderUse, folderProblems, prompt, tools, payload, tab, onTabChange, onChange, onLook, onRemove}){
+function NodePanel({node, squad, checks, items, knowledgeBranch, folderUse, folderProblems, folderWarning, prompt, tools, payload, tab, onTabChange, onChange, onLook, onRemove}){
 
     const {id, kind, settings} = node
     const last = lastExchange(payload, id)
@@ -201,14 +201,30 @@ function NodePanel({node, squad, checks, items, knowledgeBranch, folderUse, fold
                 <Tabs size="small" activeKey={tab || first} onChange={onTabChange} 
                         items={[page(first, first === "code" ? "Code" : "Prompt"), page("in", "In"), page("out", "Out")]} />}
 
-            {folderUse.uses.length > 0 && 
-                <FolderFields settings={settings} {...folderUse} problems={folderProblems} 
+            {folderUse.uses.length > 0 &&
+                <FolderFields settings={settings} {...folderUse} problems={folderProblems}
                                 onChange={(update) => onChange({settings: {...settings, ...update}})} />}
 
+            {id === "read-document" &&
+                <Field label="Most files to read">
+                    <InputNumber min={1} max={25} value={settings.max_files ?? 5}
+                                    onChange={(max_files) => onChange({settings: {...settings, max_files: max_files ?? 5}})} />
+                </Field>}
+
+            {folderWarning &&
+                <div role="status" className="tw-text-sm tw-text-orange-700 tw-break-words">{folderWarning}</div>}
+
             <Field label="Most runs">
-                <InputNumber min={1} max={20} value={settings.max_calls ?? 3} 
+                <InputNumber min={1} max={20} value={settings.max_calls ?? 3}
                                 onChange={(max_calls) => onChange({settings: {...settings, max_calls: max_calls ?? 3}})} />
             </Field>
+
+            {kind === "step" &&
+                <Field label="Chars into next agent's context">
+                    <InputNumber min={500} max={100000} step={500} value={settings.context_chars ?? node.contextDefault ?? 3000}
+                                    onChange={(v) => onChange({settings: {...settings, context_chars: v ?? node.contextDefault}})} />
+                    <span className="tw-text-xs tw-text-gray-600">How much of this step's output the next agent is shown, to measure its context. Default {node.contextDefault ?? 3000}.</span>
+                </Field>}
 
             {kind === "part" && <PartTest key={id} part={node} folder={settings.folder} knowledgeBranch={knowledgeBranch} />}
 

@@ -68,6 +68,7 @@ class StepServices:
     # content as Markdown, {"site"} when the page names it)
     pdf_pages: Callable[[bytes], tuple[str, list[str]]] | None = None  # a PDF's bytes -> (title, the text of each page)
     index: Callable[[str, str], str] | None = None                     # (title, text) -> the document's id
+    read_document: Callable[[str], str] | None = None                  # workspace path -> one formatted file block (full text + metadata)
 
 
 class ToolResult(NamedTuple):
@@ -91,6 +92,7 @@ class StepInput:
     input_contract: str = ""  # what ``data`` holds: one of CONTRACTS. A step refuses a kind it does not take
     data: tuple[dict[str, Any], ...] = ()      # the records of the member before it, for example {"url", "title"}
     passages: tuple[dict[str, Any], ...] = ()  # the numbered passages an agent last picked from
+    max_files: int = 0      # this box's file limit, from its pipeline node (0: the step's own default)
     services: StepServices = field(default_factory=StepServices)
 
 
