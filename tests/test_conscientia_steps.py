@@ -449,7 +449,7 @@ def test_an_agent_gets_the_cleaned_page_in_its_prompt(folder, monkeypatch):
     assert 12_000 < len(given) < 13_000    # not cut at the 3,000 characters other results get
 
 
-@pytest.mark.parametrize("settings, limit", [({}, 20_000), ({"context_chars": 5000}, 5000)])
+@pytest.mark.parametrize("settings, limit", [({}, 8000), ({"context_chars": 5000}, 5000)])
 def test_an_agent_gets_the_documents_up_to_the_limit_and_the_handoff_says_so(folder, monkeypatch, settings, limit):
     handoffs, post = [], lo.squad_scratchpad.post
     monkeypatch.setattr(lo.squad_scratchpad, "post", lambda *args, **kwargs: (
