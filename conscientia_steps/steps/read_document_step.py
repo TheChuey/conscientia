@@ -27,7 +27,7 @@ ROLE = ("Conscientia step: reads in full the documents in its own folder (the 'R
 SUMMARY = ("Conscientia step: reads every readable document in its folder (or the files a step before it gave) in full "
            "and passes them on as formatted text, each file a labeled section with its metadata.")
 DEFAULT_MAX_FILES = 5
-CONTEXT_CHARS = 20_000  # the next agent is given this much of the text, unless its box says otherwise
+CONTEXT_CHARS = 8_000  # the next agent is given this much of the text, unless its box says otherwise
 CAP_RANGE = (1, 25)  # how many files one box may read: its "Max files to read" field (node max_files), else the default
 
 # Extensions ``read_document`` cannot turn into text: skipped when reading a whole folder, so a mixed folder
