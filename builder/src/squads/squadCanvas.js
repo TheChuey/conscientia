@@ -245,11 +245,11 @@ function SquadCanvas({squad, memory, buffered, checks, payload, taskStatus, sele
     const arrows = [...squad.edges, ...bufferArrows(squad.buffers)].map(([from, to]) => {
         const found = checksOf(squad, checks, {from, to})
         const check = ["break", "check", "ok"].map(level => found.find(arrow => arrow.level === level)).find(Boolean)
-        const flags = flagsFor(payload, {from, to}).length
+        const flags = flagsFor(payload, {from, to}, squad.buffers).length
         return {
             from, to, check, flags,
             level: LEVELS[check?.level || "unknown"],
-            runs: to === FINISH ? 0 : exchangesFor(payload, {from, to}).length,
+            runs: to === FINISH ? 0 : exchangesFor(payload, {from, to}, squad.buffers).length,
             labelWidth: (from === to ? 7 : labelOf(from, check).length) * 7 + (flags ? 120 : 45)
         }
     })

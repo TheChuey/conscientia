@@ -464,8 +464,8 @@ function SquadDesigner({squadId, squads, onSaved, onDeleted, onDirtyChange, onSq
     const settings = () => {
         const buffer = squad.buffers.find(({id}) => [selected?.id, selected?.from, selected?.to].includes(id))
         if (buffer)
-            return <BufferPanel key={buffer.id} buffer={buffer} squad={squad} buffered={buffered} checks={check.arrows} arrow={selected.type === "arrow" ? selected : null} 
-                                refuses={bufferRefuses} tab={selected.tab} onTabChange={(tab) => setSelected({type: "buffer", id: buffer.id, tab})} onRemove={remove} 
+            return <BufferPanel key={buffer.id} buffer={buffer} squad={squad} buffered={buffered} payload={payload} checks={check.arrows} arrow={selected.type === "arrow" ? selected : null} 
+                                refuses={bufferRefuses} tab={selected.tab} onTabChange={(tab) => setSelected({...selected, tab})} onRemove={remove} 
                                 onChange={(update) => changeBuffer(buffer.id, update)} />
         if (selected?.type === "arrow" || selected?.type === "lead-line")
             return <ArrowPanel squad={squad} arrow={selected} payload={payload} finalAnswer={squadRun.result?.final_answer} onRemove={remove}

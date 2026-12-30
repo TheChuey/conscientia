@@ -75,6 +75,8 @@ To run the builder on its own, run `npm install` once in this folder, then `npm 
   list and opens the sections it needs, or a share of each section. If it opens none, it is asked again with a share of each.
 - **Held** shows the sections. Read, download, save and delete them there. The next run replaces the sections that are not saved.
   Later runs use the saved ones too.
+- **Last test** shows what each box after the buffer really got: the list or the text, and the sections an agent opened under
+  **Tool calls**.
 - The sections are in `.buffers.json` in the squad's folder. They are not in git. Removing a buffer deletes them when you save.
 - Click an arrow to see what goes in and out. Green works, orange is not guarded, red will break.
 - After a test run each arrow also shows the real data. **To check** marks numbers, addresses, file names and quotes that are in

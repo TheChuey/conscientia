@@ -328,10 +328,15 @@ export const nodeName = (squad, id) =>
     id === START || id === FINISH ? id : isModule(id) || isBuffer(id) ? [...squad.memories, ...squad.buffers].find(box => box.id === id)?.name : squad.members[id]?.name || (id === squad.lead.id ? squad.lead.name : id)
 
 /**
- * the records of a test run that belong to one arrow, or to the Lead's line to one member
+ * the records of a test run that belong to one arrow, or to the Lead's line to one member. An arrow of a buffer has the 
+ * records of every box that got data through it.
  */
-export const exchangesFor = (payload, {from, to}) => 
-    (payload?.exchanges || []).filter(exchange => exchange.to === to && (from === LEAD || exchange.from === from))
+export function exchangesFor(payload, {from, to}, buffers=[]){
+    const buffer = buffers.find(({id}) => id === from || id === to)
+    const sources = buffer?.id === from ? buffer.from : [from]
+    const targets = buffer?.id === to ? buffer.to : [to]
+    return (payload?.exchanges || []).filter(exchange => targets.includes(exchange.to) && (from === LEAD || sources.includes(exchange.from)))
+}
 
 /**
  * the last task of a test run that a member did
@@ -341,7 +346,7 @@ export const lastExchange = (payload, id) => exchangesFor(payload, {from: LEAD, 
 /**
  * @returns {string[]} - what a test run said on an arrow without having it from any data
  */
-export function flagsFor(payload, arrow){
+export function flagsFor(payload, arrow, buffers){
     if (arrow.to === FINISH) return payload?.position === arrow.from ? payload.final_unbacked || [] : []
-    return exchangesFor(payload, arrow).flatMap(({task_unbacked, unbacked}) => [...task_unbacked, ...unbacked])
+    return exchangesFor(payload, arrow, buffers).flatMap(({task_unbacked, unbacked}) => [...task_unbacked, ...unbacked])
 }

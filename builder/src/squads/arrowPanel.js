@@ -25,7 +25,7 @@ const Unbacked = ({facts, children}) => facts.length > 0 &&
 /**
  * what one task of a test run was given and what it returned
  */
-function Exchange({squad, exchange}){
+export function Exchange({squad, exchange}){
 
     const {task_id, status, error, task, inputs, calls, replies, records, returned, task_unbacked, unbacked, data_from, folder} = exchange
 

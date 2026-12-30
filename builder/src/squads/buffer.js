@@ -4,9 +4,10 @@ import { Button, Input, InputNumber, Popconfirm, Segmented, Select, Tabs, Tag } 
 import { DeleteOutlined, DownloadOutlined, SaveFilled, SaveOutlined } from "@ant-design/icons"
 
 import { request } from "./api"
+import { Exchange } from "./arrowPanel"
 import { dataLabel } from "./guide"
 import { LEVELS } from "./levels"
-import { BUFFER_LIMIT, FINISH, checksOf, nodeName, slug } from "./model"
+import { BUFFER_LIMIT, FINISH, checksOf, exchangesFor, nodeName, slug } from "./model"
 import { Field } from "./nodePanel"
 import { Data } from "./values"
 
@@ -207,15 +208,26 @@ function Links({buffer, squad, checks, arrow, refuses, onChange}){
 /**
  * one buffer, or one of its arrows
  */
-function BufferPanel({buffer, squad, buffered, checks, arrow, refuses, tab, onTabChange, onChange, onRemove}){
+function BufferPanel({buffer, squad, buffered, payload, checks, arrow, refuses, tab, onTabChange, onChange, onRemove}){
+
+    // for the buffer itself: every box that got data from it
+    const given = arrow ? exchangesFor(payload, arrow, [buffer]) : buffer.to.flatMap(to => exchangesFor(payload, {from: buffer.id, to}, [buffer]))
+
     return (
         <div className="tw-flex tw-flex-col tw-gap-2" data-buffer-panel>
             <Field label="Buffer">
                 <Input value={buffer.name} maxLength={40} aria-label="Name of the buffer" onChange={(e) => onChange({name: e.target.value})} />
             </Field>
-            <Tabs size="small" activeKey={tab || (arrow ? "links" : "held")} onChange={onTabChange} items={[
+            <Tabs size="small" activeKey={tab || (arrow ? (given.length > 0 ? "given" : "links") : "held")} onChange={onTabChange} items={[
                 {key: "held", label: bufferHolding(buffered.sectionsOf(buffer.id)), children: <Held buffer={buffer} buffered={buffered} />},
-                {key: "links", label: "Settings", children: <Links buffer={buffer} squad={squad} checks={checks} arrow={arrow} refuses={refuses} onChange={onChange} />}
+                {key: "links", label: "Settings", children: <Links buffer={buffer} squad={squad} checks={checks} arrow={arrow} refuses={refuses} onChange={onChange} />},
+                {key: "given", label: "Last test", children: given.length > 0
+                    ? <div className="tw-flex tw-flex-col tw-gap-3">{given.map(exchange => (
+                        <div key={exchange.task_id}>
+                            <b className="tw-text-sm">Given to {nodeName(squad, exchange.to)}</b>
+                            <Exchange squad={squad} exchange={exchange} />
+                        </div>))}</div>
+                    : <div className="tw-text-sm tw-text-gray-600">{payload ? "No box got data from this buffer in the last test." : "Test the squad to see what the next box gets."}</div>}
             ]} />
             <Button danger onClick={onRemove}>{arrow ? "Remove arrow" : "Remove from squad"}</Button>
         </div>
