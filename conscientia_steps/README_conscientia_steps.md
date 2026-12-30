@@ -25,6 +25,7 @@ This component checks what models produce, using plain Python. Other components 
 | `chunk-passages` | Number the passages | `text` | `passages` | input |
 | `create-file` | Create a file | `text` | `file_path` | output |
 | `read-and-inspect-file` | Read a file | `file_path` | `text` | input |
+| `read-document` | Read a document | `file_path` | `text` | input |
 | `append-log-entry` | Add to a log | `note` | `file_path` | output |
 | `archive-delete-file` | Clean up files | `file_path` | `label` | output |
 | `knowledge-index` | Add to knowledge | `passages` | `document_id` | output |
@@ -124,9 +125,9 @@ The builder's **View Python code** button shows the step's module and every pack
 A step can also carry a **per-box numeric setting**: add the key to `NODE_LIMITS` (`squads/logic_squad_folders.py`)
 and to `PipelineNodeDraft`, then render it in the builder's node panel. **Read a document** (`read-document`) is the
 worked example: with no file path it reads every readable document in its box's "Reads documents from" folder in full
-(skipping images, video and other binaries) up to its **Most files to read** limit (node `max_files`, default 5,
+(skipping images, video, other binaries and system files) up to its **Most files to read** limit (node `max_files`, default 5,
 max 25), and hands the next node their text as labelled sections with each file's metadata. The builder warns, as you
-draw, when the chosen folder holds more files than the limit. Because its output can be large, send it to a following
+draw, when the chosen folder holds more files than the limit. The next agent gets up to 20,000 characters of it. Because its output can be larger, send it to a following
 **Create a file** step to keep every document whole (word for word, no cap), or raise the reader box's
 **Chars into next agent's context** (`context_chars`) to feed more of it into an agent.
 

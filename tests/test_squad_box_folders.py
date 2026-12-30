@@ -72,6 +72,12 @@ def test_the_pipeline_keeps_and_checks_the_context_chars_limit():
     assert any("context_chars" in error for error in bad)                 # below the 500..100000 range is rejected
 
 
+def test_a_saved_squad_shows_each_steps_own_context_limit(tmp_path):
+    shown = {step: squad_architect._folder_node(tmp_path, step)["context_chars"]
+             for step in ("read-document", "clean-web-page", "create-file")}
+    assert shown == {"read-document": 20_000, "clean-web-page": 12_000, "create-file": 3000}
+
+
 def _check(nodes):
     return squad_architect.check_arrows(ArrowCheckRequest(
         members=["file-finder", "file-reader"], nodes=nodes,

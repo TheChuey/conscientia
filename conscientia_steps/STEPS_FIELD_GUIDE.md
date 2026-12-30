@@ -49,7 +49,8 @@ receives `work_text` = the latest result so far; a **before** step runs when the
 produces the material, a **after** step runs on the agent's output.
 
 - **Input steps run BEFORE the agent**: `questionnaire`, `rag-retriever`, `execute-search-queries`,
-  `fetch-and-parse-url`, `clean-web-page`, `parse-pdf-document`, `read-and-inspect-file`, `chunk-passages`.
+  `fetch-and-parse-url`, `clean-web-page`, `parse-pdf-document`, `read-and-inspect-file`, `read-document`,
+  `chunk-passages`.
 - **Rewrite and output steps run AFTER the agent**: `check-evidence`, `assemble-deliverable`, `create-file`,
   `knowledge-index`, `append-log-entry`, `archive-delete-file`, `save-file`.
 - **`contract-validator` goes between any two boxes.**
@@ -98,6 +99,7 @@ No step uses the LLM.
 | **chunk-passages** | input | text → passages | Cuts text into a numbered list of passages (1 to 10, each with a to j) that an agent can pick from. When the text is long, the passages closest to the request stay. |
 | **create-file** | output | text → file_path | Writes the latest text, word for word, to the file named in the task. An existing file is only replaced when the task says so. |
 | **read-and-inspect-file** | input | file_path → text | Reads a text file, or only some of its lines, or only its size, line count and row count, and passes that on. |
+| **read-document** | input | file_path → text | Reads the documents in its folder, or the files the step before it gave, in full: text, PDF, Word, PowerPoint and Excel. The next agent gets up to 20,000 characters of it. |
 | **append-log-entry** | output | note → file_path | Adds the Lead's note as one dated line at the end of a log file, and never changes older lines. |
 | **archive-delete-file** | output | file_path → label | Moves files to the archive folder, or deletes them when they are scratch files. Other files can't be deleted. |
 | **knowledge-index** | output | passages → document_id | Adds the latest passages, text or files to the squad's knowledge branch, one document for each source, so later runs can search them. |
@@ -115,6 +117,7 @@ No step uses the LLM.
 | execute-search-queries | the search strings, one on each line |
 | create-file | `path: reports/tea.md`, `overwrite: yes` |
 | read-and-inspect-file | `path: notes.md`, `lines: 10-40`, `show: info` |
+| read-document | `path: report.docx`, one line for each file; `files: 10` |
 | append-log-entry | the note itself; `path: logs/other.txt` |
 | archive-delete-file | `files: scratch` or `path: <file>`; `action: delete` (scratch files only) |
 | parse-pdf-document | `path: report.pdf` for a PDF in the workspace folder |

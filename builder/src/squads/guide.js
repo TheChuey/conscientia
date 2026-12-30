@@ -55,6 +55,7 @@ const MEMBERS = {
     "chunk-passages": {does: "Cuts long text into numbered passages"},
     "create-file": {does: "Writes the text to a new file, word for word"},
     "read-and-inspect-file": {does: "Reads a file, some of its lines, or only its size"},
+    "read-document": {does: "Reads every document in its folder, in full"},
     "append-log-entry": {does: "Adds one dated line to a log file"},
     "archive-delete-file": {does: "Archives files, and deletes scratch files"},
     "knowledge-index": {does: "Adds passages to your knowledge base"},

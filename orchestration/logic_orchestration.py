@@ -4915,7 +4915,7 @@ class LeadPattern(BasePattern):
             if previous:
                 shown = state.results.get(previous["id"]) or ""
                 given = {"from_task": previous["id"], "artifact_id": state.result_artifacts.get(previous["id"], ""),
-                         "chars_shown": min(len(shown), LEAD_CAPS["latest"]), "chars_total": len(shown)}
+                         "chars_shown": min(len(shown), LeadPattern.context_cap(state, previous["agent"])), "chars_total": len(shown)}
             record = execution_engine.build_handoff(
                 task, run_id=run.trace_id, blocked=isinstance(error, MemberBlocked), input_ref=given,
                 tool_calls=[{"tool": item.tool, "args": item.args} for item in evidence
@@ -5641,6 +5641,13 @@ class LeadPattern(BasePattern):
         return _lead_cap("\n\n".join(blocks), LEAD_CAPS["task_notes"]) if blocks else ""
 
     @staticmethod
+    def context_cap(state: _LeadState, agent: str) -> int:
+        """How many characters of this box's output the next member is given: its "Chars into next agent's context"
+        field, else the step's own CONTEXT_CHARS, else the usual limit."""
+        return int(state.nodes.get(agent, {}).get("context_chars")
+                   or getattr(conscientia_steps.get(agent), "CONTEXT_CHARS", LEAD_CAPS["latest"]))
+
+    @staticmethod
     def member_sections(state: _LeadState, task: dict[str, Any], previous: dict[str, Any] | None) -> list[tuple[str, str]]:
         """What the member is given: the objective, the Lead's task, the expected output and the
         latest successful result. rag-retriever takes the task text alone as its query."""
@@ -5667,10 +5674,7 @@ class LeadPattern(BasePattern):
             sections.append(merged)
         elif previous:
             shown = state.results.get(previous["id"])
-            # How much of the previous box's output the member sees: its box's "Chars into next agent" field, else the
-            # step's own CONTEXT_CHARS (Clean web page reads whole), else the usual limit.
-            cap = (state.nodes.get(previous["agent"], {}).get("context_chars")
-                   or getattr(conscientia_steps.get(previous["agent"]), "CONTEXT_CHARS", LEAD_CAPS["latest"]))
+            cap = LeadPattern.context_cap(state, previous["agent"])
             sections.append((f"Input from the previous step ({previous['id']}, {previous['agent']}):",
                              _lead_cap(shown, cap)
                              + LeadPattern.rest_line(state, task, shown, state.result_artifacts.get(previous["id"]), cap)))

@@ -27,6 +27,7 @@ const FUNCTION_ICONS = {
     "chunk-passages": <OrderedListOutlined />,
     "create-file": <FileAddOutlined />,
     "read-and-inspect-file": <FileTextOutlined />,
+    "read-document": <FileSearchOutlined />,
     "append-log-entry": <FormOutlined />,
     "archive-delete-file": <InboxOutlined />,
     "knowledge-index": <DatabaseOutlined />,

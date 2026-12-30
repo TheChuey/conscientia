@@ -1436,7 +1436,7 @@ export function renderSquadDeveloper(container, payload = null) {
           ? numberField('Most files to read', 'max_files', agent.max_files, NODE_RANGES.max_files, 'default 5', 'data-node-setting')
           : ''}
         ${numberField('Chars into next agent’s context', 'context_chars', agent.context_chars, NODE_RANGES.context_chars,
-                      'default 3000 (clean web page 12000)', 'data-node-setting')}
+                      'default 3000 (read a document 20000, clean web page 12000)', 'data-node-setting')}
         <div class="sf-prompt-head"><strong class="small">Code</strong><span class="sf-spacer"></span>
           <button class="btn btn-sm" type="button" data-act="view-code" title="Show the Python Conscientia runs for this step (read-only)">View Python code</button></div>
         ${stepField(agent)}`;

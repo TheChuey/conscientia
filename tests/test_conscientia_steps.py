@@ -286,6 +286,26 @@ def test_read_document_honours_the_box_file_limit():
     assert rd.file_cap(StepInput()) == rd.DEFAULT_MAX_FILES          # nothing set: the step's own default
 
 
+def test_read_document_leaves_out_system_files(folder):
+    for name in ("notes.txt", "desktop.ini", "Thumbs.db", ".DS_Store", "~$plan.docx"):
+        (folder / name).write_text("x", encoding="utf-8")
+    assert steps.readable_document_names(folder) == ["notes.txt"]
+
+
+@pytest.mark.parametrize("content, text", [
+    ("café “tea”".encode("cp1252"), "café “tea”"), ("café".encode("utf-8-sig"), "café"), ("café".encode("utf-16"), "café"),
+])
+def test_text_files_from_windows_programs_are_read(folder, content, text):
+    from file_manager.interface_file_manager import file_backend
+    from tools.interface_tools import workspace_files
+    (folder / "note.txt").write_bytes(content)
+    (folder / "data.xyz").write_bytes(b"PK\x03\x04\x00\x00")
+    with file_backend.using_folder(str(folder), {}):
+        assert workspace_files.read_document("note.txt")[1] == text
+        with pytest.raises(ValueError, match="as text"):
+            workspace_files.read_document("data.xyz")
+
+
 def test_log_lines_are_only_ever_added(folder):
     (folder / "logs").mkdir()
     (folder / "logs/squad_log.txt").write_text("older line without an end", encoding="utf-8")
@@ -366,7 +386,8 @@ def test_the_report_holds_only_checked_quotes_with_their_source():
 PICKER = "evidence-picker"
 
 
-def _squad_run(monkeypatch, folder, tasks, replies=(), extra_edges=(), page=PAGE, request="How much caffeine is in green tea?"):
+def _squad_run(monkeypatch, folder, tasks, replies=(), extra_edges=(), page=PAGE, request="How much caffeine is in green tea?",
+               settings=None):
     """Run a squad whose Lead sends ``tasks`` ([(agent, task)]) in order; ``replies`` are the picker's."""
     decisions = iter([*({"action": "delegate", "agent": agent, "task": task, "outcome": "none"} for agent, task in tasks),
                       {"action": "finish", "agent": "none", "task": "", "outcome": "complete"}])
@@ -383,7 +404,7 @@ def _squad_run(monkeypatch, folder, tasks, replies=(), extra_edges=(), page=PAGE
         {"results": [{"title": "Tea facts", "url": "https://a.org/tea"}]})])
     monkeypatch.setattr(web_tools, "_fetch_page", lambda url, client: (url, "html", page))
     order = list(dict.fromkeys(agent for agent, _ in tasks))
-    nodes = [{"agent": agent, "folder": str(folder)} for agent in order]
+    nodes = [{"agent": agent, "folder": str(folder), **(settings or {}).get(agent, {})} for agent in order]
     squad = {"squad_id": "t", "id": "t", "name": "T", "primary_agent": "research-lite-lead", "subagents": order,
              "default_pattern": "lead", "pipeline": {"nodes": nodes, "limits": {"max_cycles": 20}, "edges": [
                  *map(list, zip(["START", *order], [*order, "FINISH"])), *map(list, extra_edges)]}}
@@ -426,6 +447,20 @@ def test_an_agent_gets_the_cleaned_page_in_its_prompt(folder, monkeypatch):
     assert "Published: 2027-03-04 14:30 (UTC+01:00)" in given and "May 1, 7 PM" in given
     assert "garden number 100 " in given and "[truncated]" in given and "garden number 399 " not in given
     assert 12_000 < len(given) < 13_000    # not cut at the 3,000 characters other results get
+
+
+@pytest.mark.parametrize("settings, limit", [({}, 20_000), ({"context_chars": 5000}, 5000)])
+def test_an_agent_gets_the_documents_up_to_the_limit_and_the_handoff_says_so(folder, monkeypatch, settings, limit):
+    handoffs, post = [], lo.squad_scratchpad.post
+    monkeypatch.setattr(lo.squad_scratchpad, "post", lambda *args, **kwargs: (
+        handoffs.append(json.loads(args[4])) if args[2] == "handoff" else None, post(*args, **kwargs))[1])
+    for number in range(3):
+        (folder / f"d{number}.txt").write_text(f"Start {number}. " + "word " * 2000, encoding="utf-8")
+    _, prompts = _squad_run(monkeypatch, folder, [("read-document", "Read them"), (PICKER, "Sum them up")],
+                            replies=["Done."], settings={"read-document": settings})
+    given = prompts[0].split("Input from the previous step (T1, read-document):")[1]
+    assert limit < len(given) < limit + 1000 and "[truncated]" in given
+    assert handoffs[1]["input"]["chars_shown"] == limit and handoffs[1]["input"]["chars_total"] > 30_000
 
 
 def test_a_mismatch_the_validator_finds_stops_the_run(folder, monkeypatch):

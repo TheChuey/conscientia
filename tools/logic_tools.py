@@ -8,6 +8,7 @@ validated against ``path_change/paths.json`` and constrained to the active root.
 """
 
 import ast
+import codecs
 import inspect
 import json
 import re
@@ -55,7 +56,7 @@ class WorkspaceFileTools:
     MAX_DOCUMENT_BYTES = 25_000_000
     MAX_EXTRACTED_TEXT_BYTES = 1_000_000
     _UTF8 = "utf-8"
-    DOCLING_EXTENSIONS = {".pdf", ".docx", ".pptx", ".odt"}
+    DOCLING_EXTENSIONS = {".pdf", ".docx", ".pptx", ".xlsx", ".odt"}
 
     def __init__(self):
         self._doc_converter = None
@@ -138,7 +139,7 @@ class WorkspaceFileTools:
                 from docling.document_converter import DocumentConverter, PdfFormatOption
             except ImportError as exc:
                 raise RuntimeError(
-                    "Docling is required to read PDF, DOCX, PPTX, and ODT files. "
+                    "Docling is required to read PDF, DOCX, PPTX, XLSX, and ODT files. "
                     "Install the project's dependencies and try again."
                 ) from exc
 
@@ -199,13 +200,30 @@ class WorkspaceFileTools:
                 )
             return source, content
 
-        try:
-            return source, source["content"].decode(self._UTF8)
-        except UnicodeDecodeError as exc:
+        text = self._decode_text(source["content"])
+        if text is None:
             raise ValueError(
-                f"Cannot read '{path}' as UTF-8 text. Supported binary documents include "
-                "PDF, DOCX, PPTX, and ODT."
-            ) from exc
+                f"Cannot read '{path}' as text. Supported binary documents include "
+                "PDF, DOCX, PPTX, XLSX, and ODT."
+            )
+        return source, text
+
+    @classmethod
+    def _decode_text(cls, content: bytes) -> str | None:
+        """A text file's content: UTF-8, UTF-16 with its mark, or the older Windows encoding (cp1252).
+        None when the bytes are not text."""
+        if content.startswith((codecs.BOM_UTF16_LE, codecs.BOM_UTF16_BE)):
+            encodings = ("utf-16",)
+        elif b"\0" in content:  # a binary file: text in the encodings below never holds this byte
+            return None
+        else:
+            encodings = ("utf-8-sig", "cp1252")
+        for encoding in encodings:
+            try:
+                return content.decode(encoding)
+            except UnicodeDecodeError:
+                continue
+        return None
 
 
 class CodeChangePreview:
@@ -1122,7 +1140,7 @@ _DOC_TYPE_LABELS = {
     ".txt": "Text (.txt)", ".md": "Markdown (.md)", ".csv": "CSV (.csv)", ".json": "JSON (.json)",
     ".htm": "HTML (.htm)", ".html": "HTML (.html)", ".py": "Python (.py)", ".js": "JavaScript (.js)",
     ".css": "CSS (.css)", ".pdf": "PDF (.pdf)", ".docx": "Word document (.docx)",
-    ".pptx": "PowerPoint (.pptx)", ".odt": "OpenDocument text (.odt)",
+    ".pptx": "PowerPoint (.pptx)", ".xlsx": "Excel (.xlsx)", ".odt": "OpenDocument text (.odt)",
 }
 
 
@@ -1139,7 +1157,7 @@ def read_document_block(path: str) -> str:
     modified date, word count and (when known) page/slide count, then '--- CONTENT ---' and the full
     extracted text with the document's own headings kept as sections.
 
-    Text files pass through as-is; PDF, DOCX, PPTX and ODT are text-extracted with Docling. The path is
+    Text files pass through as-is; PDF, DOCX, PPTX, XLSX and ODT are text-extracted with Docling. The path is
     resolved through the active file-manager folder, so a squad box's folder (or a tool folder) applies.
     """
     source, content = workspace_files.read_document(path)
@@ -1155,7 +1173,7 @@ def read_document_block(path: str) -> str:
     counts = f"Words: {len(content.split())}"
     pages = int(source.get("pages") or 0)
     if pages:
-        counts += f"    {'Slides' if suffix == '.pptx' else 'Pages'}: {pages}"
+        counts += f"    {'Slides' if suffix == '.pptx' else 'Sheets' if suffix == '.xlsx' else 'Pages'}: {pages}"
     meta = [f"Type: {_doc_type_label(suffix)}", f"Size: {size_text}    Modified: {modified}", counts,
             f"Source: {relative}"]
     return (f"=== FILE: {resolved.name} ===\n" + "\n".join(meta)
@@ -1167,8 +1185,8 @@ def read_document_block(path: str) -> str:
 def read_document(path: str) -> str:
     """Read one local document in full and return it as formatted text for the next agent to read.
 
-    Handles text files (.txt, .md, .csv, .json, …) and, via Docling, PDF, Word (.docx) and PowerPoint
-    (.pptx) files. The result starts with a header — the file's name, type, size, modified date, word count
+    Handles text files (.txt, .md, .csv, .json, …) and, via Docling, PDF, Word (.docx), PowerPoint
+    (.pptx) and Excel (.xlsx) files. The result starts with a header — the file's name, type, size, modified date, word count
     and (when known) page or slide count — then a line '--- CONTENT ---' and the full text, with the
     document's own headings kept as sections. When a folder holds several files, call map_files first to see
     them, then call read_document with the path of the one you want to open. The path is relative to the

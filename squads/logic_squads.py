@@ -459,7 +459,7 @@ class SquadArchitect:
                  else getattr(conscientia_steps.get(step_id), "FOLDER_USE", ""),
                  # How much of the step's output the next agent gets by default (3000 = the orchestrator's
                  # LEAD_CAPS["latest"] when a step sets no CONTEXT_CHARS); the builder shows it and lets a box override it.
-                 "context_chars": getattr(conscientia_steps.get(step_id), "CONTEXT_CHARS", 3000),
+                 "context_chars": self._step_context_chars(step_id),
                  **self._step_contracts(step_id)}
                 for step_id, (name, summary) in CONSCIENTIA_STEP_INFO.items()]
 
@@ -499,11 +499,17 @@ class SquadArchitect:
                             "not a standalone module yet."}
         raise FileNotFoundError(f"No Python code is registered for the step '{step_id}'.")
 
+    @staticmethod
+    def _step_context_chars(step_id: str) -> int:
+        """How much of the step's output the next agent gets when its box sets no limit."""
+        return getattr(conscientia_steps.get(step_id), "CONTEXT_CHARS", 3000)
+
     def _folder_node(self, folder: Path, agent_id: str) -> dict[str, Any]:
         if agent_id in CONSCIENTIA_STEP_IDS:
             name, role = CONSCIENTIA_STEP_INFO.get(agent_id, (agent_id, ""))
             return {"id": agent_id, "kind": "programmatic", "name": name, "in_folder": False,
-                    "description": role, **self._step_contracts(agent_id)}
+                    "description": role, "context_chars": self._step_context_chars(agent_id),
+                    **self._step_contracts(agent_id)}
         node = self._describe_or_none(agent_id)
         if node is None:
             return {"id": agent_id, "missing": True}

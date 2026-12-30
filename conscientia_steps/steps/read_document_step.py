@@ -5,7 +5,7 @@ What it reads, in order: the files a step before it chose (file paths), or files
 documents from" folder). So setting that folder in the builder is enough: it reads what is in it. Unlike
 "Read a file" (text only) and "Read a PDF" (passages), it reads whole documents of any supported kind and
 hands the next agent their full text, each file a labeled section with a metadata header. No model is
-involved, so it works whether or not an agent uses a tool. The extraction (Docling for PDF/DOCX/PPTX, plus
+involved, so it works whether or not an agent uses a tool. The extraction (Docling for PDF/DOCX/PPTX/XLSX, plus
 the metadata header) is the host's ``services.read_document``; this step gathers the files and joins blocks.
 """
 from __future__ import annotations
@@ -23,10 +23,11 @@ READS_TASK = "It reads the documents in its folder; the task may also name speci
 FOLDER_USE = "Reads documents from"
 ROLE = ("Conscientia step: reads in full the documents in its own folder (the 'Reads documents from' folder), or the "
         "files a step before it chose, and hands the next agent their text — each file a section with its name, type "
-        "and metadata. Reads text, PDF, Word and PowerPoint files; images, video and other non-text files are skipped.")
+        "and metadata. Reads text, PDF, Word, PowerPoint and Excel files; images, video and other non-text files are skipped.")
 SUMMARY = ("Conscientia step: reads every readable document in its folder (or the files a step before it gave) in full "
            "and passes them on as formatted text, each file a labeled section with its metadata.")
 DEFAULT_MAX_FILES = 5
+CONTEXT_CHARS = 20_000  # the next agent is given this much of the text, unless its box says otherwise
 CAP_RANGE = (1, 25)  # how many files one box may read: its "Max files to read" field (node max_files), else the default
 
 # Extensions ``read_document`` cannot turn into text: skipped when reading a whole folder, so a mixed folder
@@ -36,6 +37,7 @@ SKIP_SUFFIXES = {
     ".mp4", ".mov", ".avi", ".mkv", ".webm", ".mp3", ".wav", ".m4a", ".flac", ".ogg",
     ".zip", ".rar", ".7z", ".tar", ".gz", ".exe", ".dll", ".bin", ".lnk", ".db", ".sqlite",
 }
+SYSTEM_FILES = {"desktop.ini", "thumbs.db"}
 
 
 def _clamp(value: int, low: int, high: int) -> int:
@@ -54,15 +56,20 @@ def file_cap(step: StepInput) -> int:
     return _clamp(getattr(step, "max_files", 0) or _files_setting(step) or DEFAULT_MAX_FILES, *CAP_RANGE)
 
 
+def _is_system_file(name: str) -> bool:
+    """Files the computer or an Office program made, such as desktop.ini, .DS_Store and Word's ~$ lock files."""
+    return name.startswith((".", "~$")) or name.lower() in SYSTEM_FILES
+
+
 def readable_document_names(folder: Path) -> list[str]:
     """The readable files directly in a folder, by name, so a box with a folder set reads what is in it without
-    being handed a path. Known binary types (images, video, archives, shortcuts) are left out. Used both by the
+    being handed a path. Known binary types (images, video, archives, shortcuts) and system files are left out. Used both by the
     step at run time and by the builder's design-time over-cap warning, so the two count the same files."""
     try:
         entries = sorted(item for item in folder.iterdir() if item.is_file())
     except OSError:
         return []
-    return [item.name for item in entries if item.suffix.lower() not in SKIP_SUFFIXES]
+    return [item.name for item in entries if item.suffix.lower() not in SKIP_SUFFIXES and not _is_system_file(item.name)]
 
 
 def _folder_files(step: StepInput) -> list[str]:
