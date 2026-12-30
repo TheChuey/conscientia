@@ -27,7 +27,7 @@ from .schemas_conscientia_steps import (
 from .steps import (
     append_log_entry_step, archive_delete_file_step, assemble_deliverable_step, check_evidence_step, chunk_passages_step,
     clean_web_page_step, contract_validator_step, create_file_step, execute_search_queries_step, fetch_and_parse_url_step,
-    knowledge_index_step, parse_pdf_document_step, read_and_inspect_file_step,
+    knowledge_index_step, parse_pdf_document_step, read_and_inspect_file_step, read_document_step,
 )
 
 PACKAGE_DIR = Path(__file__).resolve().parent
@@ -36,7 +36,8 @@ STEPS: dict[str, ModuleType] = {module.STEP_ID: module for module in (
     execute_search_queries_step, fetch_and_parse_url_step, clean_web_page_step, parse_pdf_document_step,
     chunk_passages_step,
     # Files and knowledge
-    create_file_step, read_and_inspect_file_step, append_log_entry_step, archive_delete_file_step, knowledge_index_step,
+    create_file_step, read_and_inspect_file_step, read_document_step, append_log_entry_step, archive_delete_file_step,
+    knowledge_index_step,
     # Safeguards and routing
     contract_validator_step, check_evidence_step, assemble_deliverable_step,
 )}
@@ -44,8 +45,8 @@ STEPS: dict[str, ModuleType] = {module.STEP_ID: module for module in (
 __all__ = ["CONTRACTS", "POLICY", "STEPS", "BridgeRun", "StepInput", "StepOutput", "StepServices", "ToolCall", "ToolResult",
            "ToolSpec", "Verdict", "check_claims", "check_expectations", "citable_sources", "citation_problems",
            "check_tool_call", "contract_feeds", "evidence_text", "get", "new_facts", "normalise", "ids_of_kind",
-           "parse_topic_plan", "run_micro_tool", "run_step", "source_files", "step_takes", "tool_spec", "topic_call_text",
-           "topic_source_calls"]
+           "parse_topic_plan", "readable_document_names", "run_micro_tool", "run_step", "source_files", "step_takes",
+           "tool_spec", "topic_call_text", "topic_source_calls"]
 
 # A TOPIC PLAN text (a run's result, a Manager handoff) read back as data, for the Research Squad.
 parse_topic_plan = topic_plan_text.parse
@@ -56,6 +57,10 @@ topic_call_text = topic_plan_text.call_text
 
 contract_feeds = logic.contract_feeds
 step_takes = logic.step_takes
+
+# The readable files directly in a folder, by name (binary types left out): the host counts these at design time
+# for the "Read a document" box's over-cap warning, so the builder and the step agree on what counts as a file.
+readable_document_names = read_document_step.readable_document_names
 
 
 # --- Pipeline steps -----------------------------------------------------------------------------

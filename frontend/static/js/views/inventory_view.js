@@ -32,6 +32,7 @@ const STEP_KINDS = {
   'chunk-passages': 'input',
   'create-file': 'output',
   'read-and-inspect-file': 'input',
+  'read-document': 'input',
   'append-log-entry': 'output',
   'archive-delete-file': 'output',
   'knowledge-index': 'output',

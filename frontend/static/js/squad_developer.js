@@ -1410,6 +1410,11 @@ export function renderSquadDeveloper(container, payload = null) {
           + 'such as path: reports/tea.md. An older file is kept unless the task says overwrite: yes.',
         'read-and-inspect-file': 'Put it after a step that gives file paths, or let the Lead name a file with path: notes.md. '
           + 'The lines lines: 10-40 and show: info read only a part, or only the size and counts.',
+        'read-document': 'Set its "Reads documents from" folder and it reads every readable document in that folder; or put it '
+          + 'after a step that gives file paths (such as File Finder). It reads text, PDF and Office files in full (images and '
+          + 'video are skipped) and hands the next agent their text, each file a section with its metadata. Give it a consumer: '
+          + 'send its output to Create a file to keep every file word for word, or to a writer agent to use it \u2014 on its own, '
+          + 'before FINISH, its text is only summarized.',
         'append-log-entry': 'Put it anywhere. The Lead’s task becomes one dated line in logs/squad_log.txt, and the data '
           + 'of the step before it goes on to the step after it.',
         'archive-delete-file': 'Put it last. With files: scratch in its task it moves this run’s scratch files to archive/. '
@@ -1427,6 +1432,11 @@ export function renderSquadDeveloper(container, payload = null) {
       return `${inspectorHead(step ? step.name : agent.agent_id, agent, false)}
         <p class="small text-muted">${step ? esc(step.role) : 'A programmatic step: Conscientia runs it itself, so it has no prompt or tools.'}</p>
         ${how ? `<p class="small sf-field-hint">${esc(how)}</p>` : ''}
+        ${agent.agent_id === 'read-document'
+          ? numberField('Most files to read', 'max_files', agent.max_files, NODE_RANGES.max_files, 'default 5', 'data-node-setting')
+          : ''}
+        ${numberField('Chars into next agent’s context', 'context_chars', agent.context_chars, NODE_RANGES.context_chars,
+                      'default 3000 (clean web page 12000)', 'data-node-setting')}
         <div class="sf-prompt-head"><strong class="small">Code</strong><span class="sf-spacer"></span>
           <button class="btn btn-sm" type="button" data-act="view-code" title="Show the Python Conscientia runs for this step (read-only)">View Python code</button></div>
         ${stepField(agent)}`;

@@ -118,6 +118,10 @@ class PipelineNodeDraft(BaseModel):
     # the PDF Reader's node how many PDFs of one subtopic it reads.
     research_role: Optional[Literal["web", "pdf", "notes"]] = None
     max_pdfs_per_subtopic: Optional[int] = Field(default=None, ge=3, le=5)
+    # On a "Read a document" box: how many files it reads from its folder (None uses the step's default of 5).
+    max_files: Optional[int] = Field(default=None, ge=1, le=25)
+    # How many characters of this box's output the next agent is given (None uses the step's own CONTEXT_CHARS, else 3000).
+    context_chars: Optional[int] = Field(default=None, ge=500, le=100000)
     # Where this member's files are, as full paths; None uses the File Manager's active folder.
     folder: Optional[str] = Field(default=None, max_length=1000)
     tool_folders: Optional[Dict[str, str]] = Field(default=None, max_length=40)

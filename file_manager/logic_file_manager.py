@@ -17,13 +17,14 @@ from path_change.interface_path_change import app_paths
 
 # What each file tool does in its folder. A box of a squad can point these to a folder of its own.
 FOLDER_TOOLS = {
-    "map_files": "Lists the files in", "read_file": "Reads files from", "write_file": "Writes files to",
+    "map_files": "Lists the files in", "read_file": "Reads files from",
+    "read_document": "Reads documents from", "write_file": "Writes files to",
     "delete_file": "Deletes files in",
     # These follow the box's folder and have none of their own.
     "open_pdf": "Saves a copy of each PDF in", "find_in_pdf": "Saves a copy of each PDF in",
     "read_pdf_pages": "Saves a copy of each PDF in",
 }
-OWN_FOLDER_TOOLS = ("map_files", "read_file", "write_file", "delete_file")
+OWN_FOLDER_TOOLS = ("map_files", "read_file", "read_document", "write_file", "delete_file")
 
 # The folder that takes the place of the active root while a squad's box runs, and its tools' own folders.
 _BOX_FOLDER: ContextVar[str] = ContextVar("box_folder", default="")

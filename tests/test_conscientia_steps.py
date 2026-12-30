@@ -27,6 +27,7 @@ CONTRACTS = {
     "execute-search-queries": ("queries", "urls"), "fetch-and-parse-url": ("url", "file_path"),
     "clean-web-page": ("url", "text"), "parse-pdf-document": ("pdf_url", "passages"), "chunk-passages": ("text", "passages"),
     "create-file": ("text", "file_path"), "read-and-inspect-file": ("file_path", "text"),
+    "read-document": ("file_path", "text"),
     "append-log-entry": ("note", "file_path"), "archive-delete-file": ("file_path", "label"),
     "knowledge-index": ("passages", "document_id"), "contract-validator": ("contract", "label"),
     "check-evidence": ("pick_line", "verified_quote"), "assemble-deliverable": ("verified_quote", "text"),
@@ -47,7 +48,7 @@ def folder(tmp_path):
 
 # --- The catalog and the shared rules ---------------------------------------------------------------
 
-def test_the_catalog_holds_exactly_the_thirteen_steps_with_their_contracts():
+def test_the_catalog_holds_exactly_the_fourteen_steps_with_their_contracts():
     assert {step_id: (step.INPUT_CONTRACT, step.OUTPUT_CONTRACT) for step_id, step in steps.STEPS.items()} == CONTRACTS
     files = {path.stem for path in (steps.PACKAGE_DIR / "steps").glob("*.py")} - {"__init__"}
     assert files == {f"{step_id.replace('-', '_')}_step" for step_id in CONTRACTS}
@@ -229,6 +230,60 @@ def test_read_gives_all_lines_a_range_or_the_facts(folder):
     assert read("").text == "name,mg\ngreen,30\nblack,50\n" and "2 rows" in read("").message
     assert read("lines: 2-3").text == "green,30\nblack,50" and read("lines: 2").text == "green,30"
     assert not read("lines: 9-12").ok and "green,30" not in read("show: info").text
+
+
+def test_read_document_reads_each_file_in_full_and_reports_the_unreadable():
+    def reader(path):
+        if path.endswith(".bad"):
+            raise RuntimeError("not a readable document")
+        return f"=== FILE: {path} ===\nType: Text\n\n--- CONTENT ---\nbody of {path}\n\n=== END {path} ==="
+    out = run("read-document", [{"file_path": "a.txt"}, {"file_path": "b.bad"}, {"file_path": "c.md"}],
+              read_document=reader)
+    assert out.ok and out.output_contract == "text"
+    assert "body of a.txt" in out.text and "body of c.md" in out.text
+    assert "b.bad" in out.message and [record["file_path"] for record in out.data] == ["a.txt", "c.md"]
+
+
+def test_read_document_block_formats_a_file_with_a_metadata_header(folder):
+    from file_manager.interface_file_manager import file_backend
+    from tools.interface_tools import read_document_block
+    (folder / "note.txt").write_text("Alpha line.\n\nSecond paragraph.", encoding="utf-8")
+    with file_backend.using_folder(str(folder), {}):
+        block = read_document_block("note.txt")
+    assert block.startswith("=== FILE: note.txt ===") and "Type: Text (.txt)" in block
+    assert "Words: 4" in block and "--- CONTENT ---\nAlpha line." in block
+    assert block.rstrip().endswith("=== END note.txt ===")
+
+
+def test_read_document_reads_the_box_folder_when_no_file_is_named(folder):
+    from file_manager.interface_file_manager import file_backend
+    from tools.interface_tools import read_document_block
+    (folder / "a.txt").write_text("Alpha.", encoding="utf-8")
+    (folder / "b.md").write_text("# Beta\n\nBody.", encoding="utf-8")
+    (folder / "pic.png").write_bytes(b"\x89PNG\r\n\x1a\n not really an image")
+    with file_backend.using_folder(str(folder), {}):
+        out = run("read-document", workspace=str(folder), read_document=read_document_block)
+    assert out.ok and "2 files" in out.message
+    assert "=== FILE: a.txt ===" in out.text and "=== FILE: b.md ===" in out.text
+    assert "pic.png" not in out.text  # a non-text type is skipped, not read
+
+
+def test_read_document_honours_the_box_file_limit():
+    from conscientia_steps.steps import read_document_step as rd
+    reader = lambda path: f"=== FILE: {path} ===\n--- CONTENT ---\nbody of {path}\n=== END {path} ==="
+    many = [{"file_path": f"f{n}.txt"} for n in range(4)]
+
+    def read_with(max_files=0, task=""):
+        return steps.run_step("read-document", StepInput(task=task, input_contract="file_path", data=tuple(many),
+                                                         max_files=max_files, services=StepServices(read_document=reader)))
+
+    capped = read_with(max_files=2)                                  # the box's "Max files to read" field (node max_files)
+    assert [record["file_path"] for record in capped.data] == ["f0.txt", "f1.txt"]
+    assert "only the first 2" in capped.message and "4 files" in capped.message and "f2.txt" not in capped.text
+    assert len(read_with(task="files: 2").data) == 2                 # a 'files: N' task line overrides too
+    assert len(read_with().data) == 4                                # unset: the default of 5 covers all four
+    assert rd.file_cap(StepInput(max_files=99)) == rd.CAP_RANGE[1]   # past the max (25) clamps down
+    assert rd.file_cap(StepInput()) == rd.DEFAULT_MAX_FILES          # nothing set: the step's own default
 
 
 def test_log_lines_are_only_ever_added(folder):

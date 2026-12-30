@@ -29,7 +29,7 @@ DRAFT_MAX_BYTES = 2_000_000
 # Where a node's files are: one folder for the box, and one for each of its file tools that needs another.
 FOLDER_KEY, TOOL_FOLDERS_KEY = "folder", "tool_folders"
 # Ranges for per-node settings and run limits a pipeline may override.
-NODE_LIMITS = {"max_calls": (1, 20), "timeout_s": (10, 3600)}
+NODE_LIMITS = {"max_calls": (1, 20), "timeout_s": (10, 3600), "max_files": (1, 25), "context_chars": (500, 100_000)}
 # The node that receives Topic Explorer's TOPIC PLAN (orchestration/logic_topic_plan.py) and how many of
 # its exact calls one task of that member can run. At most one node; never a Conscientia step.
 TOPIC_PLAN_KEY, TOPIC_PLAN_CALLS = "topic_plan_calls", (1, 40)

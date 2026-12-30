@@ -111,13 +111,24 @@ Modules here import only the Python standard library and each other, never Consc
    - `ALSO_TAKES`: other contracts it accepts;
    - `READS_TASK` or `READS_REQUEST`: one sentence, when the Lead's task or the user's request can hold its input;
    - `FOLDER_USE`: the label of its folder setting in the builder;
-   - `CONTEXT_CHARS`: how much of the step's result the next agent is given, when the usual 3,000 characters are too few;
+   - `CONTEXT_CHARS`: the step's default for how much of its result the next agent is given, when the usual 3,000
+     characters are too few. A box can override this in the builder with its **Chars into next agent's context**
+     field (node `context_chars`, 500–100,000) — handy for measuring how much of a step's output a model actually sees;
    - `PASSES_ON = True`: the next member gets the data from before this step;
    - `brief(step_input)` and `BRIEF_TITLE`, for the agent whose arrow leads here, and `PROBLEMS_TITLE`.
 3. Register the step in `STEPS` in `interface_conscientia_steps.py`.
 4. Add the step to `CONSCIENTIA_STEPS` in `frontend/static/js/squads/pipeline_model.js`, so it can be added from the builder, and to `STEP_KINDS` in `views/inventory_view.js`.
 
 The builder's **View Python code** button shows the step's module and every package module it imports.
+
+A step can also carry a **per-box numeric setting**: add the key to `NODE_LIMITS` (`squads/logic_squad_folders.py`)
+and to `PipelineNodeDraft`, then render it in the builder's node panel. **Read a document** (`read-document`) is the
+worked example: with no file path it reads every readable document in its box's "Reads documents from" folder in full
+(skipping images, video and other binaries) up to its **Most files to read** limit (node `max_files`, default 5,
+max 25), and hands the next node their text as labelled sections with each file's metadata. The builder warns, as you
+draw, when the chosen folder holds more files than the limit. Because its output can be large, send it to a following
+**Create a file** step to keep every document whole (word for word, no cap), or raise the reader box's
+**Chars into next agent's context** (`context_chars`) to feed more of it into an agent.
 
 ## Tests
 

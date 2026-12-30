@@ -9,11 +9,16 @@ and whether the handoff works in LeadPattern. Each arrow gets one of three level
 from __future__ import annotations
 
 import os
+from pathlib import Path
 from typing import Any, Callable
 
 from conscientia_steps import interface_conscientia_steps as conscientia_steps
 from file_manager.interface_file_manager import file_backend
 from squads.logic_squad_folders import FINISH, START
+
+# The "Read a document" step reads only the first N files of its folder; its box can warn before a run when the
+# folder holds more (squads/logic_squad_folders.NODE_LIMITS carries the "max_files" range).
+READ_DOCUMENT_STEP = "read-document"
 
 # Data that only points at content. An answer written from these alone is written without reading them.
 ADDRESSES = {"url": "web addresses", "urls": "web addresses", "pdf_url": "PDF addresses", "document_id": "document names",
@@ -173,6 +178,30 @@ def folder_problems(nodes: list[Any]) -> dict[str, dict[str, str]]:
             except ValueError as exc:
                 problems.setdefault(node.agent, {})[tool] = str(exc)
     return problems
+
+
+def folder_file_warnings(nodes: list[Any]) -> dict[str, str]:
+    """A caution (not a block) for a "Read a document" box whose folder holds more files than the box will read,
+    so the builder can warn as the pipeline is drawn: member id -> the warning. Counts the same readable files
+    the step itself reads (conscientia_steps.readable_document_names), so builder and run agree."""
+    step = conscientia_steps.get(READ_DOCUMENT_STEP)
+    if step is None:
+        return {}
+    default, cap_max = step.DEFAULT_MAX_FILES, step.CAP_RANGE[1]
+    warnings: dict[str, str] = {}
+    for node in nodes:
+        if getattr(node, "agent", None) != READ_DOCUMENT_STEP or not getattr(node, "folder", None):
+            continue
+        try:
+            resolved = file_backend.check_folder(node.folder)  # a bad folder is reported by folder_problems
+        except ValueError:
+            continue
+        found = len(conscientia_steps.readable_document_names(Path(resolved)))
+        cap = getattr(node, "max_files", None) or default
+        if found > cap:
+            warnings[node.agent] = (f"This folder has {found} files; this box reads the first {cap}. "
+                                    f"Raise its file limit (up to {cap_max}) to read more.")
+    return warnings
 
 
 def _folder_rule(source: str, target: str, before: dict[str, Any] | None, after: dict[str, Any] | None,

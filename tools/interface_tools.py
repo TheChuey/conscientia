@@ -15,13 +15,14 @@ from tools.logic_tools import (
     ToolNotFoundError,
     ToolReadOnlyError,
     code_change_preview,
+    read_document_block,
     tool_registry,
     workspace_files,
 )
 from tools.schemas_tools import RegisterToolRequest, ToolPromptRequest, ToolTitleRequest, UpdateToolRequest
 
 __all__ = ["ToolConflictError", "ToolNotFoundError", "ToolReadOnlyError", "ask_user_window", "code_change_preview",
-           "research_checks", "router", "web_documents", "tool_registry", "workspace_files"]
+           "read_document_block", "research_checks", "router", "web_documents", "tool_registry", "workspace_files"]
 
 
 def research_checks():
