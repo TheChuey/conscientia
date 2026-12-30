@@ -18,6 +18,7 @@ Public API for other components (orchestration reads squad folders through these
     normalize_pipeline(pipeline), derive_linear_pipeline(members), validate_pipeline(...),
     memory_cards, logic_squad_memory (what the memory modules of a squad hold)
     buffer_store, logic_squad_buffer (what the buffers of a squad hold)
+    logic_buffer_shapes (turns it into the kind of data the next box takes)
 """
 
 from pathlib import Path
@@ -27,7 +28,7 @@ from fastapi import APIRouter, HTTPException
 
 from core_engine.interface_core_engine import agent_management
 from orchestration.interface_orchestration import SkillsHost, skills_host, squad_registry
-from squads import logic_blocks, logic_prompt_starter as starter, logic_squad_buffer, logic_squad_memory
+from squads import logic_blocks, logic_buffer_shapes, logic_prompt_starter as starter, logic_squad_buffer, logic_squad_memory
 from squads.logic_squad_folders import (
     DEFINITION_FILE,
     derive_linear_pipeline,
@@ -62,7 +63,7 @@ from squads.schemas_squads import (
     ToolAssignmentRequest,
 )
 
-__all__ = ["DEFINITION_FILE", "derive_linear_pipeline", "folders_router", "buffer_store", "logic_squad_buffer", "logic_squad_memory", "memory_cards",
+__all__ = ["DEFINITION_FILE", "derive_linear_pipeline", "folders_router", "buffer_store", "logic_buffer_shapes", "logic_squad_buffer", "logic_squad_memory", "memory_cards",
            "normalize_pipeline", "prompt_starter_router", "router", "skills_router", "squad_architect", "squad_manager",
            "validate_pipeline"]
 

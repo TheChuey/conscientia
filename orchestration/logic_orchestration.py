@@ -4103,7 +4103,7 @@ class LeadPattern(BasePattern):
                                                           for side in ("held", "used")}}
                                  for key, report in state.memory_report.items()]
         if state is not None and state.buffers:
-            payload["buffers"] = [{"id": key, **report, "used": [state.box_names.get(box, box) for box in report["used"]]}
+            payload["buffers"] = [{"id": key, **report, "shaped": list(report["shaped"].values()), "used": [state.box_names.get(box, box) for box in report["used"]]}
                                   for key, report in state.buffer_report.items()]
         work = self.last_work(state) if state else None
         if state is not None and getattr(state, "research_report", ""):
@@ -4248,7 +4248,7 @@ class LeadPattern(BasePattern):
         from squads.interface_squads import buffer_store
 
         state.buffers = pipeline.get("buffers") or []
-        state.buffer_report = {buffer["id"]: {"name": buffer["name"], "held": 0, "opened": [], "used": [], "problem": ""}
+        state.buffer_report = {buffer["id"]: {"name": buffer["name"], "held": 0, "opened": [], "used": [], "shaped": {}, "problem": ""}
                                for buffer in state.buffers}
         if not state.buffers:
             return
@@ -4296,20 +4296,36 @@ class LeadPattern(BasePattern):
                 if state.position in buffer["from"] and box in buffer["to"] and (held := state.buffer_sections.get(buffer["id"]))]
 
     @staticmethod
-    def buffer_records(state: _LeadState, agent: str, takes: Callable[[str], bool]) -> tuple[str, list[dict[str, Any]]]:
-        """What a step or a part gets from the buffers before it: (the kind of data, one record for each section), or
-        ("", []) when they hold nothing it takes. When several kinds fit, it gets the one that came in last."""
-        from squads.interface_squads import logic_squad_buffer
+    def buffer_records(state: _LeadState, agent: str, input_kind: str) -> tuple[str, list[dict[str, Any]], str]:
+        """What a step or a part gets from the buffers before it: (the kind of data, the records, ""), in the kind it takes
+        (squads/logic_buffer_shapes.py). ("", [], "") without a buffer, and ("", [], the reason) when they hold nothing for it."""
+        from file_manager.interface_file_manager import file_backend
+        from squads.interface_squads import logic_buffer_shapes
 
         before = LeadPattern.buffers_before(state, agent)
-        fitting = [item for _, held in before for item in held if takes(item["kind"])]
-        if not fitting:
-            return "", []
-        kind = fitting[-1]["kind"]
-        for buffer, held in before:
-            if any(item["kind"] == kind for item in held):
+        if not before:
+            return "", [], ""
+        node = state.nodes.get(agent, {})
+        folder = (node.get("tool_folders") or {}).get("read_file") or node.get("folder") or str(file_backend.workspace_root())
+        senders = {box for buffer, _ in before for box in buffer["from"]}
+        found = logic_buffer_shapes.shaped(
+            [{**item, "as_is": buffer.get("shape") == "as_is"} for buffer, held in before for item in held],
+            box=agent, input_kind=input_kind, folder=Path(folder),
+            agents=[box for box in senders if box not in state.part_members and not conscientia_steps.get(box)
+                    and box not in ("questionnaire", RAG_RETRIEVER_ID, SAVE_FILE_STEP, *PROGRAMMATIC_SQUAD_STEPS)])
+        name = state.box_names.get(agent, agent)
+        for buffer, _ in before:
+            report = state.buffer_report[buffer["id"]]
+            report["shaped"][agent] = {"box": name, "kind": found.kind or input_kind, "found": len(found.records), "used": found.used,
+                                       "held": found.held, "empty": found.empty[:20], "changed": found.changed}
+            if found.records:
                 LeadPattern._used_buffer(state, buffer, agent)
-        return kind, logic_squad_buffer.records_of(item for item in fitting if item["kind"] == kind)
+        if found.records:
+            return found.kind, found.records, ""
+        wanted = conscientia_steps.CONTRACTS.get(input_kind, input_kind.replace("_", " "))
+        return "", [], (f"{name} takes {wanted}, and there is nothing like that in what {' and '.join(repr(buffer['name']) for buffer, _ in before)} "
+                        f"holds ({found.held} section{'' if found.held == 1 else 's'} from "
+                        f"{', '.join(dict.fromkeys(item['name'] for _, held in before for item in held))}).")
 
     @staticmethod
     def _used_buffer(state: _LeadState, buffer: dict[str, Any], agent: str) -> None:
@@ -5202,7 +5218,7 @@ class LeadPattern(BasePattern):
     # --- Conscientia parts: a member that is an agent package, run through parts.run_part ---------
 
     _PART_ITEM_CAP = 10
-    _TEXT_LIKE = ("text", "passage", "passages", "note", "section")  # what a section of plain text can be for a part
+    _OWN_INPUT = ("file-finder",)  # parts that find their input themselves
 
     def _run_part_member(self, state: _LeadState, task: dict[str, Any],
                          previous: dict[str, Any] | None) -> tuple[str | None, Exception | None]:
@@ -5211,8 +5227,9 @@ class LeadPattern(BasePattern):
         previous part's deliverable; each item passes or fails on its own."""
         run, agent = state.run, task["agent"]
         pdef = state.part_defs[agent]
-        _, buffered = self.buffer_records(state, agent, lambda given: given == "text" and pdef.input_contract.kind in self._TEXT_LIKE
-                                          or conscientia_steps.contract_feeds(given, pdef.input_contract.kind))
+        _, buffered, missing = self.buffer_records(state, agent, pdef.input_contract.kind)
+        if missing and pdef.input_contract.kind != "query" and agent not in self._OWN_INPUT:
+            return None, RuntimeError(missing)
         if buffered:
             pass  # the buffer only gives what fits
         elif previous and previous["agent"] in state.part_members:
@@ -5688,7 +5705,7 @@ class LeadPattern(BasePattern):
         if step.INPUT_CONTRACT == "contract":
             kind, data = "contract", LeadPattern.handoffs_around(state, task["agent"])
         else:
-            kind, data = LeadPattern.buffer_records(state, task["agent"], lambda given: conscientia_steps.step_takes(step, given))
+            kind, data, _ = LeadPattern.buffer_records(state, task["agent"], step.INPUT_CONTRACT)
             if not kind:
                 kind, data, _ = LeadPattern.typed_input(state, lambda given: conscientia_steps.step_takes(step, given))
             if not kind or (hasattr(step, "READS_TASK") and not conscientia_steps.step_takes(step, kind)):
@@ -5733,6 +5750,11 @@ class LeadPattern(BasePattern):
         go to the next member. The component's error policy retries a step that raised and then reports the
         error. A step that finds the squad wired wrong stops the run."""
         agent = task["agent"]
+        step = conscientia_steps.get(agent)
+        if step.INPUT_CONTRACT != "contract" and not hasattr(step, "READS_TASK"):
+            missing = self.buffer_records(state, agent, step.INPUT_CONTRACT)[2]
+            if missing:
+                return None, RuntimeError(missing)
         out = conscientia_steps.run_step(agent, replace(self.step_input(state, task),
                                                         services=self.step_services(state, agent)))
         if not out.ok:

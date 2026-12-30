@@ -14,6 +14,7 @@ from typing import Any, Callable
 
 from conscientia_steps import interface_conscientia_steps as conscientia_steps
 from file_manager.interface_file_manager import file_backend
+from squads.logic_buffer_shapes import NOT_SHAPED, fits, shape_for, wanted_kinds
 from squads.logic_squad_folders import FINISH, START
 
 # The "Read a document" step reads only the first N files of its folder; its box can warn before a run when the
@@ -238,15 +239,36 @@ def _reaches(edges: list[tuple[str, str]], start: str, goal: str) -> bool:
     return False
 
 
-# The kinds of input a part takes that a section of plain text can be (orchestration's LeadPattern._part_items).
-TEXT_LIKE = frozenset({"text", "passage", "passages", "note", "section"})
+def _shape_rule(buffer: dict[str, Any], target: str, sender: str, before: dict[str, Any] | None, after: dict[str, Any] | None,
+                gives: str, takes: str) -> tuple[str, str] | None:
+    """An arrow on which the buffer turns the data into the kind the receiver takes; None when it doesn't."""
+    if buffer.get("shape") == "as_is" or before is None or after is None or not after.get("input_contract"):
+        return None
+    if any(fits(target, gives, kind) for kind in wanted_kinds(target, takes)):
+        return None
+    shape = shape_for(target, gives, takes, before["kind"] != "programmatic" and not before.get("part"))
+    if not shape:
+        return None
+    name, held = after.get("name") or target, f"The buffer '{buffer['name']}'"
+    step = conscientia_steps.get(target)
+    instead = getattr(step, "READS_TASK", "") or ("It then searches with the user's request." if takes == "query" else "")
+    otherwise = f"When there are none: {instead}" if instead else "When there are none, the task stops and says so."
+    if shape == "text":
+        return "ok", f"{name} takes text. {held} writes {_plain(gives)} from {sender} as text, with the sources."
+    if shape == "searches":
+        return "check", f"{name} takes search questions. {held} uses each line that {sender} writes as one search. {otherwise}"
+    if shape == "files":
+        return "check", (f"{name} takes file paths. {held} picks out the files that {sender}'s result names or was read from, and "
+                         f"passes on those in {name}'s folder. {otherwise}")
+    return "check", f"{name} takes {'PDF addresses' if takes == 'pdf_url' else 'web addresses'}. {held} picks them out of {sender}'s result. {otherwise}"
 
 
 def _buffer_rule(buffer: dict[str, Any], target: str, after: dict[str, Any] | None, gives: str, takes: str,
                  level: str, message: str) -> tuple[str, str]:
     """An arrow that goes through a buffer: the sections of plain text can also go to a part, which free text can't."""
     name, held = (after or {}).get("name") or target, f"the buffer '{buffer['name']}'"
-    if level == "break" and after and after.get("part") and gives == "text" and takes in TEXT_LIKE:
+    if level == "break" and after and after.get("part") and gives == "text" and target not in NOT_SHAPED \
+            and fits(target, gives, takes):
         return "ok", f"{name} works on one section of {held} at a time."
     if level == "break" or after is None and target != FINISH:
         return level, message
@@ -276,7 +298,11 @@ def check_arrows(edges: list[tuple[str, str]],
         if level != "break":
             level, message = _folder_rule(source, target, before, after, folders, gives) or (level, message)
         buffer = next((item for item in buffers if source in item["from"] and target in item["to"]), None)
-        if buffer:
+        shaped = buffer and _shape_rule(buffer, target, (before or {}).get("name") or source, before, after, gives, takes)
+        if shaped:
+            problem = folder_problems([folders[target]]).get(target) if target in folders else None
+            level, message = shaped if not problem else (level, message)
+        elif buffer:
             level, message = _buffer_rule(buffer, target, after, gives, takes, level, message)
         result.append({
             "from": source, "to": target, "level": level, "message": message,

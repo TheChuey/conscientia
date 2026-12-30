@@ -192,7 +192,14 @@ function Links({buffer, squad, checks, arrow, refuses, onChange}){
             <div className="tw-text-gray-600">
                 {buffer.give === "list" ? "The agent sees how each section starts and opens the ones it needs. If it opens none, it is asked again with a share of each section." 
                                         : "The limit is shared between the sections, and each is cut at its share. Good for very small models."}
-                {" "}Steps and parts always get whole sections.
+            </div>
+            <Field label="Shape for steps and parts">
+                <Segmented value={buffer.shape || "match"} options={[{value: "match", label: "Match the next box"}, {value: "as_is", label: "As it came in"}]} 
+                            onChange={(shape) => onChange({shape})} />
+            </Field>
+            <div className="tw-text-gray-600">
+                {buffer.shape === "as_is" ? "They get whole sections, and only those that already are the kind of data they take."
+                                            : "They get the kind of data they take: web addresses, file names or searches picked out of text, or data written as text. The sections here don't change."}
             </div>
             {arrows.map(({from, to, level, message}) => (
                 <div key={`${from} ${to}`} className="tw-rounded-md tw-border-solid tw-border-[1px] tw-p-2" style={{borderColor: LEVELS[level].color}}>
@@ -235,17 +242,28 @@ function BufferPanel({buffer, squad, buffered, payload, checks, arrow, refuses, 
 }
 
 /**
+ * what a buffer picked out of its sections for one box
+ */
+const Shape = ({box, kind, found, used, held, empty}) => (
+    <div className="tw-text-gray-600 tw-break-words" data-buffer-shape>
+        {found ? `${box} got ${dataLabel(kind)}: ${count(found, "item")} from ${used} of ${count(held, "section")}.` : `Nothing here is what ${box} takes (${dataLabel(kind)}).`}
+        {found > 0 && empty.length > 0 && ` Nothing in: ${empty.join(", ")}.`}
+    </div>
+)
+
+/**
  * what each buffer did in the last run
  */
 export function BufferReport({buffers, onOpen}){
     return (
         <div className="tw-text-sm tw-flex tw-flex-col tw-gap-1" data-buffer-report>
             <div className="tw-font-medium">Buffers</div>
-            {buffers.map(({id, name, held, used, opened, problem}) => (
+            {buffers.map(({id, name, held, used, opened, shaped=[], problem}) => (
                 <div key={id}>
                     <b>{name}</b> {held ? `holds ${count(held, "section")}` : "got nothing in this run"}.{used.length > 0 && ` Used by ${used.join(", ")}.`}
                     {opened.length > 0 && ` Opened: ${opened.join(", ")}.`}{" "}
                     {onOpen && <Button size="small" onClick={() => onOpen(id)}>Open</Button>}
+                    {shaped.filter(({changed, found}) => changed || !found).map(shape => <Shape key={shape.box} {...shape} />)}
                     {problem && <div role="alert" className="tw-text-red-600 tw-break-words">{problem}</div>}
                 </div>
             ))}

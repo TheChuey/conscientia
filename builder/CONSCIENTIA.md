@@ -73,6 +73,10 @@ To run the builder on its own, run `npm install` once in this folder, then `npm 
   8,000 characters. To let an agent organize it, put the agent before the buffer and tell it to write a heading above each part.
 - A step or a part gets the sections one by one. An agent gets all the text up to the buffer's limit. Above it, the agent gets a
   list and opens the sections it needs, or a share of each section. If it opens none, it is asked again with a share of each.
+- **Shape** gives steps and parts the kind of data they take: web addresses, file names or searches picked out of text, or
+  passages, quotes and addresses written as text. Plain code does it, so it only finds what is in the text. Only files that
+  exist in the next box's folder are passed on. When there is nothing for the next box, its task stops and says so. **As it came
+  in** switches it off. A red arrow means that no shape fits.
 - **Held** shows the sections. Read, download, save and delete them there. The next run replaces the sections that are not saved.
   Later runs use the saved ones too.
 - **Last test** shows what each box after the buffer really got: the list or the text, and the sections an agent opened under

@@ -97,7 +97,7 @@ def test_pieces_hold_all_the_text_and_end_between_words():
 def test_data_that_is_not_text_stays_one_section():
     links = [{"url": "https://a.org"}, {"url": "https://b.org"}]
     found = _sections("a, b", "heading", kind="urls", records=links)
-    assert len(found) == 1 and sb.records_of(found) == links
+    assert len(found) == 1 and found[0]["records"] == links
 
 
 def test_long_sections_share_the_room_that_short_ones_leave():

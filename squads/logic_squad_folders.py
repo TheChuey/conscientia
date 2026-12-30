@@ -53,7 +53,7 @@ MAX_MEMORIES = 21  # one for each member and the Lead
 # "from" until the boxes in "to" need it. The arrows between those boxes are in the edges too: they are the Lead's order.
 BUFFERS_KEY = "buffers"
 BUFFER_ID = re.compile(r"^BUFFER-[a-z0-9]{1,20}$")
-BUFFER_ORGANIZE, BUFFER_GIVE = ("item", "heading", "size"), ("list", "text")
+BUFFER_ORGANIZE, BUFFER_GIVE, BUFFER_SHAPE = ("item", "heading", "size"), ("list", "text"), ("match", "as_is")
 BUFFER_LIMIT, BUFFER_LIMIT_DEFAULT = (500, 100_000), 8_000
 MAX_BUFFERS = 10
 PIPELINE_LIMITS = {
@@ -126,6 +126,7 @@ def normalize_pipeline(raw: dict[str, Any] | None) -> dict[str, Any]:
         shaped[BUFFERS_KEY] = [
             {"id": buffer.get("id"), "name": buffer.get("name") or "Buffer", "from": list(buffer.get("from") or []),
              "to": list(buffer.get("to") or []), "organize": buffer.get("organize") or "item", "give": buffer.get("give") or "list",
+             "shape": buffer.get("shape") or "match",
              "limit": buffer.get("limit", BUFFER_LIMIT_DEFAULT)}
             if isinstance(buffer, dict) else buffer for buffer in buffers] if isinstance(buffers, list) else buffers
         shaped["edges"] += [pair for pair in buffer_edges(shaped[BUFFERS_KEY]) if pair not in edges]
@@ -255,6 +256,8 @@ def validate_buffers(buffers: Any, members: list[str]) -> list[str]:
             errors.append(f"Buffer '{name}': organize must be one of {', '.join(BUFFER_ORGANIZE)}.")
         if buffer.get("give") not in BUFFER_GIVE:
             errors.append(f"Buffer '{name}': give must be one of {', '.join(BUFFER_GIVE)}.")
+        if buffer.get("shape") not in BUFFER_SHAPE:
+            errors.append(f"Buffer '{name}': shape must be one of {', '.join(BUFFER_SHAPE)}.")
         low, high = BUFFER_LIMIT
         if not _is_count(buffer.get("limit")) or not low <= buffer["limit"] <= high:
             errors.append(f"Buffer '{name}': limit must be a whole number from {low} to {high}.")
