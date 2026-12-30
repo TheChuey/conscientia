@@ -1720,7 +1720,7 @@ class ToolCatalog:
     FIRST_PARTY_MODULES = ("tools.logic_tools",)
     # Modules exposing ``catalog_tools() -> [(name, provider, function)]``, synced on every load.
     DYNAMIC_TOOL_SOURCES = ("mcpServers.interface_mcpServers",)
-    NON_PLUGIN_FILES = {"__init__.py", "interface_tools.py", "schemas_tools.py", "logic_tools.py"}
+    NON_PLUGIN_FILES = {"__init__.py", "interface_tools.py", "schemas_tools.py", "logic_tools.py", "document_text.py"}
     PROMPT_DESCRIPTIONS_PATH = TOOLS_DIR / "data" / "tool_prompts.json"
     _prompt_lock = threading.Lock()
 

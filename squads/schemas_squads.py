@@ -6,7 +6,7 @@
 
 from typing import Any, Dict, List, Literal, Optional, Tuple, Union
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 # === squad blueprints ================================================================================
 
@@ -137,6 +137,20 @@ class MemoryModuleDraft(BaseModel):
     hold: int = Field(default=10, ge=0, le=100, description="How many runs it holds; 0 holds every run")
 
 
+class BufferDraft(BaseModel):
+    """A buffer: it holds what comes in until a box after it needs it (squads/logic_squad_buffer.py)."""
+
+    model_config = ConfigDict(populate_by_name=True)
+
+    id: str = Field(..., max_length=30)
+    name: str = Field(default="Buffer", min_length=1, max_length=40)
+    before: List[str] = Field(default_factory=list, max_length=20, alias="from", description="The boxes whose results it holds")
+    after: List[str] = Field(default_factory=list, max_length=21, alias="to", description="The boxes that get them; FINISH is the Lead's answer")
+    organize: Literal["item", "heading", "size"] = "item"
+    give: Literal["list", "text"] = Field(default="list", description="What an agent gets when the text is longer than limit")
+    limit: int = Field(default=8_000, ge=500, le=100_000, description="Up to this many characters, an agent gets the whole text")
+
+
 class PipelineDraft(BaseModel):
     nodes: List[PipelineNodeDraft] = Field(default_factory=list, max_length=20)
     edges: List[List[str]] = Field(default_factory=list, max_length=80)
@@ -148,6 +162,8 @@ class PipelineDraft(BaseModel):
     report_micro: Optional[str] = Field(default=None, min_length=1, max_length=64)
     # Left out, the saved modules stay: the older squad builder doesn't know them.
     memories: List[MemoryModuleDraft] = Field(default_factory=list, max_length=21)
+    # Left out, the saved buffers stay too.
+    buffers: List[BufferDraft] = Field(default_factory=list, max_length=10)
 
 
 class ArrowCheckRequest(BaseModel):
@@ -160,6 +176,7 @@ class ArrowCheckRequest(BaseModel):
                                        description="Agents not saved yet: id -> name")
     nodes: List[PipelineNodeDraft] = Field(default_factory=list, max_length=20,
                                            description="The members' settings, for the rules about folders")
+    buffers: List[BufferDraft] = Field(default_factory=list, max_length=10)
 
 
 class BlockCopy(BaseModel):
@@ -204,6 +221,14 @@ class MemoryCardPin(BaseModel):
 
 class MemoryCardIds(BaseModel):
     card_ids: List[str] = Field(..., max_length=5000)
+
+
+class BufferSectionIds(BaseModel):
+    section_ids: List[str] = Field(..., max_length=5000)
+
+
+class BufferSectionsSave(BufferSectionIds):
+    saved: bool
 
 
 class SquadDraftSave(BaseModel):

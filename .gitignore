@@ -23,6 +23,8 @@ ragMemory/rag_config.json
 mcpServers/mcp_servers.json
 *.egg-info/
 scratchpadMemory/data/
+# The text of documents that were read before
+tools/data/document_text/
 file_manager/workspace/sandbox/
 # Downloaded PDFs saved by research-squad runs (per-run output, can be large)
 file_manager/workspace/research_pdfs/
@@ -50,6 +52,8 @@ library/.subagent_index.json
 library/squads/*/.builder-draft.json
 # What a squad's memory modules hold: run data, private
 library/squads/*/.memory-cards.json
+# What a squad's buffers hold: run data, private
+library/squads/*/.buffers.json
 library/squads/*/.memory.json
 
 # Skills: input/ and output/ are each skill's working folders, filled with run data on every skill call

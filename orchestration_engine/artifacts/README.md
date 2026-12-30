@@ -33,7 +33,8 @@ not in prompts or the scratchpad; a prompt that cuts a text can point to its art
   `created_at`.
 - **Kinds:** `web_page`, `pdf_text`, `lookup_result`, `task_result` (what the Lead was shown),
   `task_output` (the member's own work), `report` (a saved file), `manager_handoff` (a squad's deliverable
-  handed to the next squad), `input_copy` (the Manager's input copied into a squad run).
+  handed to the next squad), `input_copy` (the Manager's input copied into a squad run), `merged_input` (several
+  results joined for one member), `buffer_section` (a section of a buffer that an agent can open).
 - **Nothing is rewritten:** the index is append-only and content is written once per hash.
 
 ## Integration

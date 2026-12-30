@@ -238,10 +238,30 @@ def _reaches(edges: list[tuple[str, str]], start: str, goal: str) -> bool:
     return False
 
 
+# The kinds of input a part takes that a section of plain text can be (orchestration's LeadPattern._part_items).
+TEXT_LIKE = frozenset({"text", "passage", "passages", "note", "section"})
+
+
+def _buffer_rule(buffer: dict[str, Any], target: str, after: dict[str, Any] | None, gives: str, takes: str,
+                 level: str, message: str) -> tuple[str, str]:
+    """An arrow that goes through a buffer: the sections of plain text can also go to a part, which free text can't."""
+    name, held = (after or {}).get("name") or target, f"the buffer '{buffer['name']}'"
+    if level == "break" and after and after.get("part") and gives == "text" and takes in TEXT_LIKE:
+        return "ok", f"{name} works on one section of {held} at a time."
+    if level == "break" or after is None and target != FINISH:
+        return level, message
+    if target == FINISH:
+        return level, f"{message} It also gets what {held} holds, up to {buffer['limit']:,} characters."
+    if after.get("part") or after["kind"] == "programmatic":
+        return level, f"{message} It gets the sections of {held}."
+    how = ("else a list, and it opens the sections it needs" if buffer["give"] == "list" else "else an equal share of each section")
+    return level, f"{message} It gets the whole text of {held} up to {buffer['limit']:,} characters, {how}."
+
+
 def check_arrows(edges: list[tuple[str, str]],
                  describe: Callable[[str], dict[str, Any] | None],
-                 folders: dict[str, Any]) -> list[dict[str, Any]]:
-    """One entry per edge. ``describe`` gives a node by id, None when Conscientia does not have it; ``folders``
+                 folders: dict[str, Any], buffers: list[dict[str, Any]] = ()) -> list[dict[str, Any]]:
+    """One entry per edge, also for the ones that go through a buffer. ``describe`` gives a node by id, None when Conscientia does not have it; ``folders``
     gives the pipeline settings by member id."""
     nodes = {node_id: describe(node_id) for edge in edges for node_id in edge if node_id not in (START, FINISH)}
     result = []
@@ -255,6 +275,9 @@ def check_arrows(edges: list[tuple[str, str]],
         level, message = min(rules, key=lambda rule: ("break", "check", "ok").index(rule[0]))
         if level != "break":
             level, message = _folder_rule(source, target, before, after, folders, gives) or (level, message)
+        buffer = next((item for item in buffers if source in item["from"] and target in item["to"]), None)
+        if buffer:
+            level, message = _buffer_rule(buffer, target, after, gives, takes, level, message)
         result.append({
             "from": source, "to": target, "level": level, "message": message,
             "gives": {"kind": gives, "description": gives_note},

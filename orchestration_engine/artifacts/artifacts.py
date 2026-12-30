@@ -23,7 +23,7 @@ FULL_ID_RE = re.compile(r"^([A-Za-z0-9_-]{1,80})\.A(\d{1,7})$")
 SHORT_ID_RE = re.compile(r"^A(\d{1,7})$")
 KINDS = frozenset({
     "web_page", "pdf_text", "lookup_result", "task_result", "task_output", "report", "manager_handoff",
-    "input_copy",
+    "input_copy", "merged_input", "buffer_section",
 })
 READ_LIMIT = 8_000          # characters per page for agents (read_artifact)
 MAX_READ_LIMIT = 50_000     # the most one API call returns

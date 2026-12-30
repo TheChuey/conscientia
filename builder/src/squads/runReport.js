@@ -1,5 +1,6 @@
 import { Button, Input } from "antd"
 
+import { BufferReport } from "./buffer"
 import { MemoryReport } from "./memory"
 import { InspectButton, RunStatus } from "./runs"
 
@@ -7,7 +8,7 @@ import { InspectButton, RunStatus } from "./runs"
 /**
  * the progress and the result of the run that is shown
  */
-export function RunOutcome({squadRun: {running, progress, result, error}, onOpenModule}){
+export function RunOutcome({squadRun: {running, progress, result, error}, onOpenModule, onOpenBuffer}){
     return (
         <>
             {error && <div role="alert" className="tw-text-red-500">{error}</div>}
@@ -25,6 +26,7 @@ export function RunOutcome({squadRun: {running, progress, result, error}, onOpen
                 </div>}
 
             {Array.isArray(result?.result_payload?.memory) && <MemoryReport modules={result.result_payload.memory} onOpen={onOpenModule} />}
+            {Array.isArray(result?.result_payload?.buffers) && <BufferReport buffers={result.result_payload.buffers} onOpen={onOpenBuffer} />}
 
             {progress.length > 0 && 
                 <div>
@@ -42,7 +44,7 @@ export function RunOutcome({squadRun: {running, progress, result, error}, onOpen
 /**
  * the request box of a squad test with its Run and Stop buttons, and the progress and result below
  */
-function RunReport({query, onQueryChange, onRun, disabled=false, squadRun, options, onOpenModule}){
+function RunReport({query, onQueryChange, onRun, disabled=false, squadRun, options, onOpenModule, onOpenBuffer}){
 
     const {running, canStop, stop, shownId} = squadRun
 
@@ -57,7 +59,7 @@ function RunReport({query, onQueryChange, onRun, disabled=false, squadRun, optio
                 {options}
             </div>
 
-            <RunOutcome squadRun={squadRun} onOpenModule={onOpenModule} />
+            <RunOutcome squadRun={squadRun} onOpenModule={onOpenModule} onOpenBuffer={onOpenBuffer} />
         </div>
     )
 }

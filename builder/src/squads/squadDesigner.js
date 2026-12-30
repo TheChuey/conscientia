@@ -6,7 +6,8 @@ import { Button, Checkbox, Input, Modal, Tabs, Tooltip, message } from "antd"
 import SizablePane from "../components/sizablePane"
 import { request } from "./api"
 import ArrowPanel from "./arrowPanel"
-import { FINISH, START, MAX_MODULES, besideBox, freePlace, fromDetail, fromPart, fromStep, isModule, leaveGroup, memoryUse, modulePlace, newAgent, newModule, newSquad, nodeName, slug, toCheck, toSave, unlink } from "./model"
+import BufferPanel, { useBuffers } from "./buffer"
+import { FINISH, START, MAX_BUFFERS, MAX_MODULES, allEdges, besideBox, bufferPlace, checksOf, freePlace, fromDetail, fromPart, fromStep, isBuffer, isModule, leaveBuffers, leaveGroup, memoryUse, modulePlace, newAgent, newBuffer, newModule, newSquad, nodeName, slug, toCheck, toSave, unlink } from "./model"
 import KnowledgePanel, { BranchSelect, KnowledgeWarning, useKnowledge } from "./knowledge"
 import LeadPanel from "./leadPanel"
 import LookInside from "./lookInside"
@@ -20,6 +21,8 @@ import { functionIcon } from "./symbols"
 import useSquadRun from "./useSquadRun"
 
 const memberFrom = (type, item) => type === "part" ? fromPart(item) : fromStep(item)
+
+const worst = (checks) => ["break", "check", "ok"].map(level => checks.find(check => check.level === level)).find(Boolean)
 
 const EMPTY_CATALOG = {parts: [], steps: [], tools: []}
 
@@ -103,6 +106,10 @@ function SquadDesigner({squadId, squads, onSaved, onDeleted, onDirtyChange, onSq
     const refreshMemory = memory.refresh
     useEffect(() => { refreshMemory() }, [squadRun.taskStatus, squadRun.result, refreshMemory]) // a module fills up while the squad runs
 
+    const buffered = useBuffers(squad?.buffers.length && stored?.id === squad.id ? squad.id : "")
+    const refreshBuffers = buffered.refresh
+    useEffect(() => { refreshBuffers() }, [squadRun.taskStatus, squadRun.result, refreshBuffers])
+
     useEffect(() => { onDirtyChange(dirty) }, [dirty, onDirtyChange])
 
     useEffect(() => {
@@ -176,6 +183,7 @@ function SquadDesigner({squadId, squads, onSaved, onDeleted, onDirtyChange, onSq
             change(({memories, layout}) => ({memories: [...memories, module], layout: {...layout, [module.id]: position || modulePlace(layout)}}))
             return setSelected({type: "memory", id: module.id, tab: "links"})
         }
+        if (type === "buffer") return addBuffer([], [], position)
         if (type === "agent") {
             return setDialog({
                 title: "New agent",
@@ -194,6 +202,47 @@ function SquadDesigner({squadId, squads, onSaved, onDeleted, onDirtyChange, onSq
         if (squad.members[id]) return
         const found = catalog[`${type}s`].find(item => item.id === id)
         addMember(memberFrom(type, found), position)
+    }
+
+    /**
+     * adds a buffer. With boxes on both sides it takes the place of their straight arrow.
+     */
+    const addBuffer = (from=[], to=[], position) => {
+        const buffer = newBuffer(squad, from, to)
+        change(({buffers, edges, layout}) => ({
+            buffers: [...buffers, buffer], layout: {...layout, [buffer.id]: position || bufferPlace(layout, buffer)},
+            edges: edges.filter(([source, target]) => !from.includes(source) || !to.includes(target))
+        }))
+        setSelected({type: "buffer", id: buffer.id, tab: "links"})
+    }
+
+    const changeBuffer = (id, update) => change(({buffers, edges}) => {
+        const changed = buffers.map(buffer => buffer.id === id ? {...buffer, ...update} : buffer)
+        const {from, to} = changed.find(buffer => buffer.id === id)
+        // data goes one way between two boxes: through the buffer or straight
+        return {buffers: changed, edges: edges.filter(([source, target]) => !from.includes(source) || !to.includes(target))}
+    })
+
+    /**
+     * why a box can't be connected to a buffer on one side, or ""
+     */
+    const bufferRefuses = (buffer, box, side) => {
+        if (isBuffer(box) || isModule(box)) return "Connect a buffer to parts, steps and agents."
+        if (box === squad.lead.id) return "To give the Lead what a buffer holds, connect the buffer to FINISH."
+        if (side === "from" && box === START) return "START only has your request. Connect a box that returns something."
+        if (box === START) return "Nothing can go into START."
+        if (buffer[side === "from" ? "to" : "from"].includes(box)) return `${nodeName(squad, box)} is already on the other side of this buffer.`
+        const pairs = side === "from" ? buffer.to.map(to => [box, to]) : buffer.from.map(from => [from, box])
+        const twice = squad.buffers.some(({id, from, to}) => id !== buffer.id && pairs.some(([source, target]) => from.includes(source) && to.includes(target)))
+        return twice ? "These boxes are already connected through another buffer." : ""
+    }
+
+    const linkBuffer = (id, box, side) => {
+        const buffer = squad.buffers.find(found => found.id === id)
+        const problem = bufferRefuses(buffer, box, side)
+        if (problem) return notify.info(problem)
+        if (!buffer[side].includes(box)) changeBuffer(id, {[side]: [...buffer[side], box]})
+        setSelected({type: "buffer", id, tab: "links"})
     }
 
     const memoryOf = (box) => squad.memories.find(module => module.box === box)
@@ -223,22 +272,29 @@ function SquadDesigner({squadId, squads, onSaved, onDeleted, onDirtyChange, onSq
             notify.info("Join memories under Connection.")
             return setSelected({type: "memory", id: from, tab: "links"})
         }
+        if (isBuffer(to)) return linkBuffer(to, from, "from")
+        if (isBuffer(from)) return linkBuffer(from, to, "to")
         if (isModule(from)) return linkModule(from, to)
         if (isModule(to)) return linkModule(to, from)
         if (from === squad.lead.id) return
         if (to === START || to === squad.lead.id) return
-        if (!squad.edges.some(([source, target]) => source === from && target === to))
+        if (!allEdges(squad).some(([source, target]) => source === from && target === to))
             change(({edges}) => ({edges: [...edges, [from, to]]}))
         setSelected({type: "arrow", from, to})
     }
 
     const remove = () => {
-        if (selected?.type === "arrow")
+        const buffer = selected?.type === "arrow" && squad.buffers.find(({id}) => id === selected.from || id === selected.to)
+        if (buffer) {
+            const side = buffer.id === selected.to ? "from" : "to"
+            changeBuffer(buffer.id, {[side]: buffer[side].filter(box => box !== selected.from && box !== selected.to)})
+        }
+        else if (selected?.type === "arrow")
             change(({edges}) => ({edges: edges.filter(([from, to]) => from !== selected.from || to !== selected.to)}))
         else if (selected?.type === "node")
-            change(({edges, members, memories}) => {
+            change(({edges, members, memories, buffers}) => {
                 const {[selected.id]: removed, ...rest} = members
-                return {members: rest, edges: edges.filter(edge => !edge.includes(removed.id)), memories: unlink(memories, removed.id)}
+                return {members: rest, edges: edges.filter(edge => !edge.includes(removed.id)), memories: unlink(memories, removed.id), buffers: leaveBuffers(buffers, removed.id)}
             })
         else if (selected?.type === "memory") {
             const {id} = selected
@@ -249,6 +305,18 @@ function SquadDesigner({squadId, squads, onSaved, onDeleted, onDirtyChange, onSq
             if (!memory.cardsOf(id).length) return removeModule()
             return modal.confirm({title: "Remove this memory module?", content: "What it holds is deleted when you save the squad.", 
                                     okText: "Remove", okButtonProps: {danger: true}, onOk: removeModule})
+        }
+        else if (selected?.type === "buffer") {
+            const {id} = selected
+            const removeBuffer = () => {
+                // the boxes it connected stay connected, straight
+                change(({buffers, layout: {[id]: spot, ...layout}, ...before}) => ({
+                    edges: allEdges({edges: before.edges, buffers: buffers.filter(found => found.id === id)}), buffers: buffers.filter(found => found.id !== id), layout}))
+                setSelected(null)
+            }
+            if (!buffered.sectionsOf(id).length) return removeBuffer()
+            return modal.confirm({title: "Remove this buffer?", content: "Its boxes stay connected. What it holds is deleted when you save the squad.", 
+                                    okText: "Remove", okButtonProps: {danger: true}, onOk: removeBuffer})
         }
         else return
         setSelected(null)
@@ -346,13 +414,30 @@ function SquadDesigner({squadId, squads, onSaved, onDeleted, onDirtyChange, onSq
      * @returns {Promise<Object<string, {level: string, message: string}>>} - by the id of the box
      */
     const tryConnect = async (from) => {
+        const free = (buffer, box, side) => !buffer[side].includes(box) && !bufferRefuses(buffer, box, side)
+        const held = isBuffer(from) || isModule(from) ? {} : Object.fromEntries(squad.buffers.filter(buffer => free(buffer, from, "from")).map(({id}) => 
+            [id, {level: "ok", message: "The buffer holds what this box returns until the next box needs it."}]))
+        if (isBuffer(from)) {
+            const buffer = squad.buffers.find(({id}) => id === from)
+            const targets = [...Object.keys(squad.members), FINISH].filter(id => free(buffer, id, "to"))
+            const open = Object.fromEntries(targets.map(id => [id, {level: "ok", message: "It gets what the buffer holds."}]))
+            if (!buffer.from.length) return open
+            const tried = {...squad, buffers: squad.buffers.map(found => found.id === from ? {...found, to: [...found.to, ...targets]} : found)}
+            try {
+                const {arrows} = await request("/squads/check-arrows", toCheck(tried))
+                return Object.fromEntries(targets.map(id => [id, worst(checksOf(tried, arrows, {from, to: id})) || open[id]]))
+            } catch {
+                return open
+            }
+        }
         if (isModule(from))
             return Object.fromEntries([squad.lead.id, ...Object.keys(squad.members)].filter(id => !memoryOf(id)).map(id => [id, {level: "ok", message: memoryUse(squad, id)}]))
         const modules = from === START || memoryOf(from) ? {} : Object.fromEntries(squad.memories.map(({id}) => 
             [id, {level: "ok", message: memoryUse(squad, from)}]))
+        Object.assign(modules, held)
         if (from === squad.lead.id) return modules
         const draft = toCheck(squad)
-        const isNew = (to) => to !== from && !squad.edges.some(([source, target]) => source === from && target === to)
+        const isNew = (to) => to !== from && !draft.edges.some(([source, target]) => source === from && target === to)
         const added = [...draft.members, FINISH].filter(isNew).map(to => [from, to])
         try {
             const {arrows} = await request("/squads/check-arrows", {...draft, edges: [...draft.edges, ...added]})
@@ -377,8 +462,15 @@ function SquadDesigner({squadId, squads, onSaved, onDeleted, onDirtyChange, onSq
     const openTab = (tab) => setSelected({...selected, tab})
 
     const settings = () => {
+        const buffer = squad.buffers.find(({id}) => [selected?.id, selected?.from, selected?.to].includes(id))
+        if (buffer)
+            return <BufferPanel key={buffer.id} buffer={buffer} squad={squad} buffered={buffered} checks={check.arrows} arrow={selected.type === "arrow" ? selected : null} 
+                                refuses={bufferRefuses} tab={selected.tab} onTabChange={(tab) => setSelected({type: "buffer", id: buffer.id, tab})} onRemove={remove} 
+                                onChange={(update) => changeBuffer(buffer.id, update)} />
         if (selected?.type === "arrow" || selected?.type === "lead-line")
             return <ArrowPanel squad={squad} arrow={selected} payload={payload} finalAnswer={squadRun.result?.final_answer} onRemove={remove}
+                                onBuffer={!fixed && selected.type === "arrow" && selected.from !== START && selected.from !== selected.to && squad.buffers.length < MAX_BUFFERS
+                                            ? () => addBuffer([selected.from], [selected.to]) : undefined}
                                 check={check.arrows.find(({from, to}) => from === selected.from && to === selected.to)} />
         if (selected?.type === "node")
             return <NodePanel node={squad.members[selected.id]} squad={squad} checks={check.arrows} items={items} knowledgeBranch={squad.knowledgeBranch} payload={payload} tab={selected.tab} onTabChange={openTab}
@@ -433,6 +525,10 @@ function SquadDesigner({squadId, squads, onSaved, onDeleted, onDirtyChange, onSq
                     <PaletteItem item={{type: "memory"}} name="Memory" icon={functionIcon("memory")} hint="Gives a box memory" used={squad?.memories.length >= MAX_MODULES}
                                     description="Connect it to one box. It holds an exact copy of what went in and what came out, for the next runs too." 
                                     onAdd={() => addItem({type: "memory"})} />}
+                {!fixed && 
+                    <PaletteItem item={{type: "buffer"}} name="Buffer" icon={functionIcon("buffer")} hint="Holds data between boxes" used={squad?.buffers.length >= MAX_BUFFERS}
+                                    description="Goes between two or more boxes. It holds what comes in, organized into sections, and the next box takes only what it needs." 
+                                    onAdd={() => addItem({type: "buffer"})} />}
                 <Tabs size="small" tabBarGutter={14} items={[
                     {key: "parts", label: "Parts", children: palette("part", catalog.parts)},
                     {key: "steps", label: "Steps", children: palette("step", catalog.steps)},
@@ -464,7 +560,7 @@ function SquadDesigner({squadId, squads, onSaved, onDeleted, onDirtyChange, onSq
                     </div>}
 
                 {squad 
-                    ? <SquadCanvas squad={squad} memory={memory} checks={check.arrows} payload={payload} taskStatus={squadRun.taskStatus} selected={selected} showLead={showLead}
+                    ? <SquadCanvas squad={squad} memory={memory} buffered={buffered} checks={check.arrows} payload={payload} taskStatus={squadRun.taskStatus} selected={selected} showLead={showLead}
                                     onSelect={setSelected} onOpen={() => setLarge("details")} onConnect={connect} onTryConnect={tryConnect} onDropItem={addItem}
                                     onMove={(id, position) => change(({layout}) => ({layout: {...layout, [id]: position}}))} />
                     : <div className="tw-flex-1 tw-p-6">{squadId && !error ? "Loading..." : "Choose a squad at the top left, or make a new one."}</div>}
@@ -474,6 +570,7 @@ function SquadDesigner({squadId, squads, onSaved, onDeleted, onDirtyChange, onSq
                                     large={large === "run"} onLargeChange={showRunLarge}>
                         <RunReport query={query} onQueryChange={setQuery} onRun={run} squadRun={squadRun}
                                     onOpenModule={(id) => setSelected({type: "memory", id, tab: "held"})}
+                                    onOpenBuffer={(id) => setSelected({type: "buffer", id, tab: "held"})}
                                     options={squad.memories.length > 0 && 
                                         <Checkbox checked={withoutMemory} onChange={(e) => setWithoutMemory(e.target.checked)}>Without memory</Checkbox>}
                                     disabled={saving || (dirty && check.problems.length > 0)} />

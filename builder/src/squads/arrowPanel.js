@@ -89,7 +89,7 @@ const EndOfArrow = ({title, name, data, shown=dataOf(data.kind)}) => (
 /**
  * one arrow: which way the data goes, what goes in and comes out, whether it works, and what a test run sent over it
  */
-function ArrowPanel({squad, arrow, check, payload, finalAnswer, onRemove}){
+function ArrowPanel({squad, arrow, check, payload, finalAnswer, onRemove, onBuffer}){
 
     const {from, to} = arrow
     const level = LEVELS[check?.level || "unknown"]
@@ -120,6 +120,12 @@ function ArrowPanel({squad, arrow, check, payload, finalAnswer, onRemove}){
                                     shown={squad.members[to] && guideOf(squad.members[to]).takes} />}
             {check && to !== FINISH && 
                 <div className="tw-text-sm tw-text-gray-600">{target} also gets a task written by the Lead.</div>}
+
+            {onBuffer && 
+                <div className="tw-flex tw-flex-col tw-gap-1">
+                    <Button onClick={onBuffer}>Put a buffer here</Button>
+                    <span className="tw-text-sm tw-text-gray-600">It holds what goes this way, organized into sections, so the next box takes only what it needs.</span>
+                </div>}
 
             {!isLeadLine && <Button danger onClick={onRemove}>Remove arrow</Button>}
 

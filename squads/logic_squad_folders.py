@@ -49,6 +49,13 @@ MEMORIES_KEY = "memories"
 MEMORY_ID = re.compile(r"^MEMORY-[a-z0-9]{1,20}$")
 MEMORY_HOLD, MEMORY_HOLD_DEFAULT = (0, 100), 10
 MAX_MEMORIES = 21  # one for each member and the Lead
+# The buffers (pipeline.buffers, squads/logic_squad_buffer.py): boxes in the arrows that hold what comes in from the boxes in
+# "from" until the boxes in "to" need it. The arrows between those boxes are in the edges too: they are the Lead's order.
+BUFFERS_KEY = "buffers"
+BUFFER_ID = re.compile(r"^BUFFER-[a-z0-9]{1,20}$")
+BUFFER_ORGANIZE, BUFFER_GIVE = ("item", "heading", "size"), ("list", "text")
+BUFFER_LIMIT, BUFFER_LIMIT_DEFAULT = (500, 100_000), 8_000
+MAX_BUFFERS = 10
 PIPELINE_LIMITS = {
     "max_cycles": (1, 50),
     "max_invalid_retries": (0, 5),
@@ -114,7 +121,22 @@ def normalize_pipeline(raw: dict[str, Any] | None) -> dict[str, Any]:
              "group": module.get("group") or "",
              "hold": module.get("hold", MEMORY_HOLD_DEFAULT)}
             if isinstance(module, dict) else module for module in memories] if isinstance(memories, list) else memories
+    buffers = raw.get(BUFFERS_KEY)
+    if buffers:
+        shaped[BUFFERS_KEY] = [
+            {"id": buffer.get("id"), "name": buffer.get("name") or "Buffer", "from": list(buffer.get("from") or []),
+             "to": list(buffer.get("to") or []), "organize": buffer.get("organize") or "item", "give": buffer.get("give") or "list",
+             "limit": buffer.get("limit", BUFFER_LIMIT_DEFAULT)}
+            if isinstance(buffer, dict) else buffer for buffer in buffers] if isinstance(buffers, list) else buffers
+        shaped["edges"] += [pair for pair in buffer_edges(shaped[BUFFERS_KEY]) if pair not in edges]
     return shaped
+
+
+def buffer_edges(buffers: Any) -> list[list[str]]:
+    """The arrows that go through buffers: from each box before one to each box after it."""
+    pairs = [(source, target) for buffer in buffers if isinstance(buffer, dict)
+             for source in buffer["from"] for target in buffer["to"]] if isinstance(buffers, list) else []
+    return [list(pair) for pair in dict.fromkeys(pairs)]
 
 
 def _reachable(pairs: list[tuple[str, str]]) -> set[str]:
@@ -203,6 +225,41 @@ def validate_memories(memories: Any, lead: str, members: list[str]) -> list[str]
         low, high = MEMORY_HOLD
         if not _is_count(module.get("hold")) or not low <= module["hold"] <= high:
             errors.append(f"Memory module '{name}' can hold from {low} (every run) to {high} runs.")
+    return errors
+
+
+def validate_buffers(buffers: Any, members: list[str]) -> list[str]:
+    """Rules for pipeline.buffers."""
+    if not buffers:
+        return []
+    if not isinstance(buffers, list) or not all(isinstance(buffer, dict) for buffer in buffers):
+        return ["The buffers must be a list."]
+    errors: list[str] = []
+    if len(buffers) > MAX_BUFFERS:
+        errors.append(f"A squad can have at most {MAX_BUFFERS} buffers.")
+    ids = [buffer.get("id") for buffer in buffers]
+    if not all(isinstance(buffer_id, str) and BUFFER_ID.match(buffer_id) for buffer_id in ids):
+        errors.append("A buffer's id is BUFFER- and lowercase letters or digits.")
+    elif len(set(ids)) != len(ids):
+        errors.append("Two buffers have the same id.")
+    pairs: list[tuple[str, str]] = []
+    for buffer in buffers:
+        name, before, after = buffer.get("name"), buffer["from"], buffer["to"]
+        for box in dict.fromkeys(str(box) for box in [*before, *after] if box not in members and not (box == FINISH and box in after)):
+            errors.append(f"Buffer '{name}' is connected to {box}, not a box of this squad.")
+        if FINISH in before:
+            errors.append(f"Nothing can go from FINISH into the buffer '{name}'.")
+        errors.extend(f"{box} is both before and after the buffer '{name}'." for box in before if box in after)
+        pairs += [(source, target) for source in before for target in after]
+        if buffer.get("organize") not in BUFFER_ORGANIZE:
+            errors.append(f"Buffer '{name}': organize must be one of {', '.join(BUFFER_ORGANIZE)}.")
+        if buffer.get("give") not in BUFFER_GIVE:
+            errors.append(f"Buffer '{name}': give must be one of {', '.join(BUFFER_GIVE)}.")
+        low, high = BUFFER_LIMIT
+        if not _is_count(buffer.get("limit")) or not low <= buffer["limit"] <= high:
+            errors.append(f"Buffer '{name}': limit must be a whole number from {low} to {high}.")
+    errors.extend(f"{source} and {target} are connected through more than one buffer."
+                  for source, target in dict.fromkeys(pairs) if pairs.count((source, target)) > 1)
     return errors
 
 
@@ -336,6 +393,7 @@ def validate_pipeline(pipeline: dict[str, Any], lead: str, members: list[str], m
         errors.append("Pipeline layout must map node ids to {x, y} positions.")
     errors.extend(validate_micro(pipeline.get("micro"), lead, members, micro_ids, step_ids))
     errors.extend(validate_memories(pipeline.get(MEMORIES_KEY), lead, members))
+    errors.extend(validate_buffers(pipeline.get(BUFFERS_KEY), members))
     return list(dict.fromkeys(errors))
 
 

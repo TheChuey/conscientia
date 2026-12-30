@@ -38,7 +38,7 @@ const FUNCTION_ICONS = {
 
 export const KIND_ICONS = {
     lead: <CrownOutlined />, part: <SettingOutlined />, step: <PythonOutlined />, agent: <RobotOutlined />, 
-    tool: <ToolOutlined />, memory: <HistoryOutlined />, missing: <WarningOutlined />
+    tool: <ToolOutlined />, memory: <HistoryOutlined />, buffer: <InboxOutlined />, missing: <WarningOutlined />
 }
 
 export const KIND_NAMES = {part: "Part", step: "Step", agent: "Agent", missing: "Not found"}

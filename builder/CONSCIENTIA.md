@@ -67,6 +67,15 @@ To run the builder on its own, run `npm install` once in this folder, then `npm 
 - **Without memory**, next to **Run**, makes one run that neither uses nor fills the modules.
 - The cards are in `.memory-cards.json` in the squad's folder. They are not in git, and move along with the folder when the squad is
   deleted. Removing a module deletes its cards when you save.
+- **Buffer** holds what one or more boxes hand on until the next boxes need it. Click an arrow and choose **Put a buffer here**, or
+  add one and drag arrows into and out of it. The Lead doesn't call it and no model runs it, so it adds no step to a run.
+- **Settings** says how the content is organized: one section for each file or result, split at headings, or split into pieces of
+  8,000 characters. To let an agent organize it, put the agent before the buffer and tell it to write a heading above each part.
+- A step or a part gets the sections one by one. An agent gets all the text up to the buffer's limit. Above it, the agent gets a
+  list and opens the sections it needs, or a share of each section. If it opens none, it is asked again with a share of each.
+- **Held** shows the sections. Read, download, save and delete them there. The next run replaces the sections that are not saved.
+  Later runs use the saved ones too.
+- The sections are in `.buffers.json` in the squad's folder. They are not in git. Removing a buffer deletes them when you save.
 - Click an arrow to see what goes in and out. Green works, orange is not guarded, red will break.
 - After a test run each arrow also shows the real data. **To check** marks numbers, addresses, file names and quotes that are in
   none of the data the model was given. Words that only reword the data are not checked.

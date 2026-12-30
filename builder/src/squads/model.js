@@ -48,13 +48,14 @@ function joinPrompt({prompt, steps}){
 /**
  * @returns {string[][]} - the arrows the Lead's steps need and the drawing doesn't have. The Lead can only follow arrows.
  */
-export function missingArrows({lead, members, edges}){
+export function missingArrows({lead, members, edges, buffers}){
     const order = lead.steps.map(({member}) => member).filter(id => id in members)
     if (!order.length) return []
     const path = [START, ...order, FINISH].filter((id, index, all) => id !== all[index - 1])
     const pairs = path.slice(1).map((id, index) => [path[index], id])
+    const drawn = allEdges({edges, buffers})
     return pairs.filter(([from, to], index) => 
-        !edges.some(([source, target]) => source === from && target === to) &&
+        !drawn.some(([source, target]) => source === from && target === to) &&
         pairs.findIndex(([source, target]) => source === from && target === to) === index)
 }
 
@@ -68,7 +69,7 @@ export function newSquad(name){
     return {
         id, name, description: "", objective: "", knowledgeBranch: "", lead: newLead(id), members: {}, edges: [],
         layout: {[START]: {x: 70, y: 290}, [FINISH]: {x: 830, y: 290}, [agentId(id, "lead")]: {x: 450, y: 60}},
-        limits: {}, micro: {}, reportMicro: null, memories: []
+        limits: {}, micro: {}, reportMicro: null, memories: [], buffers: []
     }
 }
 
@@ -80,6 +81,63 @@ export const newModule = ({memories}) => ({
 })
 
 export const isModule = (id) => id.startsWith("MEMORY-") // the ids of other boxes have no capitals
+
+export const MAX_BUFFERS = 10
+export const BUFFER_LIMIT = 8000
+
+/**
+ * a buffer: a box in the arrows. It holds what the boxes in "from" return until the boxes in "to" need it.
+ */
+export const newBuffer = ({buffers}, from=[], to=[]) => ({
+    id: `BUFFER-${Date.now().toString(36)}`, name: buffers.length ? `Buffer ${buffers.length + 1}` : "Buffer", from, to, 
+    organize: "item", give: "list", limit: BUFFER_LIMIT
+})
+
+export const isBuffer = (id) => id.startsWith("BUFFER-")
+
+/**
+ * the arrows that go through a buffer, from each box before it to each box after it. Conscientia keeps them with the others.
+ */
+export const throughBuffer = ({from, to}) => from.flatMap(source => to.map(target => [source, target]))
+
+const samePair = ([from, to]) => ([source, target]) => source === from && target === to
+
+/**
+ * every arrow between two boxes, straight or through a buffer
+ */
+export const allEdges = ({edges, buffers}) => 
+    [...edges, ...buffers.flatMap(throughBuffer).filter(pair => !edges.some(samePair(pair)))]
+
+/**
+ * the arrows as they are drawn: to a buffer and on from it
+ */
+export const bufferArrows = (buffers) => buffers.flatMap(({id, from, to}) => [...from.map(box => [box, id]), ...to.map(box => [id, box])])
+
+/**
+ * the checks of the arrows that one drawn arrow stands for
+ */
+export function checksOf({buffers}, checks, {from, to}){
+    const buffer = buffers.find(({id}) => id === from || id === to)
+    if (!buffer) return checks.filter(arrow => arrow.from === from && arrow.to === to)
+    return checks.filter(arrow => buffer.id === to ? arrow.from === from && buffer.to.includes(arrow.to) 
+                                                    : arrow.to === to && buffer.from.includes(arrow.from))
+}
+
+/**
+ * the buffers without the connections to a box that is gone
+ */
+export const leaveBuffers = (buffers, box) => 
+    buffers.map(({from, to, ...buffer}) => ({...buffer, from: from.filter(id => id !== box), to: to.filter(id => id !== box)}))
+
+/**
+ * a place for a buffer: between the boxes it connects when there is room, above or below that, or where any new box goes
+ */
+export function bufferPlace(layout, {from, to}){
+    const middle = (axis) => [...from, ...to].reduce((sum, id) => sum + layout[id][axis], 0) / (from.length + to.length)
+    if (!from.length || !to.length) return freePlace(layout)
+    const x = middle("x"), y = middle("y")
+    return freeSpot([0, 120, -120, 170, -170].map(away => ({x, y: y + away})).filter(({y}) => y > 40 && y < AREA.height - 40), layout) || freePlace(layout)
+}
 
 /**
  * the modules that are joined to a module, without itself
@@ -202,6 +260,9 @@ function arrange(ids, edges, layout, leadId){
 const placeModules = (memories, layout) => 
     memories.reduce((placed, {id}) => placed[id] ? placed : {...placed, [id]: modulePlace(placed)}, layout)
 
+const placeBuffers = (buffers, layout) => 
+    buffers.reduce((placed, buffer) => placed[buffer.id] ? placed : {...placed, [buffer.id]: bufferPlace(placed, buffer)}, layout)
+
 export function fromDetail(id, {squad, nodes}){
     const {pipeline} = squad
     const leadNode = nodes[squad.lead]
@@ -212,11 +273,15 @@ export function fromDetail(id, {squad, nodes}){
     const settings = Object.fromEntries(pipeline.nodes.map(node => [node.agent, node]))
     const members = Object.fromEntries(squad.members.map(member => [member, fromNode(nodes[member], settings[member] || {})]))
 
+    const {memories=[], buffers=[]} = pipeline
+    const buffered = buffers.flatMap(throughBuffer)
+    const layout = arrange(Object.keys(members), pipeline.edges, pipeline.layout, lead.id)
+
     return {
         id, name: squad.name, description: squad.description || "", objective: squad.objective || "",
-        knowledgeBranch: squad.knowledge_branch || "", lead, members, edges: pipeline.edges,
-        layout: placeModules(pipeline.memories || [], arrange(Object.keys(members), pipeline.edges, pipeline.layout, lead.id)),
-        limits: pipeline.limits, micro: pipeline.micro || {}, reportMicro: pipeline.report_micro || null, memories: pipeline.memories || []
+        knowledgeBranch: squad.knowledge_branch || "", lead, members, 
+        edges: pipeline.edges.filter(edge => !buffered.some(samePair(edge))), layout: placeBuffers(buffers, placeModules(memories, layout)),
+        limits: pipeline.limits, micro: pipeline.micro || {}, reportMicro: pipeline.report_micro || null, memories, buffers
     }
 }
 
@@ -227,7 +292,7 @@ const agentDraft = ({id, name, description, model="", tools, prompt=null}) => ({
 export function toSave(squad){
     const ids = Object.keys(squad.members)
     const known = [...ids, squad.lead.id]
-    const {memories} = squad
+    const {memories, buffers} = squad
     return {
         name: squad.name, description: squad.description, objective: squad.objective,
         knowledge_branch: squad.knowledgeBranch,
@@ -237,26 +302,30 @@ export function toSave(squad){
                                                     {id: member.id, name: member.name, description: "", tools: []})),
         pipeline: {
             nodes: ids.map(id => ({agent: id, ...squad.members[id].settings})),
-            edges: squad.edges,
+            edges: allEdges(squad),
             limits: squad.limits,
-            layout: Object.fromEntries(Object.entries(squad.layout).filter(([id]) => [START, FINISH, ...memories.map(module => module.id), ...known].includes(id))),
+            layout: Object.fromEntries(Object.entries(squad.layout).filter(([id]) => [START, FINISH, ...[...memories, ...buffers].map(({id: placed}) => placed), ...known].includes(id))),
             micro: Object.fromEntries(Object.entries(squad.micro).filter(([id]) => known.includes(id))),
             report_micro: squad.reportMicro,
-            memories: memories.map(module => ({...module, name: module.name.trim() || "Memory"}))
+            memories: memories.map(module => ({...module, name: module.name.trim() || "Memory"})),
+            buffers: savedBuffers(squad)
         }
     }
 }
 
+const savedBuffers = ({buffers}) => buffers.map(buffer => ({...buffer, name: buffer.name.trim() || "Buffer"}))
+
 export const toCheck = (squad) => ({
     lead: squad.lead.id,
     members: Object.keys(squad.members),
-    edges: squad.edges,
+    edges: allEdges(squad),
+    buffers: savedBuffers(squad),
     nodes: Object.values(squad.members).map(({id, settings}) => ({agent: id, ...settings})),
     new_agents: Object.fromEntries(Object.values(squad.members).filter(({isNew}) => isNew).map(({id, name}) => [id, name]))
 })
 
 export const nodeName = (squad, id) => 
-    id === START || id === FINISH ? id : isModule(id) ? squad.memories.find(module => module.id === id)?.name : squad.members[id]?.name || (id === squad.lead.id ? squad.lead.name : id)
+    id === START || id === FINISH ? id : isModule(id) || isBuffer(id) ? [...squad.memories, ...squad.buffers].find(box => box.id === id)?.name : squad.members[id]?.name || (id === squad.lead.id ? squad.lead.name : id)
 
 /**
  * the records of a test run that belong to one arrow, or to the Lead's line to one member

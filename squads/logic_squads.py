@@ -64,8 +64,9 @@ BUILT_IN_STEP_CODE = {
 REPO_ROOT = Path(__file__).resolve().parent.parent
 from squads.logic_arrows import check_arrows, folder_file_warnings, folder_problems
 from squads.logic_squad_folders import (
-    DEFINITION_FILE, MEMORIES_KEY, derive_linear_pipeline, normalize_pipeline, squad_manager, validate_pipeline,
+    BUFFERS_KEY, DEFINITION_FILE, MEMORIES_KEY, derive_linear_pipeline, normalize_pipeline, squad_manager, validate_pipeline,
 )
+from squads.logic_squad_buffer import buffer_store
 from squads.logic_squad_memory import memory_cards
 from squads.schemas_squads import (
     ArrowCheckRequest, BlueprintValidation, FolderAgentDraft, SquadBlueprint, SquadFolderSave, SquadMember,
@@ -557,9 +558,11 @@ class SquadArchitect:
             return None if node.get("missing") else node
 
         members = list(dict.fromkeys(draft.members))
-        pipeline = {"nodes": [{"agent": member} for member in members], "edges": [list(edge) for edge in draft.edges]}
+        pipeline = normalize_pipeline({"nodes": [{"agent": member} for member in members], "edges": draft.edges,
+                                       BUFFERS_KEY: [buffer.model_dump(by_alias=True) for buffer in draft.buffers]})
+        edges = [(source, target) for source, target in pipeline["edges"]]
         folders = {node.agent: node for node in draft.nodes}
-        return {"arrows": check_arrows(draft.edges, describe, folders),
+        return {"arrows": check_arrows(edges, describe, folders, pipeline.get(BUFFERS_KEY, [])),
                 "folder_problems": folder_problems(draft.nodes),
                 "folder_warnings": folder_file_warnings(draft.nodes),
                 "problems": validate_pipeline(pipeline, draft.lead, members, None, CONSCIENTIA_STEP_IDS)}
@@ -624,6 +627,10 @@ class SquadArchitect:
             memory_cards.keep_only(squad_id, [module["id"] for module in pipeline.get(MEMORIES_KEY, [])])
         except RuntimeError:
             pass  # an unreadable file is left as it is; the module's panel says why
+        try:
+            buffer_store.keep_only(squad_id, [buffer["id"] for buffer in pipeline.get(BUFFERS_KEY, [])])
+        except RuntimeError:
+            pass  # the same for the buffers
         squad_manager.delete_draft(squad_id)  # the unsaved work is now the saved squad
         return {**self.folder_detail(squad_id), "removed_files": removed_files}
 
@@ -773,9 +780,11 @@ class SquadArchitect:
                     errors.append(f"{label}: a new agent needs a prompt.")
             plan.append((kind, agent, local, exists, source))
         member_ids = [member.agent_id for member in draft.members]
-        raw = draft.pipeline.model_dump() if draft.pipeline else derive_linear_pipeline(member_ids)
+        raw = draft.pipeline.model_dump(by_alias=True) if draft.pipeline else derive_linear_pipeline(member_ids)
         if draft.pipeline is None or MEMORIES_KEY not in draft.pipeline.model_fields_set:
             self._keep_memories(folder.name, raw, {draft.lead.agent_id, *member_ids})
+        if draft.pipeline is None or BUFFERS_KEY not in draft.pipeline.model_fields_set:
+            self._keep_buffers(folder.name, raw)
         pipeline = normalize_pipeline(raw)
         errors.extend(validate_pipeline(pipeline, draft.lead.agent_id, member_ids, micro_ids(folder.name),
                                         CONSCIENTIA_STEP_IDS))
@@ -793,6 +802,25 @@ class SquadArchitect:
             raw[MEMORIES_KEY] = [{**module, "box": module["box"] if module["box"] in boxes else ""} for module in modules]
             places = {module["id"]: saved["layout"][module["id"]] for module in modules if module["id"] in saved["layout"]}
             raw["layout"] = {**places, **raw["layout"]}
+
+    @staticmethod
+    def _keep_buffers(squad_id: str, raw: dict[str, Any]) -> None:
+        """Carry the saved buffers over to a save that says nothing about them. A box stays connected to a buffer only
+        while every arrow it had through the buffer is still there, so a removed arrow doesn't come back."""
+        saved = normalize_pipeline((squad_manager.read_definition(squad_id) or {}).get("pipeline"))
+        buffers = saved.get(BUFFERS_KEY)
+        if not buffers:
+            raw.pop(BUFFERS_KEY, None)
+            return
+        edges = {tuple(edge) for edge in raw["edges"]}
+        kept = []
+        for buffer in buffers:
+            after = [target for target in buffer["to"] if any((source, target) in edges for source in buffer["from"])]
+            before = [source for source in buffer["from"] if after and all((source, target) in edges for target in after)]
+            kept.append({**buffer, "from": before, "to": after if before else []})
+        raw[BUFFERS_KEY] = kept
+        places = {buffer["id"]: saved["layout"][buffer["id"]] for buffer in buffers if buffer["id"] in saved["layout"]}
+        raw["layout"] = {**places, **raw["layout"]}
 
     def _create_agent_file(self, kind: str, path: Path, agent: FolderAgentDraft) -> None:
         model = agent.model or self.DEFAULT_MODEL

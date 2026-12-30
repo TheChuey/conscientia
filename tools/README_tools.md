@@ -5,6 +5,7 @@
 | `interface_tools.py` | The doorway: `/api/tools/*` (catalog, library, health, custom tool registration, the paged workspace map); the public API is `tool_registry`, `workspace_files`, `code_change_preview`, the tool errors, and `ask_user_window` (forwarded at call time to the plugin module, which the catalog may reload). |
 | `schemas_tools.py` | The request models. |
 | `logic_tools.py` | The first-party tools (scratchpads, `call_subagent`, knowledge, file tools) and the classes behind them: `WorkspaceFileTools`, `CodeChangePreview`, `ToolRegistryService`. |
+| `document_text.py` | Text of documents that were read before, kept by content in `data/document_text/` (gitignored, at most 1,000), so an unchanged document is not read again. Also the quick reader for PDFs with normal text. Docling still reads scans and tables with drawn lines. |
 | `web_tools.py`, `promoted_tools.py`, `topic_sources.py`, `research_checks.py` | Tool plugin modules (`topic_sources.py`: Topic Explorer's source list and checking tools; `research_checks.py`: the Research Squad's check tools): the tool catalog loads every `.py` here except the component's own files. `promoted_tools.py` is rewritten when a tested tool is promoted. |
 | `data/` | Tool prompt wording and drafts (data, not code). |
 

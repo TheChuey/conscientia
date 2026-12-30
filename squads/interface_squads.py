@@ -17,6 +17,7 @@ Public API for other components (orchestration reads squad folders through these
     squad_architect, squad_manager, DEFINITION_FILE,
     normalize_pipeline(pipeline), derive_linear_pipeline(members), validate_pipeline(...),
     memory_cards, logic_squad_memory (what the memory modules of a squad hold)
+    buffer_store, logic_squad_buffer (what the buffers of a squad hold)
 """
 
 from pathlib import Path
@@ -26,7 +27,7 @@ from fastapi import APIRouter, HTTPException
 
 from core_engine.interface_core_engine import agent_management
 from orchestration.interface_orchestration import SkillsHost, skills_host, squad_registry
-from squads import logic_blocks, logic_prompt_starter as starter, logic_squad_memory
+from squads import logic_blocks, logic_prompt_starter as starter, logic_squad_buffer, logic_squad_memory
 from squads.logic_squad_folders import (
     DEFINITION_FILE,
     derive_linear_pipeline,
@@ -34,6 +35,7 @@ from squads.logic_squad_folders import (
     squad_manager,
     validate_pipeline,
 )
+from squads.logic_squad_buffer import buffer_store
 from squads.logic_squad_memory import memory_cards
 from squads.logic_squads import squad_architect
 from squads.schemas_squads import (
@@ -44,6 +46,8 @@ from squads.schemas_squads import (
     BlueprintValidation,
     FolderPickRequest,
     MemberCreateRequest,
+    BufferSectionIds,
+    BufferSectionsSave,
     MemoryCardIds,
     MemoryCardPin,
     SquadBlueprint,
@@ -58,7 +62,7 @@ from squads.schemas_squads import (
     ToolAssignmentRequest,
 )
 
-__all__ = ["DEFINITION_FILE", "derive_linear_pipeline", "folders_router", "logic_squad_memory", "memory_cards",
+__all__ = ["DEFINITION_FILE", "derive_linear_pipeline", "folders_router", "buffer_store", "logic_squad_buffer", "logic_squad_memory", "memory_cards",
            "normalize_pipeline", "prompt_starter_router", "router", "skills_router", "squad_architect", "squad_manager",
            "validate_pipeline"]
 
@@ -220,6 +224,29 @@ def api_delete_memory_cards(squad_id: str, req: MemoryCardIds):
 @folders_router.patch("/api/squads/{squad_id}/memory/{card_id}")
 def api_pin_memory_card(squad_id: str, card_id: str, req: MemoryCardPin):
     return _invoke(memory_cards.pin, squad_id, card_id, req.pinned)
+
+
+@folders_router.get("/api/squads/{squad_id}/buffers")
+def api_buffers(squad_id: str):
+    """The sections each buffer of a squad holds, with how each one starts."""
+    return {"buffers": _invoke(buffer_store.overview, squad_id)}
+
+
+@folders_router.get("/api/squads/{squad_id}/buffers/{section_id}")
+def api_buffer_section(squad_id: str, section_id: str):
+    """One section with its whole text."""
+    return _invoke(buffer_store.section, squad_id, section_id)
+
+
+@folders_router.post("/api/squads/{squad_id}/buffers/save")
+def api_save_buffer_sections(squad_id: str, req: BufferSectionsSave):
+    """Save sections for later runs, or stop saving them."""
+    return {"changed": _invoke(buffer_store.save, squad_id, req.section_ids, req.saved)}
+
+
+@folders_router.post("/api/squads/{squad_id}/buffers/delete")
+def api_delete_buffer_sections(squad_id: str, req: BufferSectionIds):
+    return {"deleted": _invoke(buffer_store.delete, squad_id, req.section_ids)}
 
 
 @folders_router.get("/api/conscientia-steps")

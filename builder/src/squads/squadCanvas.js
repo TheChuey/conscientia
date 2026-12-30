@@ -4,9 +4,10 @@ import { dataLabel, guideOf } from "./guide"
 import { DataLine } from "./inOut"
 import { LEVELS } from "./levels"
 import { BOX_BUTTONS, KIND_ICONS, KIND_NAMES, KIND_NOTES, functionIcon } from "./symbols"
+import { bufferHolding } from "./buffer"
 import { holding } from "./memory"
 import { routeArrows } from "./routes"
-import { AREA, FINISH, LEAD, START, exchangesFor, flagsFor, isModule, nodeName } from "./model"
+import { AREA, FINISH, LEAD, START, bufferArrows, checksOf, exchangesFor, flagsFor, isBuffer, isModule, nodeName } from "./model"
 
 const NODE = {width: 196, height: 150}
 const LEAD_BOX = {width: 172, height: 84}
@@ -27,7 +28,7 @@ const clamp = (value, max) => Math.max(50, Math.min(max - 30, value))
 /**
  * the drawing of a squad: nodes to move and connect, and arrows to click
  */
-function SquadCanvas({squad, memory, checks, payload, taskStatus, selected, showLead, onSelect, onOpen, onMove, onConnect, onTryConnect, onDropItem}){
+function SquadCanvas({squad, memory, buffered, checks, payload, taskStatus, selected, showLead, onSelect, onOpen, onMove, onConnect, onTryConnect, onDropItem}){
 
     const area = useRef(null)
     const gesture = useRef(null) // the node being moved or the arrow being drawn
@@ -49,7 +50,7 @@ function SquadCanvas({squad, memory, checks, payload, taskStatus, selected, show
     // the boxes are taller than the ones the positions were made for
     const scaleY = Math.max(1.35, scale)
 
-    const sizeOf = (id) => id === START || id === FINISH ? END : id === squad.lead.id ? LEAD_BOX : isModule(id) ? MODULE : NODE
+    const sizeOf = (id) => id === START || id === FINISH ? END : id === squad.lead.id ? LEAD_BOX : isModule(id) || isBuffer(id) ? MODULE : NODE
 
     const at = (id) => ({x: squad.layout[id].x * scale, y: squad.layout[id].y * scaleY})
 
@@ -102,6 +103,7 @@ function SquadCanvas({squad, memory, checks, payload, taskStatus, selected, show
         gesture.current = {type: "move", id, start, offset: {x: start.x - at(id).x, y: start.y - at(id).y}}
         if (id === squad.lead.id) onSelect({type: "lead"})
         else if (isModule(id)) onSelect({type: "memory", id})
+        else if (isBuffer(id)) onSelect({type: "buffer", id})
         else if (id in squad.members) onSelect({type: "node", id})
         else onSelect(null)
     }
@@ -185,6 +187,16 @@ function SquadCanvas({squad, memory, checks, payload, taskStatus, selected, show
         </div>
     )
 
+    const bufferFace = ({id, name}) => (
+        <div className="tw-flex tw-gap-2 tw-place-items-center tw-min-w-0">
+            <span className="tw-text-xl" style={{color: "var(--buffer)"}}>{functionIcon("buffer")}</span>
+            <span className="tw-flex tw-flex-col tw-min-w-0">
+                <b className="tw-truncate" title={name}>{name}</b>
+                <span className="tw-text-xs tw-text-gray-700" data-buffer-holding>{bufferHolding(buffered.sectionsOf(id))}</span>
+            </span>
+        </div>
+    )
+
     const openWithKeyboard = (selection) => (event) => {
         if (event.key === "Enter" || event.key === " ") {
             event.preventDefault()
@@ -228,10 +240,11 @@ function SquadCanvas({squad, memory, checks, payload, taskStatus, selected, show
 
     const isSelected = (type, from, to) => selected?.type === type && selected.from === from && selected.to === to
 
-    const labelOf = (from, check) => squad.members[from] && squad.members[from].kind !== "missing" ? guideOf(squad.members[from]).gives.label : dataLabel(check?.gives.kind)
+    const labelOf = (from, check) => isBuffer(from) ? "sections" : squad.members[from] && squad.members[from].kind !== "missing" ? guideOf(squad.members[from]).gives.label : dataLabel(check?.gives.kind)
 
-    const arrows = squad.edges.map(([from, to]) => {
-        const check = checks.find(arrow => arrow.from === from && arrow.to === to)
+    const arrows = [...squad.edges, ...bufferArrows(squad.buffers)].map(([from, to]) => {
+        const found = checksOf(squad, checks, {from, to})
+        const check = ["break", "check", "ok"].map(level => found.find(arrow => arrow.level === level)).find(Boolean)
         const flags = flagsFor(payload, {from, to}).length
         return {
             from, to, check, flags,
@@ -241,7 +254,7 @@ function SquadCanvas({squad, memory, checks, payload, taskStatus, selected, show
         }
     })
 
-    const boxes = Object.fromEntries([START, FINISH, squad.lead.id, ...Object.keys(squad.members)]
+    const boxes = Object.fromEntries([START, FINISH, squad.lead.id, ...Object.keys(squad.members), ...squad.buffers.map(({id}) => id)]
                                         .map(id => [id, {...at(id), ...sizeOf(id)}]))
     // an arrow from a box to itself is a label on the box's lower edge
     const loopLabel = (id) => ({x: boxes[id].x, y: boxes[id].y + NODE.height / 2 + 12})
@@ -270,7 +283,7 @@ function SquadCanvas({squad, memory, checks, payload, taskStatus, selected, show
 
     const labelAt = (from, to) => from === to ? loopLabel(from) : routes.get(`${from} ${to}`).label
 
-    const nameOf = (id) => id === squad.lead.id || isModule(id) ? nodeName(squad, id) : squad.members[id]?.name || id
+    const nameOf = (id) => id === squad.lead.id || isModule(id) || isBuffer(id) ? nodeName(squad, id) : squad.members[id]?.name || id
 
     return (
         <div className="tw-relative tw-flex-1 tw-min-h-0 tw-flex">
@@ -343,6 +356,9 @@ function SquadCanvas({squad, memory, checks, payload, taskStatus, selected, show
 
                 {squad.memories.map(module => box(module.id, `tw-rounded-md tw-border-[color:var(--memory)] tw-bg-[color:var(--memory-tint)] 
                                                     ${isModuleSelected(module) ? "tw-shadow-xl" : "tw-shadow-sm"}`, moduleFace(module)))}
+
+                {squad.buffers.map(buffer => box(buffer.id, `tw-rounded-md tw-border-[color:var(--buffer)] tw-bg-[color:var(--buffer-tint)] 
+                                                    ${selected?.type === "buffer" && selected.id === buffer.id ? "tw-shadow-xl" : "tw-shadow-sm"}`, bufferFace(buffer)))}
 
                 {Object.values(squad.members).map((member) => box(member.id, 
                     `tw-rounded-md ${KINDS[member.kind]} ${selected?.type === "node" && selected.id === member.id ? "tw-shadow-xl" : "tw-shadow-sm"}`,

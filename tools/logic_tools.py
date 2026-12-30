@@ -31,6 +31,7 @@ from scratchpadMemory.interface_scratchpadMemory import (
 )
 from orchestration_engine.artifacts.interface_artifacts import READ_LIMIT as ARTIFACT_READ_LIMIT
 from orchestration_engine.artifacts.interface_artifacts import artifact_manager
+from tools.document_text import document_texts, quick_pdf
 
 
 class FileReadLimitError(ValueError):
@@ -172,6 +173,15 @@ class WorkspaceFileTools:
             ) from exc
 
         if is_document:
+            known = document_texts.get(source["content"], extension)
+            if known is None and extension == ".pdf" and (known := quick_pdf(source["content"])):
+                if len(known[0].encode(self._UTF8)) > self.MAX_EXTRACTED_TEXT_BYTES:
+                    known = None  # Docling's path below says why it is too long
+                else:
+                    document_texts.keep(source["content"], extension, *known)
+            if known:
+                content, source["pages"] = known
+                return source, content
             converter = self._get_docling_converter()
             try:
                 result = converter.convert(str(source["resolved_path"]))
@@ -198,6 +208,7 @@ class WorkspaceFileTools:
                     f"{self.MAX_EXTRACTED_TEXT_BYTES}-byte output limit. Split the document and "
                     "try again; no partial text was returned."
                 )
+            document_texts.keep(source["content"], extension, content, source["pages"])
             return source, content
 
         text = self._decode_text(source["content"])

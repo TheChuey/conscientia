@@ -27,7 +27,7 @@ from datetime import datetime, timezone
 from functools import partial
 from pathlib import Path
 from threading import BoundedSemaphore
-from typing import Any, Callable, Dict, Iterator, Tuple, Type
+from typing import Any, Callable, Dict, Iterable, Iterator, Tuple, Type
 
 import yaml
 
@@ -3153,8 +3153,10 @@ class SubAgentRunner:
         should_stop: Callable[[], bool] | None = None,
         deadline: float | None = None,
         on_round: Callable[[dict], None] | None = None,
+        sections: int = 0,
     ) -> str:
-        """One agent turn. Lead runs pass ``should_stop`` (cancel), ``deadline`` (a time.monotonic()
+        """One agent turn. ``sections``: how many sections of a buffer the prompt lists; the agent then gets
+        read_artifact to open them, and rounds to do so. Lead runs pass ``should_stop`` (cancel), ``deadline`` (a time.monotonic()
         limit for the turn) and ``on_round`` (context use after each model call); a stopped turn
         raises AgentTurnStopped."""
         if trace_id is None:
@@ -3177,6 +3179,11 @@ class SubAgentRunner:
             # The tools this agent lists itself: only calls to these satisfy require_tool_call. Asking a
             # micro agent to check a draft is not doing the work, so it does not count.
             listed_tools = set(profile.extras.get("required_tools") or profile.tools) - NOT_EVIDENCE_TOOLS
+            if sections and profile.mode == "agent":
+                profile.tools = [*profile.tools, *(["read_artifact"] if "read_artifact" not in profile.tools else [])]
+                profile.extras["pinned_tools"] = [*(profile.extras.get("pinned_tools") or []), "read_artifact"]
+                profile.extras["max_tool_rounds"] = (int(profile.extras.get("max_tool_rounds") or Agent.MAX_TOOL_ROUNDS)
+                                                     + min(sections, 10))
 
             def new_agent() -> Agent:
                 agent_instance = Agent(model=model, tools=[], profile=profile)
@@ -3914,6 +3921,14 @@ class _LeadState:
         self.memory_given: dict[str, str] = {}
         self.memory_shown: dict[str, str] = {}
         self.memory_report: dict[str, dict[str, Any]] = {}
+        # The buffers (squads/logic_squad_buffer.py), what they hold ({buffer id: sections}), what each task was given
+        # from them ({task id: {"text", "ids"}}, ids for an agent that got a list), and what each did in this run.
+        self.buffers: list[dict[str, Any]] = []
+        self.buffer_sections: dict[str, list[dict[str, Any]]] = {}
+        self.buffer_given: dict[str, dict[str, Any]] = {}
+        self.buffer_report: dict[str, dict[str, Any]] = {}
+        self.buffer_direct: set[str] = set()  # tasks done again with the text, because the agent opened nothing
+        self.chat_only: set[str] = set()  # members that can't use tools
 
         meta, body = subagent_runner.load_agent(self.lead)
         profile = subagent_runner._build_profile(self.lead, meta, body)
@@ -3964,6 +3979,8 @@ class _LeadState:
             member = subagent_runner._build_profile(agent, meta, body)
             self.member_prompts[agent] = member.system_prompt + SQUAD_RUN_CONSTRAINT
             self.member_models[agent] = member.model or LEAD_DEFAULT_MODEL
+            if member.mode != "agent":
+                self.chat_only.add(agent)
             if member.extras.get("remind_every_turn") and member.extras.get("tool_reminder"):
                 self.reminders[agent] = str(member.extras["tool_reminder"])
             if member.extras.get("skills") and "run_skill" in member.tools:
@@ -4045,6 +4062,7 @@ class LeadPattern(BasePattern):
             pipeline = self.pipeline_for(squad)
             state = _LeadState(run, squad, pipeline)
             self.load_memories(state, pipeline)
+            self.load_buffers(state, pipeline)
             self.load_topic_plan(state)
             if any(isinstance(entry, str) for entries in state.micro.values() for entry in entries):
                 ACTIVE_MICRO[run.trace_id] = {"squad_id": state.squad_id, "micro": state.micro, "asked": {},
@@ -4084,6 +4102,9 @@ class LeadPattern(BasePattern):
             payload["memory"] = [{"id": key, **report, **{side: [state.box_names.get(box, box) for box in report[side]]
                                                           for side in ("held", "used")}}
                                  for key, report in state.memory_report.items()]
+        if state is not None and state.buffers:
+            payload["buffers"] = [{"id": key, **report, "used": [state.box_names.get(box, box) for box in report["used"]]}
+                                  for key, report in state.buffer_report.items()]
         work = self.last_work(state) if state else None
         if state is not None and getattr(state, "research_report", ""):
             # The Research Squad's deliverable is the report Conscientia assembled at the finish (research flow).
@@ -4218,6 +4239,128 @@ class LeadPattern(BasePattern):
             held = state.memory_report[module["id"]]["held"]
             if agent not in held:
                 held.append(agent)
+
+    # --- Buffers: boxes in the arrows that hold data until the next box needs it -----------
+
+    @staticmethod
+    def load_buffers(state: _LeadState, pipeline: dict[str, Any]) -> None:
+        """Read the squad's buffers. Of what an earlier run left, only the saved sections are used."""
+        from squads.interface_squads import buffer_store
+
+        state.buffers = pipeline.get("buffers") or []
+        state.buffer_report = {buffer["id"]: {"name": buffer["name"], "held": 0, "opened": [], "used": [], "problem": ""}
+                               for buffer in state.buffers}
+        if not state.buffers:
+            return
+        try:
+            found = buffer_store.sections(state.squad_id)
+        except (OSError, RuntimeError, ValueError) as exc:
+            for report in state.buffer_report.values():
+                report["problem"] = str(exc)
+            return
+        state.buffer_sections = {key: [item for item in held if item["saved"]] for key, held in found.items()}
+
+    def _fill_buffers(self, state: _LeadState, task: dict[str, Any]) -> None:
+        """Put a finished task's result into the buffers after its box, in sections. The run goes on when the file can't be
+        written: the sections are then only missing after the run."""
+        from squads.interface_squads import buffer_store, logic_squad_buffer
+
+        agent, trace_id = task["agent"], state.run.trace_id
+        after = [buffer for buffer in state.buffers if agent in buffer["from"]]
+        if not after:
+            return
+        found = {buffer["id"]: logic_squad_buffer.sections_of(
+            state.part_deliverables.get(task["id"]) or (), organize=buffer["organize"], kind=self.produced_contract(state, agent),
+            output=state.outputs.get(task["id"], ""), box=agent, name=state.box_names.get(agent, agent), run_id=trace_id)
+            for buffer in after}
+        try:
+            left_out = buffer_store.fill(state.squad_id, found, box=agent, run_id=trace_id)
+            held = buffer_store.sections(state.squad_id)
+            for key in found:
+                state.buffer_sections[key] = held.get(key, [])
+                if left_out[key]:
+                    state.buffer_report[key]["problem"] = (f"{left_out[key]} sections did not fit. A buffer holds up to "
+                                                           f"{logic_squad_buffer.MAX_SECTIONS}.")
+        except (OSError, RuntimeError, ValueError) as exc:
+            for key, sections in found.items():
+                kept = [item for item in state.buffer_sections.get(key, []) if item["saved"] or item["box"] != agent]
+                state.buffer_sections[key] = [*kept, *sections][:logic_squad_buffer.MAX_SECTIONS]
+                state.buffer_report[key]["problem"] = f"What it holds could not be written to disk: {exc}"
+        for key in found:
+            state.buffer_report[key]["held"] = len(state.buffer_sections[key])
+
+    @staticmethod
+    def buffers_before(state: _LeadState, box: str) -> list[tuple[dict[str, Any], list[dict[str, Any]]]]:
+        """The buffers on the arrow the run is following into a box, each with what it holds."""
+        return [(buffer, held) for buffer in getattr(state, "buffers", ())
+                if state.position in buffer["from"] and box in buffer["to"] and (held := state.buffer_sections.get(buffer["id"]))]
+
+    @staticmethod
+    def buffer_records(state: _LeadState, agent: str, takes: Callable[[str], bool]) -> tuple[str, list[dict[str, Any]]]:
+        """What a step or a part gets from the buffers before it: (the kind of data, one record for each section), or
+        ("", []) when they hold nothing it takes. When several kinds fit, it gets the one that came in last."""
+        from squads.interface_squads import logic_squad_buffer
+
+        before = LeadPattern.buffers_before(state, agent)
+        fitting = [item for _, held in before for item in held if takes(item["kind"])]
+        if not fitting:
+            return "", []
+        kind = fitting[-1]["kind"]
+        for buffer, held in before:
+            if any(item["kind"] == kind for item in held):
+                LeadPattern._used_buffer(state, buffer, agent)
+        return kind, logic_squad_buffer.records_of(item for item in fitting if item["kind"] == kind)
+
+    @staticmethod
+    def _used_buffer(state: _LeadState, buffer: dict[str, Any], agent: str) -> None:
+        used = state.buffer_report[buffer["id"]]["used"]
+        if agent not in used:
+            used.append(agent)
+
+    @staticmethod
+    def buffer_section(state: _LeadState, box: str, task_id: str = "", *, as_text: bool = False) -> tuple[str, str] | None:
+        """What an agent, or the Lead for its answer, is given from the buffers before it. All the text when it fits, else
+        a list to open sections from, or an equal share of each section (``as_text``, or when it can't use tools)."""
+        from squads.interface_squads import logic_squad_buffer
+
+        blocks, ids = [], {}
+        before = LeadPattern.buffers_before(state, box)
+        for buffer, held in before:
+            LeadPattern._used_buffer(state, buffer, box)
+            listed = not as_text and buffer["give"] == "list" and box != LEAD_FINISH and box not in state.chat_only \
+                and sum(len(item["text"]) for item in held) > buffer["limit"]
+            stored = [store_artifact(item["text"], run_id=state.run.trace_id, kind="buffer_section", title=item["title"],
+                                     agent=item["box"], task_id=task_id) for item in held] if listed else []
+            if listed and all(stored):
+                short = [artifact_manager.short_id(item["artifact_id"]) for item in stored]
+                ids.update({key: (buffer["id"], item["title"]) for key, item in zip(short, held)})
+                blocks.append(logic_squad_buffer.as_list(held, short))
+            else:
+                blocks.append(logic_squad_buffer.as_text(held, buffer["limit"]))
+        if not blocks:
+            return None
+        text = "\n\n".join(blocks)
+        if task_id:
+            state.buffer_given[task_id] = {"text": text, "ids": ids}
+        return f"Input from {' and '.join(repr(buffer['name']) for buffer, _ in before)} (buffer):", text
+
+    @staticmethod
+    def _opened_sections(state: _LeadState, task: dict[str, Any], results: Iterable[Any]) -> bool:
+        """Whether the agent opened a section of the list it was given; notes which ones for the report."""
+        ids, opened = state.buffer_given[task["id"]]["ids"], False
+        for result in results:
+            if result.tool != "read_artifact":
+                continue
+            try:
+                page = json.loads(result.content)
+            except ValueError:
+                continue
+            if page.get("found") and page.get("artifact_id") in ids:
+                buffer_id, title = ids[page["artifact_id"]]
+                opened, noted = True, state.buffer_report[buffer_id]["opened"]
+                if title not in noted:
+                    noted.append(title)
+        return opened
 
     @staticmethod
     def _record_failure(run: _PatternRun, message: str) -> None:
@@ -4791,6 +4934,8 @@ class LeadPattern(BasePattern):
         task["result_entry_id"] = entry["id"]
         self._record_handoff(state, task, previous, error, marks)
         self._record_exchange(state, task, came_from, previous, given, known, output, marks)
+        if error is None and getattr(state, "buffers", None):
+            self._fill_buffers(state, task)
         if getattr(state, "memories", None):  # the Manager has none
             self._hold(state, agent, task["id"], task["status"], [{"task": task["task"]}, *given],
                        state.outputs.get(task["id"], text), self._given_kind(state, agent, previous, given))
@@ -4801,9 +4946,10 @@ class LeadPattern(BasePattern):
     @staticmethod
     def _known_text(state: _LeadState) -> list[str]:
         """Every text the Lead has been given so far: the request, the squad's objective, the results and what the
-        memory modules gave."""
+        memory modules and buffers gave."""
+        finish = getattr(state, "buffer_given", {}).get(LEAD_FINISH)
         return [state.objective, state.squad_objective, *state.results.values(),
-                *getattr(state, "memory_shown", {}).values()]
+                *getattr(state, "memory_shown", {}).values(), *([finish["text"]] if finish else [])]
 
     @staticmethod
     def _given_kind(state: _LeadState, agent: str, previous: dict[str, Any] | None, given: list[dict[str, Any]]) -> str:
@@ -4824,6 +4970,9 @@ class LeadPattern(BasePattern):
         remembered = [{"memory": held}] if held else []
         if agent in ("questionnaire", RAG_RETRIEVER_ID) or previous is None:
             return remembered
+        buffered = getattr(state, "buffer_given", {}).get(task["id"])
+        if buffered:
+            return [{"buffer": buffered["text"]}, *remembered]
         if agent == SAVE_FILE_STEP:
             work = LeadPattern.last_work(state)
             return [{"work_text": state.outputs.get(work["id"], "") if work else ""}]
@@ -4916,6 +5065,9 @@ class LeadPattern(BasePattern):
                 shown = state.results.get(previous["id"]) or ""
                 given = {"from_task": previous["id"], "artifact_id": state.result_artifacts.get(previous["id"], ""),
                          "chars_shown": min(len(shown), LeadPattern.context_cap(state, previous["agent"])), "chars_total": len(shown)}
+                buffered = getattr(state, "buffer_given", {}).get(task_id)
+                if buffered:
+                    given["chars_shown"] = len(buffered["text"])
             record = execution_engine.build_handoff(
                 task, run_id=run.trace_id, blocked=isinstance(error, MemberBlocked), input_ref=given,
                 tool_calls=[{"tool": item.tool, "args": item.args} for item in evidence
@@ -5002,12 +5154,22 @@ class LeadPattern(BasePattern):
                     should_stop=lambda: codebuilder_run_state.is_cancelled(trace_id),
                     deadline=min(time.monotonic() + timeout_s, state.deadline),
                     on_round=report,
+                    **({"sections": len(state.buffer_given[task["id"]]["ids"])}
+                       if getattr(state, "buffer_given", {}).get(task["id"], {}).get("ids") else {}),
                 )
         except Exception as exc:
             return None, exc
         if not str(output or "").strip():
             return None, RuntimeError(f"Sub-agent '{agent}' returned an empty result.")
         turn_results = list(tool_results(trace_id)[evidence_before:])
+        listed = state.buffer_given.get(task["id"], {}).get("ids") if hasattr(state, "buffer_given") else None
+        if listed and not self._opened_sections(state, task, turn_results) and all(
+                result.tool == "read_artifact" for result in turn_results):
+            # Small models often answer from the list alone. The agent did nothing else yet, so it can safely do the task
+            # again, now with the text itself.
+            run.add_step(agent, "BUFFER", "SUCCESS", f"{task['id']}: opened nothing in the buffer, so it is asked again with the text")
+            state.buffer_direct.add(task["id"])
+            return self._run_task(state, task, previous)
         # What the member's skill commands really printed: the Lead sees it under the result, failed or not.
         calls = skill_calls(turn_results)
         shown = skills_host.shown_for(agent)
@@ -5040,6 +5202,7 @@ class LeadPattern(BasePattern):
     # --- Conscientia parts: a member that is an agent package, run through parts.run_part ---------
 
     _PART_ITEM_CAP = 10
+    _TEXT_LIKE = ("text", "passage", "passages", "note", "section")  # what a section of plain text can be for a part
 
     def _run_part_member(self, state: _LeadState, task: dict[str, Any],
                          previous: dict[str, Any] | None) -> tuple[str | None, Exception | None]:
@@ -5048,7 +5211,11 @@ class LeadPattern(BasePattern):
         previous part's deliverable; each item passes or fails on its own."""
         run, agent = state.run, task["agent"]
         pdef = state.part_defs[agent]
-        if previous and previous["agent"] in state.part_members:
+        _, buffered = self.buffer_records(state, agent, lambda given: given == "text" and pdef.input_contract.kind in self._TEXT_LIKE
+                                          or conscientia_steps.contract_feeds(given, pdef.input_contract.kind))
+        if buffered:
+            pass  # the buffer only gives what fits
+        elif previous and previous["agent"] in state.part_members:
             prev_out = state.part_defs[previous["agent"]].output_contract
             if not prev_out.satisfies(pdef.input_contract):
                 return None, RuntimeError(
@@ -5065,7 +5232,11 @@ class LeadPattern(BasePattern):
             part = part_api.load_part(agent)
         except part_api.PartError as exc:
             return None, RuntimeError(f"Part '{agent}' could not be loaded: {exc}")
-        items = self._part_items(state, pdef, previous)
+        items = self._part_items(state, pdef, previous, buffered)
+        if buffered and len(buffered) > len(items) == self._PART_ITEM_CAP:
+            for buffer, _ in self.buffers_before(state, agent):
+                state.buffer_report[buffer["id"]]["problem"] = (
+                    f"{state.box_names.get(agent, agent)} worked on the first {len(items)} of {len(buffered)} sections, the most in one task.")
         if not items:
             return None, RuntimeError(f"{agent} had no input to work on (needs '{pdef.input_contract.kind}').")
         telemetry_bus.log_event(run.trace_id, "AGENT_MESSAGE", "orchestrator", agent,
@@ -5125,12 +5296,12 @@ class LeadPattern(BasePattern):
         return records
 
     def _part_items(self, state: _LeadState, pdef: Any,
-                    previous: dict[str, Any] | None) -> list[dict[str, Any]]:
-        """The single inputs this part works on: one per record of the previous part's deliverable that fits
-        this part's input contract, else one item built from the run parameters or the objective."""
+                    previous: dict[str, Any] | None, buffered: list[dict[str, Any]] | None = None) -> list[dict[str, Any]]:
+        """The single inputs this part works on: one per section of the buffer before it (``buffered``) or per
+        record of the previous part's deliverable that fits this part's input contract, else one item built from the run parameters or the objective."""
         kind = pdef.input_contract.kind
         items: list[dict[str, Any]] = []
-        prev_records = state.part_deliverables.get(previous["id"]) if previous else None
+        prev_records = buffered or (state.part_deliverables.get(previous["id"]) if previous else None)
         if prev_records:
             for record in prev_records:
                 if not isinstance(record, dict):
@@ -5517,7 +5688,9 @@ class LeadPattern(BasePattern):
         if step.INPUT_CONTRACT == "contract":
             kind, data = "contract", LeadPattern.handoffs_around(state, task["agent"])
         else:
-            kind, data, _ = LeadPattern.typed_input(state, lambda given: conscientia_steps.step_takes(step, given))
+            kind, data = LeadPattern.buffer_records(state, task["agent"], lambda given: conscientia_steps.step_takes(step, given))
+            if not kind:
+                kind, data, _ = LeadPattern.typed_input(state, lambda given: conscientia_steps.step_takes(step, given))
             if not kind or (hasattr(step, "READS_TASK") and not conscientia_steps.step_takes(step, kind)):
                 kind, data = step.INPUT_CONTRACT, ()  # the step reads its input from the task or the request
         return conscientia_steps.StepInput(
@@ -5525,7 +5698,7 @@ class LeadPattern(BasePattern):
             work_text=state.outputs.get(work["id"], "") if work else "",
             work_label=f"{work['id']} ({work['agent']})" if work else "",
             tool_results=tool_results(state.run.trace_id),
-            input_contract=kind, data=data, passages=LeadPattern.last_passages(state),
+            input_contract=kind, data=tuple(data), passages=LeadPattern.last_passages(state),
             max_files=int(state.nodes.get(task["agent"], {}).get("max_files") or 0),
         )
 
@@ -5667,7 +5840,11 @@ class LeadPattern(BasePattern):
         if plan:
             sections.append(("Topic plan for this task:", plan))
         merged = LeadPattern.merged_member_input(state, task, previous) if previous and not research else None
-        if research:
+        buffered = None if research or merged else LeadPattern.buffer_section(state, task["agent"], task["id"],
+                                                                              as_text=task["id"] in getattr(state, "buffer_direct", ()))
+        if buffered:
+            sections.append(buffered)
+        elif research:
             # Built from the plan and the run's accepted lines; the previous member's reply is not needed.
             sections.append(research)
         elif merged:
@@ -6176,6 +6353,7 @@ class LeadPattern(BasePattern):
             budget -= len(block)
         expected = str(self.from_manager(state).get("expected_output") or "").strip()
         memory = self.memory_section(state, state.lead)
+        buffered = self.buffer_section(state, LEAD_FINISH, LEAD_FINISH)
         sections = [
             ("Objective", _lead_cap(state.objective, LEAD_CAPS["objective"])),
             *([("Expected output (from the Manager)", _lead_cap(expected, LEAD_CAPS["expected_output"]))]
@@ -6185,6 +6363,7 @@ class LeadPattern(BasePattern):
             ("Task ledger", "\n".join(f"{task['id']} {task['agent']} - {task['status']} - {_one_line(task['task'])}"
                                       for task in state.tasks) or "(no tasks)"),
             ("Results", "\n\n".join(reversed(chosen)) or "(no results)"),
+            *([buffered] if buffered else []),
         ]
         system = f"{state.lead_prompt}\n\n{self.consolidation.format(outcome=state.outcome)}"
         self._post_context(state, agent=state.lead, title=f"C{state.cycle} consolidation context", task_id="",

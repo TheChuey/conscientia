@@ -41,6 +41,8 @@
 	--lead-line: #9ca3af;
 	--lead-line-active: #7c3aed;
 	--memory: #0f766e;
+	--buffer: #a21caf;
+	--buffer-tint: #fdf4ff;
 	--memory-tint: #f0fdfa;
 	color-scheme: light;
 }
@@ -78,6 +80,8 @@
 	--lead-line: #717989;
 	--lead-line-active: #b794ff;
 	--memory: #5eead4;
+	--buffer: #f0abfc;
+	--buffer-tint: #3b1f40;
 	--memory-tint: #17332f;
 	color-scheme: dark;
 }

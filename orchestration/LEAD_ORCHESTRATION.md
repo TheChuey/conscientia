@@ -541,6 +541,15 @@ Manager's input, the problems a step sends back) and the member has the `read_ar
 follows the cut: `[Cut at 3,000 of 12,431 characters. To read the rest, call read_artifact with artifact_id
 "A7" and offset "3000".]` Members without the tool get exactly the text they got before.
 
+**Buffers.** `pipeline.buffers` are boxes on the arrows between members. A buffer is not a member: the Lead never
+chooses it, and the arrows between the boxes on its two sides stay in `pipeline.edges`, so the order of a run is the
+same with and without it. When a member in `from` finishes, its whole result is split into sections
+([../squads/logic_squad_buffer.py](../squads/logic_squad_buffer.py)). A step or a part in `to` gets the sections as
+separate records. An agent gets all the text when it fits `limit`, else a list of the sections, `read_artifact`
+to open them and up to 10 more rounds. An agent that opens nothing and uses no other tool is run once more with an
+equal share of each section as text. `FINISH` in `to` gives the Lead the sections for its answer. The run's result
+has a `buffers` list that says how many sections each buffer held, which boxes used it and which sections were opened.
+
 ## 12. Prompt templates
 
 There are two template files, both offered as Prompt Starter options next to "Default (Conscientia Generic
