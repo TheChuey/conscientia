@@ -4,6 +4,6 @@
   "question": "default timeout",
   "input": {},
   "tool_results": [],
-  "model_reply": "NONE no path",
-  "expected_status": "nothing_found"
+  "model_reply": "{\"pick\": [], \"skip\": \"off-topic\"}",
+  "expected_status": "error"
 }

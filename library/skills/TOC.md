@@ -2,11 +2,11 @@
 
 Written by Conscientia from the skill files (`squad_skills.write_toc`); do not edit it by hand.
 
-20 skills in 7 sections. Each skill is one `.md` file in this folder (title, description, section, scripts, roles, "## How to run") and one folder `scripts-skills/<section>/<skill>/` with its `scripts/`, `assets/` (the library code the commands build from) and `tests/`. See [README.md](README.md) for how to write one.
+22 skills in 8 sections. Each skill is one `.md` file in this folder (title, description, section, scripts, roles, "## How to run") and one folder `scripts-skills/<section>/<skill>/` with its `scripts/`, `assets/` (the library code the commands build from) and `tests/`. See [README.md](README.md) for how to write one.
 
 An agent gets a skill by listing its name under `skills:`; Conscientia injects a `# Skill: <name>` block into its prompt and the agent runs `run_skill {"skill": "<name>", "command": "<command>", "args": {...}}`.
 
-Sections: [Apps](#apps), [Documents](#documents), [Project](#project), [Python environment](#python-env), [Web build](#web-build), [Web design](#web-design), [Checks (anti-hallucination)](#checks).
+Sections: [Apps](#apps), [Choosing (for parts)](#choosing), [Documents](#documents), [Project](#project), [Python environment](#python-env), [Web build](#web-build), [Web design](#web-design), [Checks (anti-hallucination)](#checks).
 
 <a id="apps"></a>
 
@@ -17,6 +17,17 @@ Desktop apps built from tested examples.
 | Skill | What it does | Who may use it | Commands | Scripts | Assets |
 | --- | --- | --- | --- | --- | --- |
 | [pywebview-webpage](pywebview-webpage.md) | Builds a desktop window that shows a web page with the given text, from a tested pywebview example, and checks the page really shows it. | agent, subagent, micro | `build_webpage`, `check_webpage` | [scripts/webpage.py](scripts-skills/apps/pywebview-webpage/scripts/webpage.py) | [assets/example/](scripts-skills/apps/pywebview-webpage/assets/example/) |
+
+<a id="choosing"></a>
+
+## Choosing (for parts) (`choosing`)
+
+Advice that helps the agent in a part pick the right letters. These skills have no commands.
+
+| Skill | What it does | Who may use it | Commands | Scripts | Assets |
+| --- | --- | --- | --- | --- | --- |
+| [choose-passages](choose-passages.md) | Helps a part's agent tell a passage that answers the question from one that only shares its words. | part | none | none | none |
+| [choose-sources](choose-sources.md) | Helps a part's agent tell a result worth opening from one that only shares a word with the question. | part | none | none | none |
 
 <a id="documents"></a>
 

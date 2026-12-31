@@ -21,6 +21,7 @@ from orchestration_engine.telemetry.interface_telemetry import telemetry_suite
 from scratchpadMemory.interface_scratchpadMemory import squad_scratchpad
 
 ACTIVE = frozenset({"queued", "running", "stopping"})
+SEARCHED_RUNS = 50   # how far back last_calls looks
 LISTED_FIELDS = ("run_id", "squad_id", "query", "queued_at", "started_at", "finished_at")
 
 
@@ -53,6 +54,17 @@ class SquadRuns:
             for meta in telemetry_suite.list_runs()
             if meta.get("squad_id") not in (None, "", "unregistered", MANAGER_ID)
         ]
+
+    def last_calls(self, box: str) -> dict[str, Any] | None:
+        """The tool calls a part made in the last ended run it took part in, with whether each one worked."""
+        for run in self.list()[:SEARCHED_RUNS]:
+            if run["status"] in ACTIVE:
+                continue
+            payload = (run_results.get(run["run_id"]) or {}).get("result_payload") or {}
+            found = [exchange for exchange in payload.get("exchanges") or [] if exchange.get("to") == box]
+            if found:
+                return {**run, "exchanges": [{"task_id": exchange["task_id"], "calls": exchange["calls"]} for exchange in found]}
+        return None
 
     @staticmethod
     def _meta(run_id: str) -> dict[str, Any]:

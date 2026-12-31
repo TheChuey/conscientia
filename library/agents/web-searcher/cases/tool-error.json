@@ -1,6 +1,6 @@
 {
   "name": "tool-error",
-  "description": "The search failed; the tool returns an error, so nothing_found.",
+  "description": "The search failed; the tool returns an error, so the part ends with that error.",
   "question": "measles incubation period",
   "input": {
     "query": "measles incubation period"
@@ -11,6 +11,6 @@
       "output": "{\"phrase\": \"measles incubation period\", \"results\": [], \"error\": \"Search provider unavailable.\"}"
     }
   ],
-  "expected_status": "nothing_found",
-  "model_reply": "NONE not applicable here"
+  "expected_status": "error",
+  "model_reply": "{\"pick\": [], \"skip\": \"off-topic\"}"
 }

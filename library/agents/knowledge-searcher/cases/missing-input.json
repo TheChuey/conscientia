@@ -4,6 +4,6 @@
   "question": "annual leave accrual",
   "input": {},
   "tool_results": [],
-  "model_reply": "NONE no query",
+  "model_reply": "{\"pick\": [], \"skip\": \"off-topic\"}",
   "expected_status": "nothing_found"
 }

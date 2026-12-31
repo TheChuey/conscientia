@@ -24,15 +24,11 @@ def _keywords(question):
 
 def prepare(task, context) -> PreparedOptions:
     """Search one branch; each hit becomes its own group (path as title, snippet as the passage)."""
-    query = str(task.input.get("query") or task.question or "").strip()
+    query = str(task.input.get("query") or task.question or "").strip() or task.need("query")
     branch = str(task.input.get("branch") or task.input.get("knowledge_branch_id") or "").strip()
-    if not query:
-        return PreparedOptions()
     data = _load(context.tool("search_knowledge_branch", query=query, top_k=8, knowledge_branch_id=branch))
     if isinstance(data, dict):
         hits = data.get("results") or data.get("matches") or data.get("hits") or []
-        if data.get("error"):
-            return PreparedOptions()
     elif isinstance(data, list):
         hits = data
     else:

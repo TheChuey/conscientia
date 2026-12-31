@@ -12,5 +12,5 @@
     }
   ],
   "expected_status": "success",
-  "model_reply": "PICK 1 a"
+  "model_reply": "{\"pick\": [\"A\"], \"skip\": \"\"}"
 }

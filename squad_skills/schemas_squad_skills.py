@@ -30,8 +30,9 @@ DEFAULT_TIMEOUT_S = 60
 MAX_TIMEOUT_S = 480          # CodeBuilder's own limit
 OUTPUT_CHARS = 3000          # the start of a command's output the agent gets back (the host keeps all of it)
 ERROR_CHARS = 1500           # the end of its error output
-# Who may use a skill (its .md lists them under roles:): Markdown agents, squad sub-agents (YAML), micro agents.
-ROLES = ("agent", "subagent", "micro")
+# Who may use a skill (its .md lists them under roles:): Markdown agents, squad sub-agents (YAML), micro agents,
+# and parts, whose agent only picks options: it reads "## How to choose" and runs no command.
+ROLES = ("agent", "subagent", "micro", "part")
 SCRIPTS_FOLDER = "scripts-skills"   # library/skills/scripts-skills/<section>/<name>/
 # Where a skill's commands run: "copy" (the skill's input/ and output/ working folders, filled from the run's
 # and copied back) or "output-folder" (the run's output folder itself, nothing copied).
@@ -77,6 +78,7 @@ class Skill:
     works_in: str = "copy"       # WORKS_IN: where its commands run
     how: str = ""                # "## How it works": for people
     for_agent: str = ""          # "## How to run": injected into the agent's prompt
+    to_choose: str = ""          # "## How to choose": guides a part's agent
     commands: list[Command] = field(default_factory=list)
     problems: list[str] = field(default_factory=list)  # a skill with problems cannot run
     markdown: str = ""           # the whole .md

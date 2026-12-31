@@ -3,21 +3,23 @@ name: Command Runner
 description: Choose and run one of a skill's offered commands, and report whether it passed.
 code_job: "Lists allowed commands"
 model_choice: "Which fits the task?"
+code_steps:
+  - code: "commands = the skill's commands"
+    why: "Take the list of commands that are allowed."
+  - code: "if len(commands) < 2: stop"
+    why: "With only one command there is nothing to choose."
+  - code: "options = [A, B, C, ...]"
+    why: "Give each command a letter. Code runs the one the agent picks, and keeps the result only if it passed."
 version: 1
 kind: agent
 mode: command
-objective: |
-  Code has listed the commands one skill offers. Choose the command that fits the task and run it with
-  the RUN line. Code runs it and keeps the result only if it passed. Use the NONE line if no command fits.
+objective: "Choose the command that does the task."
 input_contract:
   kind: text
   description: One task and one skill's commands.
 output_contract:
   kind: label
   description: The command that ran and its PASS result.
-options: one of the listed commands
-output_line: "RUN <command> <choice>"
-exit: "NONE <why>   when no command fits"
 tools:
   - run_skill
 skills:

@@ -53,7 +53,7 @@ To run the builder on its own, run `npm install` once in this folder, then `npm 
 - Every box says if it is a part (code lists the options, an agent picks), a step (code, no prompt) or an agent (your own prompt), and what it does, with **In** for what goes in and **Out** for what comes out. Click a box to see an
   example of both, where the data comes from and goes to, and which other boxes would fit.
 - A part shows two lines with its symbol, code + agent: what its **code** lists and what its **agent** decides. Its **Prompt** tab and
-  **Look inside** show an example of the choices code gives the agent, the prompt it chooses with and an example answer. The example
+  **Look inside** explain the code line by line as simplified Python (`code_steps`), and show an example of the choices code gives the agent, the prompt it chooses with and an example answer. The example
   comes from the part's saved `normal` test, so it needs no model. The two lines are `code_job` and `model_choice` in `agent.yaml`.
 - While you drag from a dot, each box is marked ✓ (fits), ! (runs, but check it) or ✕ (doesn't fit). Hold the arrow over a box to
   read why.
@@ -64,6 +64,8 @@ To run the builder on its own, run `npm install` once in this folder, then `npm 
 - The magnifier on a part, step or tool, or **Look inside** in its side panel, opens a large window with its stages in order,
   which ones are code and which one asks the model, the file behind each stage, and what uses it. The code and what the model is
   told show at once. **Code** and **Model** hide them or show them again. Press Escape or choose **Close** to go back.
+  Under a part's tools, **Calls log** lists each Python function it called in the run on the screen, or else in its last ended
+  run: if it worked, why it failed, what it was given and what it returned.
 - Parts that come with Conscientia can't be changed. **Make a copy** makes one that can: change a file and choose **Save**. A change
   that would stop the part from loading is refused, and the tests saved with the part run after each save.
 - A copy is a folder in `library/agents`. **Delete** moves it to `library/.trash`. It is refused while something uses the copy.

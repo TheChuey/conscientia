@@ -22,9 +22,9 @@ NORMAL_FIND = (
 
 @pytest.fixture
 def patched(monkeypatch):
-    """Stub the model (always 'PICK 1 a'), the tool (returns a recorded find_in_page), and the sinks."""
+    """Stub the model (always picks A), the tool (returns a recorded find_in_page), and the sinks."""
     monkeypatch.setattr(lo, "serialized_ollama_chat",
-                        lambda **kw: {"message": {"content": "PICK 1 a"}})
+                        lambda **kw: {"message": {"content": '{"pick": ["A"], "skip": ""}'}})
     monkeypatch.setattr(lo.tool_catalog, "get_tools", lambda names: [lambda **a: NORMAL_FIND])
     monkeypatch.setattr(lo.telemetry_bus, "log_event", lambda *a, **k: None)
     monkeypatch.setattr(lo.squad_scratchpad, "post", lambda *a, **k: {"id": "e1"})
@@ -52,8 +52,7 @@ def _state(members, part_defs, deliverables=None, params=None, objective="Find t
 def _fake_part(part_id, in_kind, out_kind):
     return PartDefinition(
         id=part_id, objective="x", input_contract=Contract(kind=in_kind),
-        output_contract=Contract(kind=out_kind), options="x", output_line="PICK 1 <letter>",
-        exit="NONE <why>", limits=Limits(),
+        output_contract=Contract(kind=out_kind), limits=Limits(),
     )
 
 

@@ -11,6 +11,6 @@
       "output": "{\"path\": \"src/risky.py\", \"content\": \"def run():\\n    try:\\n        work()\\n    except:\\n        pass\\n\"}"
     }
   ],
-  "model_reply": "LABEL ISSUES",
+  "model_reply": "{\"pick\": [\"B\"], \"skip\": \"\"}",
   "expected_status": "success"
 }

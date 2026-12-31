@@ -26,20 +26,14 @@ def _keywords(question: str) -> str:
 
 
 def prepare(task, context) -> PreparedOptions:
-    url = str(task.input.get("url") or "").strip()
-    if not url:
-        return PreparedOptions()
+    url = task.need("url")
     raw = context.tool("find_in_page", url=url, terms=_keywords(task.question))
     try:
         data = json.loads(raw) if raw else {}
     except (ValueError, TypeError):
         data = {}
-    if not isinstance(data, dict) or data.get("error"):
-        return PreparedOptions()
     title = str(data.get("title") or "")
     passages = [str(p.get("text")) for p in (data.get("passages") or [])
                 if isinstance(p, dict) and p.get("text")]
-    if not passages:
-        return PreparedOptions()
     return options([{"id": "1", "title": title, "url": url, "passages": passages}],
                    max_groups=1, cap_chars=12_000)

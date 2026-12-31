@@ -24,12 +24,8 @@ def _keywords(question):
 
 def prepare(task, context) -> PreparedOptions:
     """List the links on the one page (locked to the task URL); each link is its own group."""
-    url = str(task.input.get("url") or "").strip()
-    if not url:
-        return PreparedOptions()
+    url = task.need("url")
     data = _load(context.tool("page_links", url=url, contains=_keywords(task.question)))
-    if not isinstance(data, dict) or data.get("error"):
-        return PreparedOptions()
     groups = []
     for link in data.get("links") or []:
         if not isinstance(link, dict) or not link.get("url"):

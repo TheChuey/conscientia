@@ -321,6 +321,12 @@ def list_squad_runs():
     return {"runs": squad_runs.list()}
 
 
+@router.get("/parts/{part_id}/calls")
+def last_part_calls(part_id: str):
+    """What a part called in the last run it was in: {"run": null} when no run has used it."""
+    return {"run": squad_runs.last_calls(part_id)}
+
+
 @router.post("/runs/{trace_id}/again")
 def run_squad_again(trace_id: str):
     try:

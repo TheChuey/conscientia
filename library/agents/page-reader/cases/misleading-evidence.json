@@ -1,6 +1,6 @@
 {
   "name": "misleading-evidence",
-  "description": "The page has passages, but none answers the question. The model should write NONE rather than pick an off-topic passage (nothing_found).",
+  "description": "The page has passages, but none answers the question. The model should skip rather than pick an off-topic passage (nothing_found).",
   "question": "What is the incubation period of measles?",
   "input": {
     "url": "https://www.example.org/office-hours"
@@ -12,5 +12,5 @@
     }
   ],
   "expected_status": "nothing_found",
-  "model_reply": "NONE not applicable here"
+  "model_reply": "{\"pick\": [], \"skip\": \"off-topic\"}"
 }

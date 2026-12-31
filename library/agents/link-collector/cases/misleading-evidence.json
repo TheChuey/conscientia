@@ -1,6 +1,6 @@
 {
   "name": "misleading-evidence",
-  "description": "Links exist but none fits; the model writes NONE.",
+  "description": "Links exist but none fits; the model skips.",
   "question": "measles incubation period",
   "input": {
     "url": "https://www.example.org/office-hours"
@@ -11,6 +11,6 @@
       "output": "{\"url\": \"https://www.example.org/office-hours\", \"title\": \"Office hours\", \"total\": 1, \"shown\": 1, \"links\": [{\"text\": \"Parking and directions\", \"url\": \"https://www.example.org/parking\", \"kind\": \"page\"}]}"
     }
   ],
-  "model_reply": "NONE no link is about the incubation period",
+  "model_reply": "{\"pick\": [], \"skip\": \"off-topic\"}",
   "expected_status": "nothing_found"
 }

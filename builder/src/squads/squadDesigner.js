@@ -512,7 +512,7 @@ function SquadDesigner({squadId, squads, onSaved, onDeleted, onDirtyChange, onSq
             {dialogs}
             {dialog && <NameDialog dialog={dialog} onClose={() => setDialog(null)} />}
             {looking && 
-                <LookInside block={looking} member={items.find(({kind, id}) => kind === looking.kind && id === looking.id)} prompt={catalog.parts.find(({id}) => id === looking.id)?.prompt} onOpen={setLooking} onClose={() => setLooking(null)} onChanged={() => setVersion(count => count + 1)}
+                <LookInside block={looking} member={items.find(({kind, id}) => kind === looking.kind && id === looking.id)} prompt={catalog.parts.find(({id}) => id === looking.id)?.prompt} payload={payload} onOpen={setLooking} onClose={() => setLooking(null)} onChanged={() => setVersion(count => count + 1)}
                             onDrawing={looking.id in (squad?.members || {}) || Object.values(squad?.members || {}).some(({tools}) => tools.includes(looking.id))} />}
 
             <div className="pane tw-w-[calc(260px/var(--pane-zoom))] tw-shrink-0 tw-p-3 tw-bg-primaryBg tw-flex tw-flex-col tw-gap-2 tw-overflow-y-auto tw-box-border">

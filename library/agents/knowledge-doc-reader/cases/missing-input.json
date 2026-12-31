@@ -4,6 +4,6 @@
   "question": "how is leave accrued",
   "input": {},
   "tool_results": [],
-  "model_reply": "NONE no document",
-  "expected_status": "nothing_found"
+  "model_reply": "{\"pick\": [], \"skip\": \"off-topic\"}",
+  "expected_status": "error"
 }

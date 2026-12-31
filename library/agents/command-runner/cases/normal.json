@@ -15,6 +15,6 @@
       "output": "{\"status\": \"PASS\", \"result\": \"RESULT: PASS 3 passed\", \"skill\": \"project-tests\", \"command\": \"pytest\"}"
     }
   ],
-  "model_reply": "RUN pytest all",
+  "model_reply": "{\"pick\": [\"A\"], \"skip\": \"\"}",
   "expected_status": "success"
 }

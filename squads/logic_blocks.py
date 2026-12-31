@@ -16,17 +16,16 @@ from typing import Any
 
 import yaml
 
-from parts import MODE_ASSEMBLE, MODE_CHECK, interface_parts as part_api
+from parts import MODE_ASSEMBLE, interface_parts as part_api
 from squads.logic_squad_folders import squad_manager
 from squads.logic_squads import squad_architect
 from tools.interface_tools import tool_registry
 
+_LETTERS = "The agent picks {} by letter, or skips with off-topic or unsure. It never writes a fact itself."
 MODEL_JOB = {
-    "pick": "The model picks from the numbered list. It never writes a fact itself.",
-    "label": "The model gives one word from a fixed set.",
-    "list": "The model writes a short list, one item on each line.",
-    "write": "The model writes a short text from the material it was shown.",
-    "command": "The model picks one command from a fixed list.",
+    "pick": _LETTERS.format("every option that fits"),
+    "label": _LETTERS.format("one verdict"),
+    "command": _LETTERS.format("one command"),
 }
 _ID = re.compile(r"[a-z0-9][a-z0-9-]{0,62}")
 _IGNORED = shutil.ignore_patterns("__pycache__")
@@ -72,7 +71,7 @@ def _part_stages(part_id: str) -> list[dict[str, Any]]:
         {"name": "Choose", "by": "model", "tools": [], "files": [file("agent.yaml")],
          "does": MODEL_JOB[definition.mode]},
         {"name": "Check the choice", "by": "code", "tools": [],
-         "files": [*own_check, _shared_file(MODE_CHECK[definition.mode])],
+         "files": [*own_check, _shared_file(part_api.read_choice)],
          "does": f"Refuses a reply that breaks the rules. The model gets {definition.limits.retries} more "
                  f"{'try' if definition.limits.retries == 1 else 'tries'}."},
         {"name": "Build the result", "by": "code", "tools": [],

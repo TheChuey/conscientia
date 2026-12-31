@@ -12,6 +12,6 @@
       "output": "{\"path\": \"hr/leave-policy.md\", \"chunks\": 2, \"content\": \"Leave accrues each month of service.\\\\n\\\\nUnused leave carries over to the next year.\"}"
     }
   ],
-  "model_reply": "PICK 1 a",
+  "model_reply": "{\"pick\": [\"A\"], \"skip\": \"\"}",
   "expected_status": "success"
 }

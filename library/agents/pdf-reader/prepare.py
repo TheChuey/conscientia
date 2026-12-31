@@ -24,12 +24,8 @@ def _keywords(question):
 
 def prepare(task, context) -> PreparedOptions:
     """Search the one PDF (locked to its URL) and group matching passages by page."""
-    url = str(task.input.get("pdf_url") or task.input.get("url") or "").strip()
-    if not url:
-        return PreparedOptions()
+    url = task.need("pdf_url", "url")
     data = _load(context.tool("find_in_pdf", url=url, terms=_keywords(task.question)))
-    if not isinstance(data, dict) or data.get("error"):
-        return PreparedOptions()
     title = str(data.get("title") or "")
     by_page = {}
     for found in data.get("found") or []:

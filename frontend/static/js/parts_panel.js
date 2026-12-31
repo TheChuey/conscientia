@@ -142,10 +142,9 @@ function renderCasesResult(container, result) {
       result.meets_bar ? 'Meets bar' : 'Below bar'),
     el('span', { className: 'text-muted small' },
       result.replay ? 'replayed recorded replies — no model called' : `live · model: ${result.model}`)));
-  // The fixed line the part expects the LLM to produce, and its named gap exit.
   container.append(el('div', { className: 'part-contract-box' },
-    el('div', {}, el('span', { className: 'text-muted small' }, 'Model must reply  '), el('code', {}, result.output_line || '')),
-    el('div', {}, el('span', { className: 'text-muted small' }, 'or the gap exit  '), el('code', {}, result.exit || ''))));
+    el('div', {}, el('span', { className: 'text-muted small' }, 'Model replies with letters  '), el('code', {}, '{"pick": ["A"], "skip": ""}')),
+    el('div', {}, el('span', { className: 'text-muted small' }, 'or skips  '), el('code', {}, 'off-topic, unsure'))));
   const list = el('div', { className: 'part-case-list' });
   for (const c of result.cases || []) list.append(renderCaseDetail(c));
   container.append(list);

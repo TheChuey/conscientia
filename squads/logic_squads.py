@@ -129,6 +129,7 @@ class SquadArchitect:
                 "description": str(pdef.description),
                 "code_job": pdef.code_job,
                 "model_choice": pdef.model_choice,
+                "guides": pdef.guides,
                 "mode": "agent",
                 "tools": list(pdef.tools),
                 "allowed_subagents": [],

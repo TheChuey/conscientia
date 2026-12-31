@@ -8,16 +8,12 @@ from parts import PreparedOptions, options
 
 
 def prepare(task, context) -> PreparedOptions:
-    query = str(task.input.get("query") or task.question or "").strip()
-    if not query:
-        return PreparedOptions()
+    query = str(task.input.get("query") or task.question or "").strip() or task.need("query")
     raw = context.tool("internet_Search_URL_finder", search_term=query, max_results="8")
     try:
         data = json.loads(raw) if raw else {}
     except (ValueError, TypeError):
         data = {}
-    if not isinstance(data, dict) or data.get("error"):
-        return PreparedOptions()
     groups = []
     for result in data.get("results") or []:
         if not isinstance(result, dict) or not result.get("url"):

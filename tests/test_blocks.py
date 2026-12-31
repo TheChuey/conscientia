@@ -118,7 +118,11 @@ def test_every_part_says_what_code_lists_and_what_the_agent_chooses(part_id):
     listed = next(entry for entry in parts_diagnostics.list_parts() if entry["id"] == part_id)
     assert (listed["code_job"], listed["model_choice"]) == (part["code_job"], part["model_choice"])
     example = parts_diagnostics.part_example(part_id)
-    assert example["question"] and example["options"] and example["reply"]
+    assert "\nA) " in example["options"] and example["reply"] in ("A", "B")
+    assert example["steps"] and all(step["code"] and step["why"] for step in example["steps"])
+    called = blocks.look_inside("part", part_id)["stages"][0]["tools"]
+    shown = " ".join(step["code"] for step in example["steps"])
+    assert all(tool in shown for tool in called)  # the pseudocode names the real tools
 
 
 def test_the_example_of_a_part_without_a_normal_case_is_empty_and_broken_code_is_named(library):

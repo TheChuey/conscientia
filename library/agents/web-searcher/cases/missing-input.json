@@ -1,9 +1,9 @@
 {
   "name": "missing-input",
-  "description": "No query, so no search and no options (nothing_found).",
+  "description": "No query, so the part stops with an error.",
   "question": "",
   "input": {},
   "tool_results": [],
-  "expected_status": "nothing_found",
-  "model_reply": "NONE not applicable here"
+  "expected_status": "error",
+  "model_reply": "{\"pick\": [], \"skip\": \"off-topic\"}"
 }

@@ -35,8 +35,6 @@ def prepare(task, context) -> PreparedOptions:
     """Map the folder, flatten it to file paths, and keep the ones matching the question's words."""
     folder = str(task.input.get("folder") or task.input.get("path") or "").strip()
     data = _load(context.tool("map_files", path=folder))
-    if isinstance(data, dict) and data.get("error"):
-        return PreparedOptions()
     paths = []
     _files(data, paths)
     words = [w for w in re.findall(r"[A-Za-z0-9]+", str(task.question or "").lower()) if len(w) > 2]

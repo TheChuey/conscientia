@@ -11,6 +11,8 @@ import json
 import re
 from typing import Any, Iterable
 
+from parts import tool_error
+
 TEXT_CAP = 6000
 LIST_CAP = 20
 
@@ -83,7 +85,8 @@ def exchange(*, task: dict[str, Any], folder: str, source: str, data_from: str, 
         "folder": folder,  # the folder the box was pointed to, '' for the active one
         "task": task["task"], "expected_output": task["expected_output"],
         "inputs": [{key: cap(value) for key, value in item.items()} for item in inputs[:LIST_CAP]],
-        "calls": [{"tool": call.tool, "args": cap(call.args), "result": cap(call.content)}
+        "calls": [{"tool": call.tool, "args": cap(call.args), "result": cap(call.content),
+                   "error": cap(tool_error(call.content))}  # "" when the tool worked
                   for call in calls[:LIST_CAP]],
         "replies": [{**reply, "raw": cap(reply["raw"])} for reply in replies[:LIST_CAP]],
         "records": [{key: cap(value) for key, value in record.items()} for record in records[:LIST_CAP]],

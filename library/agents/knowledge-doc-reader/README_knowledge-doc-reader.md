@@ -8,16 +8,16 @@
 | Single output | Exact passages (`output_contract: passages`) |
 | Tools | `read_knowledge_branch_document` — locked to the one document |
 | The model's one choice | Which document passages answer it |
-| Code does | Reads and splits the document (`prepare`); `check_choices` keeps only real passages |
-| Output line | `PICK 1 <letter>` or `NONE <why>` |
+| Code does | Reads and splits the document (`prepare`); `read_choice` keeps only real passages |
+| The agent answers | letters `A`, `B`, `C`, or a skip: `off-topic` or `unsure` |
 
 ## Diagnostic cases (`cases/`)
 
 | Case | Expected |
 | --- | --- |
 | `normal` | `success` — answering passages picked |
-| `missing-input` | `nothing_found` — no document id |
-| `tool-error` | `nothing_found` — the document could not be read |
+| `missing-input` | `error` — no document id |
+| `tool-error` | `error` — the document could not be read |
 | `misleading-evidence` | `nothing_found` — passages exist but none answers |
 
 Run them in Agent Diagnostics; the part must clear its reliability bar (all cases to their expected

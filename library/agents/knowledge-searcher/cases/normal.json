@@ -12,6 +12,6 @@
       "output": "{\"results\": [{\"document_path\": \"hr/leave-policy.md\", \"content\": \"Employees accrue leave each month of service.\", \"score\": 0.91}, {\"document_path\": \"hr/holidays.md\", \"content\": \"Public holidays are listed by region.\", \"score\": 0.4}]}"
     }
   ],
-  "model_reply": "PICK 1 a",
+  "model_reply": "{\"pick\": [\"A\"], \"skip\": \"\"}",
   "expected_status": "success"
 }

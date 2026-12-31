@@ -9,6 +9,6 @@
       "output": "{\"name\": \"\", \"path\": \"\", \"type\": \"directory\", \"children\": []}"
     }
   ],
-  "model_reply": "NONE no files",
+  "model_reply": "{\"pick\": [], \"skip\": \"off-topic\"}",
   "expected_status": "nothing_found"
 }

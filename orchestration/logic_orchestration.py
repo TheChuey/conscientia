@@ -5270,7 +5270,7 @@ class LeadPattern(BasePattern):
     @staticmethod
     def _part_records(pdef: Any, result: "part_api.PartResult") -> list[dict[str, Any]]:
         """Normalise one part run's deliverable into chainable records, whatever its mode returned:
-        a list of dicts (pick) stays; a list of strings (list mode) and a single dict (write/label/command)
+        a list of dicts (pick) stays; a list of strings and a single dict (label/command)
         are wrapped and tagged with the part's output-contract kind plus a generic ``text`` field, so the
         next part's ``_part_items`` can read the value by its input kind or by ``text``."""
         if result.status != "success":
@@ -5357,12 +5357,13 @@ class LeadPattern(BasePattern):
         locked = {str(value) for key, value in item.items()
                   if key in ("url", "pdf_url") and value}
 
-        def ask(system: str, user: str) -> str:
+        def ask(system: str, user: str, schema: dict[str, Any]) -> str:
             if codebuilder_run_state.is_cancelled(trace_id):
                 raise AgentTurnStopped("cancelled", "The run was cancelled.", "")
             response = serialized_ollama_chat(
                 model=model,
                 messages=[{"role": "system", "content": system}, {"role": "user", "content": user}],
+                format=schema,
                 options={"temperature": 0, "num_ctx": num_ctx},
                 timeout=max(0.1, deadline - time.monotonic()),
             )
