@@ -12,22 +12,25 @@ import re
 
 from parts import PreparedOptions, options
 
-_STOP = {
+# Small words that are on almost every page, so searching for them finds nothing useful. These are not the agent's
+# options: code drops them from the question before it searches.
+WORDS_TO_IGNORE = {
     "the", "a", "an", "of", "to", "in", "on", "for", "and", "or", "what", "is", "are", "was", "were",
     "does", "do", "did", "how", "why", "when", "where", "which", "this", "that", "its", "it", "by",
     "with", "as", "at", "be", "from", "about",
 }
 
 
-def _keywords(question: str) -> str:
+def important_words(question: str) -> str:
+    """The words of the question that are worth searching for."""
     words = re.findall(r"[A-Za-z0-9]+", question.lower())
-    kept = [word for word in words if word not in _STOP and len(word) > 2]
+    kept = [word for word in words if word not in WORDS_TO_IGNORE and len(word) > 2]
     return ", ".join(dict.fromkeys(kept)) or question.strip()
 
 
 def prepare(task, context) -> PreparedOptions:
     url = task.need("url")
-    raw = context.tool("find_in_page", url=url, terms=_keywords(task.question))
+    raw = context.tool("find_in_page", url=url, terms=important_words(task.question))
     try:
         data = json.loads(raw) if raw else {}
     except (ValueError, TypeError):

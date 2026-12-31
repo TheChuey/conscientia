@@ -4,6 +4,7 @@ import json
 
 from parts import PreparedOptions, options, split_passages
 
+
 def _load(raw):
     try:
         return json.loads(raw) if raw else {}

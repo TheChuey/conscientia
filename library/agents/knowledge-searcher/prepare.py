@@ -1,12 +1,8 @@
 from __future__ import annotations
 
 import json
-import re
 
 from parts import PreparedOptions, options
-
-_STOP = {"the", "a", "an", "of", "to", "in", "on", "for", "and", "or", "what", "is", "are", "how",
-         "why", "when", "where", "which", "this", "that", "its", "it", "by", "with", "as", "at"}
 
 
 def _load(raw):
@@ -14,12 +10,6 @@ def _load(raw):
         return json.loads(raw) if raw else {}
     except (ValueError, TypeError):
         return {}
-
-
-def _keywords(question):
-    words = re.findall(r"[A-Za-z0-9]+", str(question or "").lower())
-    kept = [w for w in words if w not in _STOP and len(w) > 2]
-    return ", ".join(dict.fromkeys(kept)) or str(question or "").strip()
 
 
 def prepare(task, context) -> PreparedOptions:
