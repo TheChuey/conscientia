@@ -4,6 +4,7 @@ import { CompressOutlined } from "@ant-design/icons"
 import { Button, Input, Modal, Popconfirm, Tag } from "antd"
 
 import { request } from "./api"
+import PartChoice from "./partChoice"
 import InOut from "./inOut"
 import { KIND_ICONS, functionIcon } from "./symbols"
 
@@ -214,6 +215,8 @@ function LookInside({block, member, prompt, onDrawing, onOpen, onClose, onChange
                     </div>
 
                     {member && <InOut member={member} />}
+
+                    {member?.kind === "part" && <PartChoice part={member} prompt={prompt} version={version} />}
 
                     <ol className="tw-m-0 tw-p-0 tw-list-none tw-flex tw-flex-col tw-gap-3">
                         {inside.stages.map((stage, index) => (

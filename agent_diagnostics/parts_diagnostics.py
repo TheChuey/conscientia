@@ -53,6 +53,8 @@ def list_parts() -> list[dict[str, Any]]:
             "id": definition.id,
             "name": definition.name or definition.id,
             "description": definition.description,
+            "code_job": definition.code_job,
+            "model_choice": definition.model_choice,
             "version": definition.version,
             "copied_from": definition.copied_from,
             "mode": definition.mode,
@@ -95,6 +97,23 @@ def _preview(part, task: PartTask, recorded: dict[str, Any]) -> dict[str, Any]:
         return {"system": system, "user": user, "options_count": sum(len(g.passages) for g in opts.groups)}
     except Exception as exc:  # prepare can fail on bad input — show it instead of crashing the panel
         return {"error": f"{type(exc).__name__}: {exc}"}
+
+
+def part_example(part_id: str) -> dict[str, Any]:
+    """What code puts in front of the model, on the part's saved "normal" case: the question, the options
+    ``prepare`` makes from the stored tool output, and the stored reply. No model or tool is called."""
+    part = load_part(part_id)
+    case = next((case for case in _cases(part_id) if case["name"] == "normal"), None)
+    if case is None:
+        return {"question": "", "options": "", "reply": ""}
+    recorded = {entry["tool"]: entry["output"] for entry in case.get("tool_results", [])}
+    context = PartContext(ask=lambda system, user: "", run_tool=lambda name, args: recorded.get(name, ""))
+    question = str(case.get("question") or "")
+    try:
+        options = part.prepare(PartTask(question=question, input=dict(case.get("input") or {})), context) or PreparedOptions()
+    except Exception as exc:  # a copy's own code can fail in any way
+        raise PartError(f"The part's prepare.py failed on its saved example: {type(exc).__name__}: {exc}") from exc
+    return {"question": question, "options": options.render(), "reply": str(case.get("model_reply") or "")}
 
 
 def run_part_once(part_id: str, question: str = "", input_data: dict[str, Any] | None = None,

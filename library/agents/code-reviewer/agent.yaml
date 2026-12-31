@@ -1,6 +1,8 @@
 id: code-reviewer
 name: Code Reviewer
 description: Review one code file with code-run checks and give a verdict label.
+code_job: "Lists the errors it finds"
+model_choice: "Clean, or has issues?"
 version: 1
 kind: agent
 mode: label

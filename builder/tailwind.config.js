@@ -29,6 +29,7 @@ module.exports = {
 				black: themed("ink"),
 				gray: {500: themed("ink-faint"), 600: themed("ink-soft"), 700: themed("ink-strong"), 800: themed("ink")},
 				blue: {600: themed("blue-ink"), 700: themed("blue-ink-strong")},
+				purple: {700: themed("purple-ink-strong")},
 				red: {500: themed("red-ink"), 600: themed("red-ink-strong"), 700: themed("red-ink-strong")},
 				green: {700: themed("green-ink")},
 				orange: {700: themed("orange-ink")}

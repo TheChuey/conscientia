@@ -3,7 +3,7 @@ import React from "react"
 
 import { BookOutlined, CodeOutlined, CrownOutlined, DatabaseOutlined, FileAddOutlined, HistoryOutlined, FilePdfOutlined, FileSearchOutlined, 
             FileTextOutlined, FormOutlined, GlobalOutlined, InboxOutlined, LinkOutlined, OrderedListOutlined, PlayCircleOutlined, PythonOutlined, QuestionCircleOutlined, ReadOutlined, RobotOutlined, 
-            SafetyOutlined, SaveOutlined, SearchOutlined, SettingOutlined, SolutionOutlined, SwapOutlined, ToolOutlined, WarningOutlined } from "@ant-design/icons"
+            SafetyOutlined, SaveOutlined, SearchOutlined, SolutionOutlined, SwapOutlined, ToolOutlined, WarningOutlined } from "@ant-design/icons"
 
 // What one part or step does. A part or step that is not listed gets the symbol of its kind.
 const FUNCTION_ICONS = {
@@ -36,15 +36,18 @@ const FUNCTION_ICONS = {
     "assemble-deliverable": <SolutionOutlined />
 }
 
+// a part is both: code that lists the options, and a model that chooses
+const PART_ICON = <span className="tw-whitespace-nowrap" data-part-symbol><PythonOutlined />+<RobotOutlined /></span>
+
 export const KIND_ICONS = {
-    lead: <CrownOutlined />, part: <SettingOutlined />, step: <PythonOutlined />, agent: <RobotOutlined />, 
+    lead: <CrownOutlined />, part: PART_ICON, step: <PythonOutlined />, agent: <RobotOutlined />, 
     tool: <ToolOutlined />, memory: <HistoryOutlined />, buffer: <InboxOutlined />, missing: <WarningOutlined />
 }
 
 export const KIND_NAMES = {part: "Part", step: "Step", agent: "Agent", missing: "Not found"}
 
 // how each kind does its work: only parts and agents have a prompt
-export const KIND_NOTES = {part: "code and a prompt", step: "code, no prompt", agent: "your own prompt"}
+export const KIND_NOTES = {part: "code and an agent", step: "code, no prompt", agent: "your own prompt"}
 
 export const functionIcon = (kind, id) => (kind !== "tool" && FUNCTION_ICONS[id]) || KIND_ICONS[kind]
 

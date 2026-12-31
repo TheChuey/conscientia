@@ -1,6 +1,8 @@
 id: page-reader
 name: Page Reader
 description: Read one web page and return the passages that answer one question.
+code_job: "Lists the page's passages"
+model_choice: "Which hold the answer?"
 version: 1
 kind: agent
 objective: |

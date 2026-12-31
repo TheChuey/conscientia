@@ -27,7 +27,7 @@ number itself.
 One part is one folder, `library/agents/<id>/`:
 
 ```
-agent.yaml       objective, mode, input/output contracts, options, output_line, exit, labels/min_items/
+agent.yaml       code_job and model_choice (the two short lines the squad creator shows), objective, mode, input/output contracts, options, output_line, exit, labels/min_items/
                  max_items/anchor (by mode), tools, skills, limits, tolerance, reliability_bar
 prepare.py       prepare(task, context) -> PreparedOptions           # build the numbered/lettered options
 assemble.py      assemble(options, accepted, context) -> deliverable # optional; the mode default is used when absent

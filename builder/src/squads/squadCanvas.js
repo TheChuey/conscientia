@@ -4,6 +4,7 @@ import { dataLabel, guideOf } from "./guide"
 import { DataLine } from "./inOut"
 import { LEVELS } from "./levels"
 import { BOX_BUTTONS, KIND_ICONS, KIND_NAMES, KIND_NOTES, functionIcon } from "./symbols"
+import { PartSides, hasSides } from "./partChoice"
 import { bufferHolding } from "./buffer"
 import { holding } from "./memory"
 import { routeArrows } from "./routes"
@@ -168,9 +169,11 @@ function SquadCanvas({squad, memory, buffered, checks, payload, taskStatus, sele
                     <span className="tw-text-[11px] tw-leading-none tw-text-gray-700" data-kind={kind}>
                         {KIND_ICONS[kind]} <b>{KIND_NAMES[kind]}</b>: {KIND_NOTES[kind]}
                     </span>}
-                <span className="tw-text-xs tw-leading-tight tw-h-[30px] tw-line-clamp-2" title={does}>
-                    {STATUS[taskStatus[id]] ? <b>{STATUS[taskStatus[id]]}</b> : kind === "missing" ? KIND_NAMES.missing : does || "Does what its prompt says"}
-                </span>
+                {hasSides(member) && !STATUS[taskStatus[id]] 
+                    ? <PartSides part={member} />
+                    : <span className="tw-text-xs tw-leading-tight tw-h-[30px] tw-line-clamp-2" title={does}>
+                        {STATUS[taskStatus[id]] ? <b>{STATUS[taskStatus[id]]}</b> : kind === "missing" ? KIND_NAMES.missing : does || "Does what its prompt says"}
+                    </span>}
                 {kind !== "missing" && open("in", <DataLine side="In" label={takes.label} />, "tw-px-0.5 tw-py-[1px]")}
                 {kind !== "missing" && open("out", <DataLine side="Out" label={gives.label} />, "tw-px-0.5 tw-py-[1px]")}
             </div>

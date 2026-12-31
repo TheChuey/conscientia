@@ -127,6 +127,8 @@ class SquadArchitect:
                 "kind": "subagent",  # a part is run as a background member, through parts.run_part
                 "name": str(pdef.name or agent_id),
                 "description": str(pdef.description),
+                "code_job": pdef.code_job,
+                "model_choice": pdef.model_choice,
                 "mode": "agent",
                 "tools": list(pdef.tools),
                 "allowed_subagents": [],

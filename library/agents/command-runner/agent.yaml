@@ -1,6 +1,8 @@
 id: command-runner
 name: Command Runner
 description: Choose and run one of a skill's offered commands, and report whether it passed.
+code_job: "Lists allowed commands"
+model_choice: "Which fits the task?"
 version: 1
 kind: agent
 mode: command

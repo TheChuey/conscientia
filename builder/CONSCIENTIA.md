@@ -50,8 +50,11 @@ To run the builder on its own, run `npm install` once in this folder, then `npm 
 - **Delete squad** moves the open squad's folder to `library/.trash`. To get it back, move the folder to `library/squads` and take
   the date off its name. `code-squad` and `rag-squad` come with Conscientia and can't be deleted.
 - Drag parts, steps and agents onto the drawing. Drop a tool on an agent. Drag from the dot on a box to another box to connect them.
-- Every box says if it is a part (code and a prompt), a step (code, no prompt) or an agent (your own prompt), and what it does, with **In** for what goes in and **Out** for what comes out. Click a box to see an
+- Every box says if it is a part (code lists the options, an agent picks), a step (code, no prompt) or an agent (your own prompt), and what it does, with **In** for what goes in and **Out** for what comes out. Click a box to see an
   example of both, where the data comes from and goes to, and which other boxes would fit.
+- A part shows two lines with its symbol, code + agent: what its **code** lists and what its **agent** decides. Its **Prompt** tab and
+  **Look inside** show an example of the choices code gives the agent, the prompt it chooses with and an example answer. The example
+  comes from the part's saved `normal` test, so it needs no model. The two lines are `code_job` and `model_choice` in `agent.yaml`.
 - While you drag from a dot, each box is marked ✓ (fits), ! (runs, but check it) or ✕ (doesn't fit). Hold the arrow over a box to
   read why.
 - **Prompt** or **Code**, **In** and **Out** on a box open its details. The Lead has **Description** and **Steps**.

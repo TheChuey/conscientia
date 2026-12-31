@@ -1,6 +1,8 @@
 id: file-finder
 name: File Finder
 description: Map a folder and choose the files that match the question.
+code_job: "Lists files in the folder"
+model_choice: "Which match the task?"
 version: 1
 kind: agent
 mode: pick

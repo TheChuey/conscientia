@@ -8,6 +8,7 @@ import { usesKnowledge } from "./knowledge"
 import { Values } from "./values"
 import { lastExchange } from "./model"
 import { dataLabel } from "./guide"
+import PartChoice from "./partChoice"
 import InOut from "./inOut"
 import { KIND_NAMES, KIND_NOTES, functionIcon } from "./symbols"
 
@@ -159,7 +160,7 @@ function NodePanel({node, squad, checks, items, knowledgeBranch, folderUse, fold
     const about = {
         prompt: kind === "agent" 
             ? <AgentFields agent={node} tools={tools} onChange={onChange} />
-            : <pre className="tw-m-0 long-text long-code tw-bg-gray-100 tw-p-2 tw-overflow-auto tw-whitespace-pre-wrap">{prompt}</pre>,
+            : <PartChoice part={node} prompt={prompt} />,
         code: <StepCode id={id} />,
         in: (
             <>

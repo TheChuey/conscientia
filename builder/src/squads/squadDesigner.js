@@ -10,6 +10,7 @@ import BufferPanel, { useBuffers } from "./buffer"
 import { FINISH, START, MAX_BUFFERS, MAX_MODULES, allEdges, besideBox, bufferPlace, checksOf, freePlace, fromDetail, fromPart, fromStep, isBuffer, isModule, leaveBuffers, leaveGroup, memoryUse, modulePlace, newAgent, newBuffer, newModule, newSquad, nodeName, slug, toCheck, toSave, unlink } from "./model"
 import KnowledgePanel, { BranchSelect, KnowledgeWarning, useKnowledge } from "./knowledge"
 import LeadPanel from "./leadPanel"
+import { PartSides, hasSides } from "./partChoice"
 import LookInside from "./lookInside"
 import MemoryPanel, { useMemory } from "./memory"
 import NodePanel, { Field } from "./nodePanel"
@@ -27,7 +28,7 @@ const worst = (checks) => ["break", "check", "ok"].map(level => checks.find(chec
 const EMPTY_CATALOG = {parts: [], steps: [], tools: []}
 
 
-function PaletteItem({item, name, icon, hint, data, description, used, onAdd, onLook}){
+function PaletteItem({item, name, icon, hint, data, sides, description, used, onAdd, onLook}){
     return (
         <div className="tw-relative">
             <Tooltip title={description} placement="right" mouseEnterDelay={0.5}>
@@ -37,6 +38,7 @@ function PaletteItem({item, name, icon, hint, data, description, used, onAdd, on
                                     tw-text-[15px] tw-text-black ${used ? "tw-opacity-40" : "tw-cursor-grab hover:tw-border-blue-500"}`}>
                     <span className={`tw-block tw-break-words ${onLook ? "tw-pr-6" : ""}`}><span className="tw-mr-2">{icon}</span>{name}</span>
                     {hint && <span className="tw-text-[13px] tw-leading-snug tw-text-gray-700 tw-line-clamp-3" data-hint>{hint}</span>}
+                    {sides && <span className="tw-block tw-mt-1"><PartSides part={sides} wrap /></span>}
                     {data && 
                         <span className="tw-flex tw-flex-col tw-gap-0.5 tw-mt-1 tw-text-gray-700">
                             <DataLine side="In" label={data.takes.label} wrap />
@@ -399,9 +401,10 @@ function SquadDesigner({squadId, squads, onSaved, onDeleted, onDirtyChange, onSq
     const palette = (type, items) => items.map((item) => {
         const {id, name, description, copied_from} = item
         const guide = type !== "tool" && guideOf(memberFrom(type, item))
+        const part = type === "part" && fromPart(item)
         return (
         <PaletteItem key={id || name} item={{type, id: id || name}} name={name} description={description} icon={functionIcon(type, copied_from || id)} 
-                        hint={copied_from ? `Your copy of ${copied_from}` : guide ? guide.does : description} data={guide}
+                        hint={copied_from ? `Your copy of ${copied_from}` : guide ? guide.does : description} data={guide} sides={part && hasSides(part) && part}
                         used={Boolean(squad?.members[id])} onAdd={() => addItem({type, id: id || name})} 
                         onLook={() => setLooking({kind: type, id: id || name})} />
         )

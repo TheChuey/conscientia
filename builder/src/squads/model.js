@@ -201,7 +201,7 @@ export const newAgent = (squadId, name) => ({
 
 export const fromPart = (part) => ({
     id: part.id, name: part.name, kind: "part", description: part.description, takes: part.input_contract,
-    gives: part.output_contract, tools: part.tools, settings: {}
+    gives: part.output_contract, tools: part.tools, codeJob: part.code_job, modelChoice: part.model_choice, settings: {}
 })
 
 export const fromStep = (step) => ({id: step.id, name: step.name, kind: "step", description: step.description, takes: step.input_contract,

@@ -109,3 +109,23 @@ def test_a_taken_or_empty_name_is_refused(library):
     for name in ("Page Reader", "save file", "!!!"):
         with pytest.raises(ValueError):
             blocks.copy_part("pdf-reader", name)
+
+
+@pytest.mark.parametrize("part_id", list_parts_ids())
+def test_every_part_says_what_code_lists_and_what_the_agent_chooses(part_id):
+    part = squad_architect.describe_agent(part_id)
+    assert 0 < len(part["code_job"]) <= 25 and 0 < len(part["model_choice"]) <= 25  # one line each on a box
+    listed = next(entry for entry in parts_diagnostics.list_parts() if entry["id"] == part_id)
+    assert (listed["code_job"], listed["model_choice"]) == (part["code_job"], part["model_choice"])
+    example = parts_diagnostics.part_example(part_id)
+    assert example["question"] and example["options"] and example["reply"]
+
+
+def test_the_example_of_a_part_without_a_normal_case_is_empty_and_broken_code_is_named(library):
+    blocks.copy_part("file-reader", "Mine")
+    folder = library / "agents" / "mine"
+    (folder / "prepare.py").write_text("def prepare(task, context):\n    return 1 / 0\n", encoding="utf-8")
+    with pytest.raises(logic_parts.PartError, match="prepare.py failed"):
+        parts_diagnostics.part_example("mine")
+    (folder / "cases" / "normal.json").unlink()
+    assert parts_diagnostics.part_example("mine")["options"] == ""

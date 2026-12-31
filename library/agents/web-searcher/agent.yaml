@@ -1,6 +1,8 @@
 id: web-searcher
 name: Web Searcher
 description: Search the web for one query and choose which result URLs are worth reading.
+code_job: "Lists the search results"
+model_choice: "Which are worth reading?"
 version: 1
 kind: agent
 objective: |
