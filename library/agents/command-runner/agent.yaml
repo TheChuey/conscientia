@@ -13,7 +13,7 @@ code_steps:
 version: 1
 kind: agent
 mode: command
-objective: "Choose the command that does the task."
+objective: "Choose the command to run for this task."
 input_contract:
   kind: text
   description: One task and one skill's commands.
