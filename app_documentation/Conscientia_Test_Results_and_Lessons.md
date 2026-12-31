@@ -21,6 +21,22 @@ Use this format:
 - Notes:
 ```
 
+### 2026-12-31 — A and B squad runs (buffers, outcome labels, grounding)
+- **Command:** four live Lead runs, `qwen2.5-coder:14b` throughout. Squad A (read-document -> Summarize Content
+  -> create-file; two buffers; Memory on the Lead): `tr_d8893dd6…` ("what does the FMAA test cover in part C?")
+  and `tr_80f6d8a5…` ("summarize the contents of all the sources"). Squad B (search pipeline; two buffers):
+  `tr_839960bd…` ("project management jobs in 2027") and `tr_b0dcdd6a…` ("three facts about President Lincoln").
+- **Result:** every run's workers did their job and the evidence was grounded (all `final_unbacked` empty;
+  clean-web-page gave the Lincoln facts from real page text), but three of the four outcome labels were wrong.
+  FMAA ran the whole pipeline and saved its report yet was marked **blocked**; the all-sources summary was
+  produced but **never saved and marked blocked**; the Lincoln answer was three correct, sourced facts yet
+  **blocked** (a step had reported it opened only 5 of 10 pages); the weakest deliverable — Squad B's PM-jobs run,
+  which saved two raw pages without synthesising an answer — was the only one marked **complete**.
+- **Notes:** A's first buffer overflowed (read-document emitted 409 sections, a buffer holds 300, so 109 were
+  dropped silently). The give=list buffer handed ~27-character previews; when the summariser opened nothing the
+  engine re-fed the full text. On FMAA the summariser hedged Part C ("specific slides not fully available; the
+  structure suggests…") and the Lead restated the inference as fact. See lessons 42, 43, 44, 45.
+
 ### 2026-12-27 — TEST squad, "president lincon life story" (Lead, blocked; a worked example of data flow and grounding)
 - **Run:** squad run `tr_69b137b0b7314bfaaab48fa9920e0adc`; squad `test`; all members `qwen2.5-coder:14b`.
 - **Result:** blocked. The Lead routed test-a → execute-search-queries → test-b → save-file, then
@@ -856,3 +872,59 @@ write, not what you describe about good behaviour.** Each item names the lesson 
       path to FINISH, not assumed).
     - **Status:** addressed by wiring, no code change: the supported shapes are `read-document → Create a file →
       FINISH` and `read-document → writer agent → …`. The step reads correctly; only its placement was wrong.
+
+42. **The Lead's outcome label is unreliable, and tends to run opposite to the deliverable's quality.**
+    - **Seen in:** Squad A and B runs (2026-12-19 to 2026-12-31). Complete, saved, grounded runs were marked
+      **blocked**: a forklift-summary run that wrote its file; the FMAA run (`tr_d8893dd6…`) that ran the whole
+      pipeline and saved its Part C report; the Lincoln run (`tr_b0dcdd6a…`) that returned three correct, sourced
+      facts. The all-sources run (`tr_80f6d8a5…`) produced a full six-source summary, then the Lead **finished
+      without routing to the create-file step**, so nothing was saved, and still called itself blocked ("no clear
+      next step"). Meanwhile Squad B's PM-jobs run (`tr_839960bd…`), whose deliverable was two raw saved pages with
+      no answer synthesised, was the one marked **complete**. The Lead also blocked on a non-fatal note: a step
+      reporting "only the first 5 of 10 pages were opened" became a blocking failure though three facts were
+      already in hand.
+    - **Lesson:** the outcome label reflects the Lead's mood about completeness, not whether the requested
+      deliverable exists. Tie "complete" to a concrete test — the asked-for artefact was produced and saved — and
+      treat a worker's "Problems:"/cap notes as information, not as a block. A finish decision should also confirm
+      the save step ran when the squad's job was to save something. Companion to lessons 14, 28 and 40.
+    - **Status:** open — the weak link is the Lead, not the workers or buffers; proposed fix is a deliverable-based
+      completion test and demoting step notes from blocking to informational in the finish prompt.
+
+43. **A buffer holds at most 300 sections; anything past that is dropped silently.**
+    - **Seen in:** Squad A FMAA run (`tr_d8893dd6…`, 2026-12-31). read-document emitted 409 sections from the
+      documents folder; the first buffer reported *"409 sections did not fit. A buffer holds up to 300."* and kept
+      300. The run still answered because the one slide that mattered fell inside the first 300, but 109 sections
+      never reached the summariser or the Lead.
+    - **Lesson:** buffers have a hard capacity (300 sections). It is invisible on small inputs and a real loss on a
+      large folder — the dropped sections are chosen by position, not relevance. For big inputs, narrow what the
+      producing step emits (fewer or larger sections, or a tighter folder) rather than relying on a downstream box
+      to find the needle, and watch the buffer's `problem` field for the overflow note.
+    - **Status:** open — document the cap; consider surfacing the overflow to the Lead and ordering sections by
+      relevance rather than position.
+
+44. **A give=list buffer hands tiny previews, and silently falls back to the full text when the receiver opens nothing.**
+    - **Seen in:** both Squad A runs (2026-12-31). With give=list the buffer handed the summariser ~27-character
+      previews per section ("[Cut at 27 of 2,584 characters]") plus an offer to open a section with read_artifact.
+      The summariser called nothing, so the engine re-asked it **with the full text inline** — the trace step reads
+      *"opened nothing in the buffer, so it is asked again with the text."* That fallback is why the summaries were
+      grounded despite no read_artifact call.
+    - **Lesson:** give=list is a selective-retrieval design (open the one section you need), but it degrades to
+      give=text whenever the receiver ignores the list — which a small model often does. The safety net protects
+      grounding, but it also means the whole (capped) text can land in the receiver's context, so a large input can
+      still cost far more than a "list" implies. Choose give=list only when the receiver is reliably told to open
+      sections; otherwise expect it to behave like give=text. Companion to lesson 39.
+    - **Status:** observation; the fallback is correct behaviour, but its cost and grounding implications were not
+      obvious from the config.
+
+45. **The grounding check misses a Lead that hardens a worker's hedge into a flat claim.**
+    - **Seen in:** Squad A FMAA run (`tr_d8893dd6…`, 2026-12-31). The summariser was careful: it said the Part C
+      slides were *"not fully available"* and that *"the structure suggests"* topics such as planning processes,
+      budgeting methodologies and variance analysis. The Lead's final answer dropped every hedge — "The FMAA test,
+      particularly Part C, covers Planning and Budgeting. This includes planning processes, budgeting methodologies,
+      variance analysis…" — stated as established fact. `unbacked` flagged nothing, because it only checks checkable
+      tokens (URLs, filenames, quotes, numbers), and reworded, qualifier-free prose carries none.
+    - **Lesson:** a result can be fully "backed" and still overstate its certainty; grounding checks catch invented
+      facts, not lost hedges. Consolidation should preserve the worker's qualifiers ("suggests", "not available",
+      "appears"); a Lead must not promote an inference to a fact. Companion to lessons 2 and 25.
+    - **Status:** open — proposed fix is to tell the Lead's consolidation to carry over uncertainty markers and to
+      flag answers that assert specifics a worker only inferred.
