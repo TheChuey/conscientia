@@ -131,7 +131,7 @@ class MainWindow extends CustomTkBase{
                         </div>
                     </div>
                 </div>
-                <div className="tw-p-2 tw-w-full tw-relative tw-h-full tw-overflow-hidden tw-content-start" 
+                <div className="tw-p-2 tw-w-full tw-relative tw-h-[calc(100%-25px)] tw-overflow-hidden tw-content-start" 
                         ref={this.styleAreaRef}
                         style={this.state.widgetInnerStyling}>
                     {this.renderTkinterLayout()}

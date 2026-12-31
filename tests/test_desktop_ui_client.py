@@ -25,7 +25,7 @@ def test_value_is_sent_in_the_field_the_contract_names(monkeypatch):
     monkeypatch.setattr(client, "call", call)
     client.ask_part("file-reader", "why?", "notes.txt")
     assert sent == [("/api/agent-diagnostics/parts/file-reader/try",
-                     {"question": "why?", "input": {"path": "notes.txt"}})]
+                     {"question": "why?", "input": {"path": "notes.txt"}, "folder": ""})]
     with pytest.raises(client.ConscientiaError, match="no part named"):
         client.ask_part("missing", "why?", "notes.txt")
 

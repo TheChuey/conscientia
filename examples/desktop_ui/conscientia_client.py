@@ -1,7 +1,8 @@
 """Connects a CustomTkinter window to a running Conscientia server. 
 
 ``ChatAgentPanel`` is a conversation with an agent that has its own instructions and tools. ``PartPanel`` is a
-conversation with one part, which answers each question by itself. To use your own widgets instead, have a button call
+conversation with one part, which answers each question by itself. ``FileManagerPanel`` shows the files of a folder and
+hands the clicked one to such a conversation. To use your own widgets instead, have a button call
 ``run_part(...)`` with the widgets to read and the widget to write. Requests run on a background thread, so the
 window stays responsive while the model works.
 """
@@ -9,11 +10,14 @@ window stays responsive while the model works.
 import json
 import os
 import queue
+import subprocess
+import sys
 import threading
 import time
 import urllib.error
 import urllib.parse
 import urllib.request
+from tkinter import messagebox, simpledialog
 
 import customtkinter as ctk
 
@@ -51,10 +55,10 @@ def call(path, body=None, timeout=330, method=None):
         raise ConscientiaError(f"Could not reach Conscientia at {CONSCIENTIA_URL}. Is server.py running?") from exc
 
 
-def try_part(part_id, question, inputs):
-    """Run one part with its input fields and return the result."""
+def try_part(part_id, question, inputs, folder=""):
+    """Run one part with its input fields and return the result. File paths are relative to ``folder``."""
     return call(f"/api/agent-diagnostics/parts/{urllib.parse.quote(part_id)}/try",
-                {"question": question, "input": inputs})
+                {"question": question, "input": inputs, "folder": folder})
 
 
 def ask_part(part_id, question, value):
@@ -126,17 +130,61 @@ def describe_call(use):
     return f"{text} (failed)" if use.get("error") else text
 
 
-class _ChatPanel(ctk.CTkFrame):
+class _Panel(ctk.CTkFrame):
+    """A frame that talks to Conscientia on background threads."""
+
+    def __init__(self, master, name="", **kwargs):
+        super().__init__(master, **kwargs)
+        self.pack_propagate(False)
+        self.name = name  # what other panels of the window know it by
+        self._jobs = queue.Queue()  # work for the window's own thread, the only one that may touch Tk widgets
+        self._timer = None
+        self.closed = False
+        self.busy = False
+
+    def in_background(self, work):
+        threading.Thread(target=work, daemon=True).start()
+
+    def on_screen(self, job):
+        """Run ``job`` in the window's own thread."""
+        self._jobs.put(job)
+
+    def _poll(self):
+        self._timer = None
+        while not self._jobs.empty() and not self.closed:
+            self._jobs.get()()
+        if self.busy and not self.closed and self._timer is None:  # a job may have started the next one
+            self._timer = self.after(POLL_MS, self._poll)
+
+    def panels(self):
+        """All panels of the window, in the order they were made."""
+        found = []
+
+        def search(widget):
+            for child in widget.winfo_children():
+                if isinstance(child, _Panel):
+                    found.append(child)
+                else:
+                    search(child)
+
+        search(self.winfo_toplevel())
+        return found
+
+    def destroy(self):
+        self.closed = True
+        if self._timer:
+            self.after_cancel(self._timer)
+        super().destroy()
+
+
+class _ChatPanel(_Panel):
     """The conversation, the box to type in and the Send button. Subclasses answer in ``send``."""
+
+    takes_files = False  # a FileManagerPanel can hand it a file
 
     def __init__(self, master, title, greeting="", **kwargs):
         super().__init__(master, **kwargs)
-        self.pack_propagate(False)
-        self._jobs = queue.Queue()  # work for the window's own thread, the only one that may touch Tk widgets
-        self._timer = None
         self._bubbles = []
-        self.closed = False
-        self.busy = False
 
         header = ctk.CTkFrame(self, fg_color="transparent")
         header.pack(fill="x", padx=12, pady=(8, 0))
@@ -237,22 +285,13 @@ class _ChatPanel(ctk.CTkFrame):
     def _show_button(self):
         self.button.configure(state="disabled" if self.busy else "normal")
 
-    def in_background(self, work):
-        threading.Thread(target=work, daemon=True).start()
-
-    def on_screen(self, job):
-        """Run ``job`` in the window's own thread."""
-        self._jobs.put(job)
-
-    def _poll(self):
-        while not self._jobs.empty():
-            self._jobs.get()()
-        self._timer = self.after(POLL_MS, self._poll) if self.busy else None
-
     def finish(self, text, note=""):
         self._status.destroy()
         self.say(text, note=note)
         self._set_busy(False)
+        for panel in self.panels():  # the work may have changed files
+            if isinstance(panel, FileManagerPanel):
+                panel.refresh()
 
     def send(self, message):
         raise NotImplementedError
@@ -260,11 +299,11 @@ class _ChatPanel(ctk.CTkFrame):
     def stop(self):
         """Only panels whose button stays on while they work can be stopped."""
 
-    def destroy(self):
-        self.closed = True
-        if self._timer:
-            self.after_cancel(self._timer)
-        super().destroy()
+    def use_folder(self, folder):
+        """Work in ``folder``, the one that a FileManagerPanel shows."""
+
+    def use_file(self, path):
+        """Take a file of that folder, or none when ``path`` is empty."""
 
 
 class PartPanel(_ChatPanel):
@@ -276,17 +315,28 @@ class PartPanel(_ChatPanel):
     def __init__(self, master, part_id, title, inputs, **kwargs):
         super().__init__(master, title, **kwargs)
         self.part_id = part_id
+        self.folder = ""
+        self.takes_files = inputs.get("path") == "File"
         self.inputs = {}
         for field, label in inputs.items():
             self.inputs[field] = ctk.CTkEntry(self.fields, placeholder_text=label, **BOX_COLORS)
             self.inputs[field].pack(fill="x", pady=(6, 0))
+
+    def use_folder(self, folder):
+        self.folder = folder
+
+    def use_file(self, path):
+        entry = self.inputs["path"]
+        entry.delete(0, "end")
+        if path:
+            entry.insert(0, path)
 
     def send(self, message):
         inputs = {field: entry.get() for field, entry in self.inputs.items()}
 
         def work():
             try:
-                text = format_result(try_part(self.part_id, message, inputs))
+                text = format_result(try_part(self.part_id, message, inputs, self.folder))
             except Exception as exc:  # always answer, or the button would stay disabled
                 text = str(exc)
             self.on_screen(lambda: self.finish(text))
@@ -300,12 +350,15 @@ class ChatAgentPanel(_ChatPanel):
     Conscientia runs the agent. Before a tool changes something, the panel asks the user.
     """
 
+    takes_files = True
     KEPT_MESSAGES = 60  # sent along with each new one; Conscientia uses the newest that fit the model
 
     def __init__(self, master, title, instructions="", tools=(), model="", folder="", greeting="", **kwargs):
         super().__init__(master, title, greeting, **kwargs)
         self.agent = {"instructions": instructions, "tools": list(tools), "model": model, "folder": folder}
         self.history = []
+        self.file = ""  # handed over by a FileManagerPanel
+        self._file_row = None
         self._turn = None
         self._stopping = False
         self._question = None
@@ -314,11 +367,30 @@ class ChatAgentPanel(_ChatPanel):
         super().clear()
         self.history = []
 
+    def use_folder(self, folder):
+        self.agent["folder"] = folder
+
+    def use_file(self, path):
+        self.file = path
+        if self._file_row:
+            self._file_row.destroy()
+            self._file_row = None
+        if not path:
+            self.fields.configure(height=1)  # an empty frame keeps the height of what was in it
+            return
+        self._file_row = ctk.CTkFrame(self.fields, fg_color="#343638")
+        self._file_row.pack(fill="x", pady=(6, 0))
+        ctk.CTkButton(self._file_row, text="x", width=24, height=20, fg_color="transparent", text_color="#DCE4EE",
+                      command=lambda: self.use_file("")).pack(side="right", padx=4, pady=2)
+        ctk.CTkLabel(self._file_row, text=f"File: {path}", text_color="#DCE4EE", anchor="w").pack(side="left", padx=8)
+
     def _show_button(self):
         self.button.configure(text="Stop" if self.busy else "Send", state="normal")
 
     def send(self, message):
         self._turn, self._stopping = None, False
+        if self.file:
+            message = f"{message}\n\n[Selected file: {self.file}]"
         body = {**self.agent, "message": message, "history": self.history[-self.KEPT_MESSAGES:]}
 
         def work():
@@ -398,3 +470,207 @@ class ChatAgentPanel(_ChatPanel):
             self.finish("Stopped.", note)
         else:
             self.finish("The agent failed: " + (status.get("error") or "no reason given"), note)
+
+
+class FileManagerPanel(_Panel):
+    """The files of one folder: open, create, rename and delete them.
+
+    ``folder`` is empty for the folder set in Conscientia's File Manager. ``feeds`` names the conversation that gets the
+    clicked file and works in the same folder: "auto" is the first one of the window that takes files, "" is none.
+    """
+
+    SHOWN = 300  # more rows make the window slow
+
+    def __init__(self, master, title, folder="", feeds="auto", **kwargs):
+        super().__init__(master, **kwargs)
+        self.folder = folder
+        self.feeds = feeds
+        self.path = ""  # the folder on screen, inside self.folder
+        self.root = ""  # the full path of self.folder, for opening files
+        self.selected = None
+        self._rows = {}
+        self._target = None
+
+        ctk.CTkLabel(self, text=title, text_color="#FFFFFF", anchor="w",
+                     font=ctk.CTkFont(weight="bold")).pack(fill="x", padx=12, pady=(8, 0))
+        top = ctk.CTkFrame(self, fg_color="transparent")
+        top.pack(fill="x", padx=8, pady=(4, 0))
+        self.up_button = ctk.CTkButton(top, text="Up", width=36, height=24, command=self.go_up)
+        self.up_button.pack(side="left")
+        self.place_label = ctk.CTkLabel(top, text="", text_color="#9FB3C8", anchor="w")
+        self.place_label.pack(side="left", fill="x", expand=True, padx=6)
+
+        # packed before the list, so a small panel keeps the buttons
+        buttons = ctk.CTkFrame(self, fg_color="transparent")
+        buttons.pack(side="bottom", fill="x", padx=8, pady=(4, 10))
+        self.message = ctk.CTkLabel(self, text="", text_color="#FFB4A9", anchor="w", justify="left", height=0)
+        self.message.pack(side="bottom", fill="x", padx=12)
+        self.message.bind("<Configure>", lambda _event: self._wrap(), add="+")
+        actions = [("Open", self.open_selected), ("Rename", self.rename), ("Delete", self.delete),
+                   ("New file", lambda: self.create("file")), ("New folder", lambda: self.create("directory")),
+                   ("Refresh", self.refresh)]
+        self._selection_buttons = []
+        for index, (text, command) in enumerate(actions):
+            button = ctk.CTkButton(buttons, text=text, width=50, height=26, command=command)
+            button.grid(row=index // 3, column=index % 3, padx=2, pady=2, sticky="ew")
+            buttons.grid_columnconfigure(index % 3, weight=1)
+            if index < 3:
+                self._selection_buttons.append(button)
+
+        self.list = ctk.CTkScrollableFrame(self, fg_color="#23262B")
+        self.list.pack(fill="both", expand=True, padx=8, pady=4)
+        self.after(50, self._start)  # once the whole window is made
+
+    def _start(self):
+        self.target()
+        self.refresh()
+
+    def _wrap(self):
+        width = int(self.message.winfo_width() / ctk.ScalingTracker.get_widget_scaling(self))
+        if width > 60:
+            self.message.configure(wraplength=width)
+
+    def target(self):
+        """The conversation that gets the files, which then works in this folder."""
+        if self._target is None and self.feeds:
+            self._target = next((panel for panel in self.panels() if isinstance(panel, _ChatPanel) and panel.takes_files
+                                 and self.feeds in ("auto", panel.name)), None)
+            if self._target:
+                self._target.use_folder(self.folder)
+        return self._target
+
+    # what is on the screen
+
+    def refresh(self):
+        self.show(self.path)
+
+    def show(self, path):
+        query = urllib.parse.urlencode({"path": path, "folder": self.folder})
+        self._ask(lambda: call(f"/api/file-manager/list?{query}"), lambda listing: self._fill(path, listing))
+
+    def _ask(self, work, done):
+        """Call Conscientia in the background, then show the outcome. One call at a time."""
+        if self.busy:
+            return
+        self.busy = True
+
+        def run():
+            try:
+                result, error = work(), ""
+            except Exception as exc:  # always answer, or the panel would stay busy
+                result, error = None, str(exc)
+
+            def end():
+                self.busy = False
+                self.message.configure(text=error)
+                if not error:
+                    done(result)
+
+            self.on_screen(end)
+
+        self.in_background(run)
+        self._poll()
+
+    def _fill(self, path, listing):
+        kept = self.selected["path"] if self.selected else None
+        self.path, self.root = path, listing["root"]
+        for child in self.list.winfo_children():
+            child.destroy()
+        self._rows = {}
+        entries = listing["entries"]
+        for entry in entries[:self.SHOWN]:
+            folder = entry["type"] == "directory"
+            row = ctk.CTkButton(self.list, text=("\u25b8 " if folder else "   ") + entry["name"], anchor="w", height=24,
+                                fg_color="transparent", text_color="#DCE4EE" if folder else "#B8C4D0",
+                                hover_color="#3A3D42", command=lambda entry=entry: self.select(entry))
+            row.pack(fill="x")
+            row.bind("<Double-Button-1>", lambda _event, entry=entry: self.open(entry), add="+")
+            self._rows[entry["path"]] = row
+        left = len(entries) - self.SHOWN
+        if left > 0 or not entries:
+            text = f"... and {left} more" if entries else "This folder is empty."
+            ctk.CTkLabel(self.list, text=text, text_color="#9FB3C8").pack(anchor="w", padx=8)
+        name = os.path.basename(self.root.rstrip("/\\")) or self.root
+        self.place_label.configure(text=f"{name}/{path}" if path else name)
+        self.up_button.configure(state="normal" if path else "disabled")
+        self._mark(next((entry for entry in entries if entry["path"] == kept), None))
+
+    def _mark(self, entry):
+        self.selected = entry
+        for path, row in self._rows.items():
+            row.configure(fg_color="#1F6AA5" if entry and entry["path"] == path else "transparent")
+        for button in self._selection_buttons:
+            button.configure(state="normal" if entry else "disabled")
+
+    # what the user does
+
+    def select(self, entry):
+        self._mark(entry)
+        if entry["type"] == "file" and self.target():
+            self.target().use_file(entry["path"])
+
+    def go_up(self):
+        self.show(self.path.rpartition("/")[0])
+
+    def open_selected(self):
+        if self.selected:
+            self.open(self.selected)
+
+    def open(self, entry):
+        if entry["type"] == "directory":
+            self.show(entry["path"])
+            return
+        path = os.path.join(self.root, *entry["path"].split("/"))
+        try:
+            if sys.platform == "win32":
+                os.startfile(path)
+            else:
+                subprocess.Popen(["open" if sys.platform == "darwin" else "xdg-open", path])
+        except OSError as exc:
+            self.message.configure(text=f"The file could not be opened: {exc}")
+
+    def _inside(self, name):
+        return f"{self.path}/{name}" if self.path else name
+
+    def _ask_name(self, title, value=""):
+        """Ask for the name of a file or folder; None when the user gives none."""
+        name = (simpledialog.askstring(title, "Name:", initialvalue=value, parent=self.winfo_toplevel()) or "").strip()
+        if "/" in name or "\\" in name:
+            self.message.configure(text="A name can't have a slash.")
+            return None
+        return name or None
+
+    def _change(self, action, body, done=lambda _result: None):
+        def finish(result):
+            done(result)
+            self.refresh()
+        self._ask(lambda: call(f"/api/file-manager/{action}", {**body, "folder": self.folder}), finish)
+
+    def create(self, kind):
+        name = self._ask_name("New folder" if kind == "directory" else "New file")
+        if name:
+            self._change("create", {"path": self._inside(name), "kind": kind})
+
+    def rename(self):
+        entry = self.selected
+        name = entry and self._ask_name("Rename", entry["name"])
+        if name and name != entry["name"]:
+            self._change("move", {"source_path": entry["path"], "destination_path": self._inside(name)},
+                         lambda _result: self._let_go(entry))
+
+    def delete(self):
+        entry = self.selected
+        if not entry:
+            return
+        what = f"the folder {entry['name']} and everything in it" if entry["type"] == "directory" else entry["name"]
+        if messagebox.askyesno("Delete", f"Delete {what}? You can't undo this.", icon="warning", default="no",
+                               parent=self.winfo_toplevel()):
+            self._change("delete", {"path": entry["path"]}, lambda _result: self._let_go(entry))
+
+    def _let_go(self, entry):
+        """The entry has gone, so the conversation can't use it any more."""
+        self.selected = None
+        target = self.target()
+        used = getattr(target, "file", "") or (target.inputs["path"].get() if isinstance(target, PartPanel) else "")
+        if used and (used == entry["path"] or used.startswith(entry["path"] + "/")):
+            target.use_file("")

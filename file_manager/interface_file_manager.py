@@ -8,6 +8,7 @@ Public API (for other components):
 import base64
 import mimetypes
 from pathlib import PurePosixPath
+from urllib.parse import urlsplit
 
 from fastapi import APIRouter, HTTPException, Request
 
@@ -29,6 +30,7 @@ router = APIRouter()
 
 _VOLUME = "l1_"
 _ELFINDER_API = "2.1"
+_LOCAL_HOSTS = {"localhost", "127.0.0.1", "::1"}
 
 
 @router.get("/api/file-manager/roots")
@@ -70,69 +72,62 @@ def _http_error(exc: Exception) -> HTTPException:
     raise exc
 
 
-@router.get("/api/file-manager/list")
-def api_list_directory(path: str = ""):
+def _only_from_this_computer(request: Request) -> None:
+    """A request may name any folder on this computer, so a website that is open in the browser may not send one."""
+    origin = request.headers.get("origin")
+    if origin is not None and urlsplit(origin).hostname not in _LOCAL_HOSTS:
+        raise HTTPException(status_code=403, detail="Another folder can only be used from this computer.")
+
+
+def _in_folder(request: Request, folder: str, action, *args):
+    """Run ``action`` with paths relative to ``folder``, or to the selected root when it is empty."""
+    if folder:
+        _only_from_this_computer(request)
     try:
-        return file_backend.list_directory(path)
+        with file_backend.using_folder(folder.strip()):
+            return action(*args)
     except (FileNotFoundError, FileExistsError, IsADirectoryError,
             NotADirectoryError, ValueError, PermissionError) as exc:
         raise _http_error(exc) from exc
+
+
+def _list_with_root(path: str) -> dict:
+    return {**file_backend.list_directory(path), "root": str(file_backend.workspace_root())}
+
+
+@router.get("/api/file-manager/list")
+def api_list_directory(request: Request, path: str = "", folder: str = ""):
+    return _in_folder(request, folder, _list_with_root, path)
 
 
 @router.get("/api/file-manager/tree")
-def api_directory_tree(path: str = ""):
-    try:
-        return file_backend.directory_tree(path)
-    except (FileNotFoundError, FileExistsError, IsADirectoryError,
-            NotADirectoryError, ValueError, PermissionError) as exc:
-        raise _http_error(exc) from exc
+def api_directory_tree(request: Request, path: str = "", folder: str = ""):
+    return _in_folder(request, folder, file_backend.directory_tree, path)
 
 
 @router.get("/api/file-manager/read")
-def api_read_file(path: str):
-    try:
-        return file_backend.read_file(path)
-    except (FileNotFoundError, FileExistsError, IsADirectoryError,
-            NotADirectoryError, ValueError, PermissionError) as exc:
-        raise _http_error(exc) from exc
+def api_read_file(request: Request, path: str, folder: str = ""):
+    return _in_folder(request, folder, file_backend.read_file, path)
 
 
 @router.post("/api/file-manager/write")
-def api_write_file(request: FileContentRequest):
-    try:
-        return file_backend.write_file(request.path, request.content)
-    except (FileNotFoundError, FileExistsError, IsADirectoryError,
-            NotADirectoryError, ValueError, PermissionError) as exc:
-        raise _http_error(exc) from exc
+def api_write_file(request: Request, body: FileContentRequest):
+    return _in_folder(request, body.folder, file_backend.write_file, body.path, body.content)
 
 
 @router.post("/api/file-manager/create")
-def api_create_path(request: CreateRequest):
-    try:
-        return file_backend.create_path(request.path, request.kind)
-    except (FileNotFoundError, FileExistsError, IsADirectoryError,
-            NotADirectoryError, ValueError, PermissionError) as exc:
-        raise _http_error(exc) from exc
+def api_create_path(request: Request, body: CreateRequest):
+    return _in_folder(request, body.folder, file_backend.create_path, body.path, body.kind)
 
 
 @router.post("/api/file-manager/delete")
-def api_delete_path(request: PathRequest):
-    try:
-        return file_backend.delete_path(request.path)
-    except (FileNotFoundError, FileExistsError, IsADirectoryError,
-            NotADirectoryError, ValueError, PermissionError) as exc:
-        raise _http_error(exc) from exc
+def api_delete_path(request: Request, body: PathRequest):
+    return _in_folder(request, body.folder, file_backend.delete_path, body.path)
 
 
 @router.post("/api/file-manager/move")
-def api_move_path(request: MoveRequest):
-    try:
-        return file_backend.move_path(
-            request.source_path, request.destination_path
-        )
-    except (FileNotFoundError, FileExistsError, IsADirectoryError,
-            NotADirectoryError, ValueError, PermissionError) as exc:
-        raise _http_error(exc) from exc
+def api_move_path(request: Request, body: MoveRequest):
+    return _in_folder(request, body.folder, file_backend.move_path, body.source_path, body.destination_path)
 
 
 def _encode_hash(path: str) -> str:

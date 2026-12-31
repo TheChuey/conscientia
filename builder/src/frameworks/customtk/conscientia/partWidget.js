@@ -39,6 +39,9 @@ function createPartWidget(part, inputs){
             }
         }
 
+        // "File" is a file to read, "Folder" one to search in (see conscientia_client.py)
+        takesFiles = () => inputs.path === "File"
+
         componentDidMount(){
             super.componentDidMount()
             this.setAttrValue("styling.backgroundColor", "#2B2B2B")
@@ -47,6 +50,7 @@ function createPartWidget(part, inputs){
 
         generateCode(variableName, parent){
             const config = convertObjectToKeyValueString({
+                name: JSON.stringify(this.getWidgetName()),
                 part_id: JSON.stringify(part.id),
                 title: JSON.stringify(this.getAttrValue("title")),
                 inputs: JSON.stringify(inputs),

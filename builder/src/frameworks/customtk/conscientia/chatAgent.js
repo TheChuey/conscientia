@@ -56,6 +56,8 @@ class ChatAgent extends CustomTkBase{
         }
     }
 
+    takesFiles = () => true
+
     componentDidMount(){
         super.componentDidMount()
         this.setAttrValue("styling.backgroundColor", "#2B2B2B")
@@ -67,6 +69,7 @@ class ChatAgent extends CustomTkBase{
 
         // a JSON text or list is also a Python one
         const config = convertObjectToKeyValueString({
+            name: JSON.stringify(this.getWidgetName()),
             title: JSON.stringify(this.getAttrValue("title")),
             greeting: JSON.stringify(this.getAttrValue("greeting")),
             instructions: JSON.stringify(instructions),

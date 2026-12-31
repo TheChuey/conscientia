@@ -21,6 +21,10 @@ To run the builder on its own, run `npm install` once in this folder, then `npm 
   without the earlier ones. To change what a part is told, make a copy of it on the Squad screen (**Look inside**).
 - **Chat agent**, the first of the **Widgets**, is a conversation with an agent of your own (customtk only). Click it to set its
   **Instructions**, **Tools**, folder and model. **Open large** shows these settings in a big window.
+- **File Manager**, also in **Widgets** (customtk only), shows the files of one folder at the left or right side of the window. There
+  you can open, create, rename and delete files. Deleting asks first and can't be undone. **Side panel: Off** lets you place it anywhere.
+- Clicking a file hands it to the first chat agent or file part of the window, or the one chosen under **Hand the clicked file to**.
+  That one then works in the same folder. A chat agent needs a tool that reads files, such as `read_file`.
 - **Tools** lists what a chat agent can use. Drop a tool on the agent or in its **Tools** box, or choose one there. The model
   decides when to use a tool, and a small model may skip one it needs. A model that takes few tools gets the first ones.
 - Tools marked **Asks you first** can change something. The agent waits for **Allow** before each use, also in the exported window.

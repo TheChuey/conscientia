@@ -1233,6 +1233,13 @@ class Widget extends React.Component {
         return styling
     }
 
+    /**
+     * overridden by widgets that can be fixed to a side of their parent
+     */
+    getDockStyle(){
+        return {}
+    }
+
     getRenderSize(){
 
         let width = isNumeric(this.state.size.width) ? `${this.state.size.width}px` : this.state.size.width
@@ -1325,6 +1332,7 @@ class Widget extends React.Component {
             minWidth: minWidth, 
             minHeight: minHeight,
             opacity: this.state.isDragging ? 0.3 : 1,
+            ...this.getDockStyle()
         }
 
         const handleSetInitialPosition = (e, setPosMetaData) => {

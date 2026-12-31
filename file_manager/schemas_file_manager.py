@@ -5,7 +5,11 @@ from typing import Literal
 from pydantic import BaseModel, Field
 
 
-class PathRequest(BaseModel):
+class FolderRequest(BaseModel):
+    folder: str = Field(default="", max_length=1000)  # empty: the selected root
+
+
+class PathRequest(FolderRequest):
     path: str = Field(..., min_length=1)
 
 
@@ -17,7 +21,7 @@ class CreateRequest(PathRequest):
     kind: str = Field(default="file", pattern="^(file|directory)$")
 
 
-class MoveRequest(BaseModel):
+class MoveRequest(FolderRequest):
     source_path: str = Field(..., min_length=1)
     destination_path: str = Field(..., min_length=1)
 
