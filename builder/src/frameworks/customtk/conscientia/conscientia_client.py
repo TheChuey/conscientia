@@ -2,7 +2,8 @@
 
 ``ChatAgentPanel`` is a conversation with an agent that has its own instructions and tools. ``PartPanel`` is a
 conversation with one part, which answers each question by itself. ``FileManagerPanel`` shows the files of a folder and
-hands the clicked one to such a conversation. To use your own widgets instead, have a button call
+hands the clicked one to such a conversation. A button of your own can work on these panels with ``press(...)``. To use
+your own widgets instead, have a button call
 ``run_part(...)`` with the widgets to read and the widget to write. Requests run on a background thread, so the
 window stays responsive while the model works.
 """
@@ -17,6 +18,7 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
+import webbrowser
 from tkinter import messagebox, simpledialog
 
 import customtkinter as ctk
@@ -130,8 +132,40 @@ def describe_call(use):
     return f"{text} (failed)" if use.get("error") else text
 
 
+def _panels_in(widget):
+    found = []
+    for child in widget.winfo_children():
+        found += [child] if isinstance(child, _Panel) else _panels_in(child)
+    return found
+
+
+def press(button, action, target="auto", text=""):
+    """Button handler: do ``action`` on the panel named ``target``, or on the first one that knows it for "auto".
+
+    Conversations know "send" (``text`` is the message), "new_chat" and "stop". A FileManagerPanel knows "open", "rename",
+    "delete", "new_file", "new_folder" and "refresh". Without a panel there are "web_page" (``text`` is the address)
+    and "close".
+    """
+    window = button.winfo_toplevel()
+    if action == "web_page":
+        webbrowser.open(text)
+    elif action == "close":
+        window.destroy()
+    else:
+        # the button's own window first, then the others of the app
+        panels = [*_panels_in(window), *_panels_in(button._root())]
+        panel = next((panel for panel in panels if action in panel.ACTIONS and target in ("auto", panel.name)), None)
+        if panel:
+            panel.do(action, text)
+        else:
+            missing = "one it can work on" if target == "auto" else f"one named {target}"
+            messagebox.showinfo("Nothing to do", f"The window has no panel for this button: it needs {missing}.", parent=window)
+
+
 class _Panel(ctk.CTkFrame):
     """A frame that talks to Conscientia on background threads."""
+
+    ACTIONS = ()  # what ``do`` can do, for the buttons around the panel
 
     def __init__(self, master, name="", **kwargs):
         super().__init__(master, **kwargs)
@@ -157,18 +191,8 @@ class _Panel(ctk.CTkFrame):
             self._timer = self.after(POLL_MS, self._poll)
 
     def panels(self):
-        """All panels of the window, in the order they were made."""
-        found = []
-
-        def search(widget):
-            for child in widget.winfo_children():
-                if isinstance(child, _Panel):
-                    found.append(child)
-                else:
-                    search(child)
-
-        search(self.winfo_toplevel())
-        return found
+        """All panels of this window, in the order they were made."""
+        return _panels_in(self.winfo_toplevel())
 
     def destroy(self):
         self.closed = True
@@ -180,6 +204,7 @@ class _Panel(ctk.CTkFrame):
 class _ChatPanel(_Panel):
     """The conversation, the box to type in and the Send button. Subclasses answer in ``send``."""
 
+    ACTIONS = ("send", "new_chat", "stop")
     takes_files = False  # a FileManagerPanel can hand it a file
 
     def __init__(self, master, title, greeting="", **kwargs):
@@ -263,14 +288,25 @@ class _ChatPanel(_Panel):
 
     # sending
 
+    def do(self, action, text=""):
+        """Do one of ``ACTIONS``. While it answers, a conversation can only be stopped."""
+        if self.busy and action == "stop":
+            self.stop()
+        elif not self.busy and action == "new_chat":
+            self.clear()
+        elif not self.busy and action == "send":
+            self.ask(text)
+
     def _pressed(self):
         if self.busy:
             self.stop()
             return
         message = self.entry.get().strip()
-        if not message:
-            return
-        self.entry.delete(0, "end")
+        if message:
+            self.entry.delete(0, "end")
+            self.ask(message)
+
+    def ask(self, message):
         self.say(message, mine=True)
         self._set_busy(True)
         self._status = self.say("Working...", copy=False)
@@ -479,6 +515,8 @@ class FileManagerPanel(_Panel):
     clicked file and works in the same folder: "auto" is the first one of the window that takes files, "" is none.
     """
 
+    ACTIONS = ("open", "rename", "delete", "new_file", "new_folder", "refresh")
+    ON_SELECTED = ("open", "rename", "delete")
     SHOWN = 300  # more rows make the window slow
 
     def __init__(self, master, title, folder="", feeds="auto", **kwargs):
@@ -506,15 +544,13 @@ class FileManagerPanel(_Panel):
         self.message = ctk.CTkLabel(self, text="", text_color="#FFB4A9", anchor="w", justify="left", height=0)
         self.message.pack(side="bottom", fill="x", padx=12)
         self.message.bind("<Configure>", lambda _event: self._wrap(), add="+")
-        actions = [("Open", self.open_selected), ("Rename", self.rename), ("Delete", self.delete),
-                   ("New file", lambda: self.create("file")), ("New folder", lambda: self.create("directory")),
-                   ("Refresh", self.refresh)]
         self._selection_buttons = []
-        for index, (text, command) in enumerate(actions):
-            button = ctk.CTkButton(buttons, text=text, width=50, height=26, command=command)
+        for index, action in enumerate(self.ACTIONS):
+            button = ctk.CTkButton(buttons, text=action.replace("_", " ").capitalize(), width=50, height=26,
+                                   command=lambda action=action: self.do(action))
             button.grid(row=index // 3, column=index % 3, padx=2, pady=2, sticky="ew")
             buttons.grid_columnconfigure(index % 3, weight=1)
-            if index < 3:
+            if action in self.ON_SELECTED:
                 self._selection_buttons.append(button)
 
         self.list = ctk.CTkScrollableFrame(self, fg_color="#23262B")
@@ -606,15 +642,27 @@ class FileManagerPanel(_Panel):
 
     def select(self, entry):
         self._mark(entry)
+        self.message.configure(text="")
         if entry["type"] == "file" and self.target():
             self.target().use_file(entry["path"])
 
     def go_up(self):
         self.show(self.path.rpartition("/")[0])
 
-    def open_selected(self):
-        if self.selected:
+    def do(self, action, _text=""):
+        """Do one of ``ACTIONS``."""
+        if action in self.ON_SELECTED and not self.selected:
+            self.message.configure(text="Click a file first.")
+        elif action == "open":
             self.open(self.selected)
+        elif action == "rename":
+            self.rename()
+        elif action == "delete":
+            self.delete()
+        elif action == "refresh":
+            self.refresh()
+        else:
+            self.create("file" if action == "new_file" else "directory")
 
     def open(self, entry):
         if entry["type"] == "directory":
@@ -653,15 +701,13 @@ class FileManagerPanel(_Panel):
 
     def rename(self):
         entry = self.selected
-        name = entry and self._ask_name("Rename", entry["name"])
+        name = self._ask_name("Rename", entry["name"])
         if name and name != entry["name"]:
             self._change("move", {"source_path": entry["path"], "destination_path": self._inside(name)},
                          lambda _result: self._let_go(entry))
 
     def delete(self):
         entry = self.selected
-        if not entry:
-            return
         what = f"the folder {entry['name']} and everything in it" if entry["type"] == "directory" else entry["name"]
         if messagebox.askyesno("Delete", f"Delete {what}? You can't undo this.", icon="warning", default="no",
                                parent=self.winfo_toplevel()):

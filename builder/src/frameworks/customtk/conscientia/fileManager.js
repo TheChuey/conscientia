@@ -77,6 +77,7 @@ class FileManager extends CustomTkBase{
         const {folder, feeds} = this.getAttrValue("files")
 
         const config = convertObjectToKeyValueString({
+            name: JSON.stringify(this.getWidgetName()),
             title: JSON.stringify(this.getAttrValue("title")),
             folder: JSON.stringify(folder),
             feeds: JSON.stringify(feeds),

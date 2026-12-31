@@ -48,3 +48,30 @@ def test_a_tool_call_is_described_in_one_line():
     assert client.describe_call(call) == "write_file on notes.txt"
     assert client.describe_call({"tool": "calculator", "args": {"expression": "1+1"}, "error": "x"}) == "calculator on 1+1 (failed)"
     assert client.describe_call({"tool": "map_files", "args": None}) == "map_files"
+
+
+def test_a_button_works_on_the_panel_it_names(monkeypatch):
+    class Panel:
+        def __init__(self, name, actions):
+            self.name, self.ACTIONS, self.done = name, actions, []
+
+        def do(self, action, text):
+            self.done.append((action, text))
+
+    class Button:
+        def winfo_toplevel(self):
+            return self
+
+        _root = winfo_toplevel
+
+    files, first, second = Panel("Files", ("open",)), Panel("Helper", ("send",)), Panel("Critic", ("send",))
+    shown = []
+    monkeypatch.setattr(client, "_panels_in", lambda _window: [files, first, second])
+    monkeypatch.setattr(client.messagebox, "showinfo", lambda _title, text, **_options: shown.append(text))
+
+    client.press(Button(), "send", text="hello")
+    client.press(Button(), "send", target="Critic", text="check")
+    client.press(Button(), "open")
+    assert (files.done, first.done, second.done) == ([("open", "")], [("send", "hello")], [("send", "check")])
+    client.press(Button(), "send", target="Gone", text="hello")
+    assert len(shown) == 1 and "named Gone" in shown[0]

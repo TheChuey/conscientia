@@ -4,6 +4,7 @@
 `conscientia_client.py` is the connection, and it works with any CustomTkinter window.
 `PartPanel` in the same file is a ready-made chat with one part, and `ChatAgentPanel` is a chat with an agent of your own.
 `FileManagerPanel` shows the files of a folder and hands the clicked one to such a chat.
+`press` lets a button of your own work on these panels.
 
 1. Start Ollama and Conscientia (`python server.py`). The part uses Conscientia's default model unless its
    `agent.yaml` names another.

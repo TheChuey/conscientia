@@ -41,8 +41,8 @@ function FileSettings({value, onChange}){
             <FolderInput label="Folder to show" value={value.folder} placeholder="The folder set in Files" onChange={(folder) => change({folder})} />
 
             <label className="tw-flex tw-flex-col tw-gap-1">
-                <span>Hand the clicked file to</span>
-                <Select value={value.feeds} options={choices} aria-label="Hand the clicked file to" onChange={(feeds) => change({feeds})} />
+                <span>Send the clicked file to</span>
+                <Select value={value.feeds} options={choices} aria-label="Send the clicked file to" onChange={(feeds) => change({feeds})} />
             </label>
             {value.feeds && target && <span className="tw-text-gray-600">{target.getWidgetName()} works in this folder too.</span>}
             {value.feeds && !target && 
