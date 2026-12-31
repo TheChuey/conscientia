@@ -230,6 +230,9 @@ class Canvas extends React.Component {
 
     keyDownEvent(event) {
 
+        // the panel at the right is inside the canvas: keys typed in its boxes are text
+        if (event.target.closest("input, textarea, [contenteditable='true']")) return
+
         if (event.key === "Delete") {
             this.deleteSelectedWidgets()
         }

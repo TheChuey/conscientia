@@ -17,7 +17,22 @@ To run the builder on its own, run `npm install` once in this folder, then `npm 
 - **Run Inspector** opens a run in Conscientia's Run Inspector, in its own browser tab. The button is in **Test runs** and next to
   **Run** and **Stop** wherever a squad is tested.
 - **Window** and **Squad** switch between designing a GUI and designing a squad.
-- **Parts** lists your Conscientia parts. Drag one onto the window.
+- **Parts** lists your Conscientia parts. Drag one onto the window. It becomes a chat: the part answers each message by itself,
+  without the earlier ones. To change what a part is told, make a copy of it on the Squad screen (**Look inside**).
+- **Chat agent**, the first of the **Widgets**, is a conversation with an agent of your own (customtk only). Click it to set its
+  **Instructions**, **Tools**, folder and model. **Open large** shows these settings in a big window.
+- **File Manager**, also in **Widgets** (customtk only), shows the files of one folder at the left or right side of the window. There
+  you can open, create, rename and delete files. Deleting asks first and can't be undone. **Side panel: Off** lets you place it anywhere.
+- Clicking a file hands it to the first chat agent or file part of the window, or the one chosen under **Send the clicked file to**.
+  That one then works in the same folder. A chat agent needs a tool that reads files, such as `read_file`.
+- **Button** does what you choose under **When pushed** (customtk only): send a chat agent or part a message you wrote, start a new
+  chat, stop it, open, rename, delete or create files in the File Manager, open a web page, close the window, or run a part with
+  your own boxes. **Which one** names the widget it works on. A button with something missing says so and does nothing.
+- **Tools** lists what a chat agent can use. Drop a tool on the agent or in its **Tools** box, or choose one there. The model
+  decides when to use a tool, and a small model may skip one it needs. A model that takes few tools gets the first ones.
+- Tools marked **Asks you first** can change something. The agent waits for **Allow** before each use, also in the exported window.
+- **Try it** runs the agent on one message and shows the outcome next to the one before your last change. **Add to instructions**
+  adds the message to the instructions. To have a longer conversation, use **Preview**.
 - **Files** sets the folder that Conscientia reads files from. It changes the same setting as Conscientia's own File Manager.
 - **Steps** shows the steps Conscientia runs inside a squad, and their code.
 - **Save** keeps the window under its name in `library/windows/`, with the uploaded files. **Designs** opens, deletes or starts one.
@@ -81,5 +96,7 @@ To run the builder on its own, run `npm install` once in this folder, then `npm 
 - Click an arrow to see what goes in and out. Green works, orange is not guarded, red will break.
 - After a test run each arrow also shows the real data. **To check** marks numbers, addresses, file names and quotes that are in
   none of the data the model was given. Words that only reword the data are not checked.
+
+An exported window with a part or a chat agent needs Conscientia and Ollama to be running.
 
 If Conscientia is not at `http://127.0.0.1:8000`, set `CONSCIENTIA_URL` before starting the builder and the exported window.

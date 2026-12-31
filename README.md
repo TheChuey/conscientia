@@ -69,6 +69,7 @@ and component rules.
 | `builder_launcher/` | Starts and stops the builder with `server.py` |
 | `app_preview/` | Runs the window designed in the builder, for its Preview button |
 | `window_designs/` | Saves the windows designed in the builder, in `library/windows/` |
+| `chat_agents/` | Runs the Chat agent widget of the builder and of exported windows |
 | `app_documentation/` | Only the lessons learned and the blueprint of the app |
 
 ## Moving from Novous7

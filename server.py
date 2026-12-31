@@ -14,6 +14,7 @@ from fastapi.responses import FileResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 
 from app_preview.interface_app_preview import app_preview, router as app_preview_router
+from chat_agents.interface_chat_agents import router as chat_agents_router
 from core_engine.interface_core_engine import router as core_router
 from editor.interface_editor import router as editor_router
 from file_manager.interface_file_manager import router as file_manager_router
@@ -94,6 +95,7 @@ app.include_router(subagent_library_router)
 app.include_router(project_launcher_router)
 app.include_router(app_preview_router)
 app.include_router(window_designs_router)
+app.include_router(chat_agents_router)
 for engine_router in orchestration_engine.routers:
     app.include_router(engine_router)
 

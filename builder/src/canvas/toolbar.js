@@ -295,6 +295,8 @@ const CanvasToolBar = memo(({ isOpen, widgetType, }) => {
         return (
             // NOTE: custom components must accept value and onChange
             <val.Component 
+                key={toolbarAttrs.id} // its state belongs to one widget
+                widgetId={toolbarAttrs.id}
                 {...val.toolProps}
                 value={val.value}
                 onChange={(value) => handleChange(value, val.onChange)}>
@@ -484,12 +486,13 @@ const CanvasToolBar = memo(({ isOpen, widgetType, }) => {
         <div
             className={`tw-absolute tw-top-10 tw-right-5 tw-bg-white 
                 ${toolbarOpen ? "tw-translate-x-0" : "tw-translate-x-full"} 
-                tw-w-[280px] tw-px-3 tw-p-2 tw-h-[calc(80vh/var(--pane-zoom))] pane tw-rounded-md tw-z-[1000] tw-shadow-lg 
+                tw-px-3 tw-p-2 tw-h-[calc(80vh/var(--pane-zoom))] pane tw-rounded-md tw-z-[1000] tw-shadow-lg 
                 tw-transition-transform tw-duration-[0.3s] tw-overflow-x-hidden
                 tw-flex tw-flex-col tw-gap-2 tw-overflow-y-auto tw-border-[2px] 
                 tw-border-solid tw-border-gray-300`}
 
                 style={{
+                    width: activeWidget?.constructor.toolbarWidth || 280,
                     transform: toolbarOpen ? "translateX(0)" : "translateX(calc(100% + 50px))"
                 }}
         >

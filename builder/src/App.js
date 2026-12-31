@@ -4,7 +4,7 @@
  */
 import { useCallback, useEffect, useRef, useState } from 'react'
 
-import { LayoutFilled, ProductFilled, CloudUploadOutlined, DatabaseFilled, AlignLeftOutlined, FolderOpenFilled } from "@ant-design/icons"
+import { LayoutFilled, ProductFilled, CloudUploadOutlined, DatabaseFilled, AlignLeftOutlined, FolderOpenFilled, ToolFilled } from "@ant-design/icons"
 // import { DndContext, useSensors, useSensor, PointerSensor, closestCorners, DragOverlay, rectIntersection } from '@dnd-kit/core'
 // import { snapCenterToCursor } from '@dnd-kit/modifiers'
 
@@ -17,6 +17,7 @@ import WidgetsContainer from './sidebar/widgetsContainer'
 import { DragProvider } from './components/draggable/draggableContext'
 import ConscientiaFilesContainer from './sidebar/conscientiaFilesContainer'
 import ConscientiaPartsContainer from './sidebar/conscientiaPartsContainer'
+import ConscientiaToolsContainer from './sidebar/conscientiaToolsContainer'
 
 import { FileUploadProvider, useFileUploadContext } from './contexts/fileUploadContext'
 import ConscientiaStepsContainer from './sidebar/conscientiaStepsContainer'
@@ -159,6 +160,11 @@ function App() {
 			name: "Parts",
 			icon: <ProductFilled />,
 			content: <ConscientiaPartsContainer framework={UIFramework}/>
+		},
+		{
+			name: "Tools",
+			icon: <ToolFilled />,
+			content: <ConscientiaToolsContainer framework={UIFramework}/>
 		},
 		{
 			name: "Files",

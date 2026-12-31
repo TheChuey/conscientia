@@ -1,5 +1,7 @@
 
 
+import ChatAgent from "./conscientia/chatAgent"
+import FileManager from "./conscientia/fileManager"
 import MainWindow from "./widgets/mainWindow"
 import TopLevel from "./widgets/toplevel"
 import Frame from "./widgets/frame"
@@ -11,6 +13,8 @@ import { CheckBox, RadioButton } from "./widgets/checkButton"
 import { Input, Text } from "./widgets/input"
 import SpinBox from "./widgets/spinBox"
 
+import ChatAgentImage from "./assets/widgets/main/chatAgent.png"
+import FileManagerImage from "./assets/widgets/main/fileManager.png"
 import MainWindowImage from "./assets/widgets/main/mainwindow2.png"
 import TopLevelImage from "./assets/widgets/main/Toplevel2.png"
 import FrameImage from "./assets/widgets/main/frame2.png"
@@ -26,6 +30,16 @@ import SpinBoxImage from "./assets/widgets/main/spinbox.png"
 
 
 const CustomTkWidgets = [
+    {
+        name: "Chat agent",
+        img: ChatAgentImage,
+        widgetClass: ChatAgent
+    },
+    {
+        name: "File Manager",
+        img: FileManagerImage,
+        widgetClass: FileManager
+    },
     {
         name: "Main window",
         img: MainWindowImage,
