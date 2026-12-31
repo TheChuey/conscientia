@@ -2,12 +2,21 @@ import Tools from "../../../canvas/constants/tools"
 import { convertObjectToKeyValueString, removeKeyFromObject } from "../../../utils/common"
 import { CustomTkBase } from "../widgets/base"
 import ChatPreview from "./chatPreview"
+import ResultPreview from "./resultPreview"
+
+// how each field is filled in, the others are typed
+const CONTROLS = {path: "browse", branch: "choose", document_id: "choose"}
 
 
 /**
  * makes the widget class for one Conscientia part: a chat with the inputs of the part above it
  */
 function createPartWidget(part, inputs){
+
+    // the branch comes first, because it decides which documents there are (PartPanel in conscientia_client.py)
+    const fields = Object.entries(inputs).sort(([a], [b]) => (b === "branch") - (a === "branch"))
+                            .map(([field, label]) => ({label, control: CONTROLS[field] || "type"}))
+    const asks = Object.keys(inputs).some(field => field !== "branch")
 
     return class ConscientiaPart extends CustomTkBase{
 
@@ -25,7 +34,7 @@ function createPartWidget(part, inputs){
             this.state = {
                 ...this.state,
                 widgetName: part.name,
-                size: { width: 300, height: 280 },
+                size: { width: 360, height: 360 },
                 attrs: {
                     ...removeKeyFromObject("layout", this.state.attrs),
                     title: {
@@ -71,7 +80,9 @@ function createPartWidget(part, inputs){
         }
 
         renderContent(){
-            return <ChatPreview title={this.getAttrValue("title")} fields={Object.values(inputs)} style={this.getInnerRenderStyling()} />
+            return <ChatPreview title={this.getAttrValue("title")} fields={fields} style={this.getInnerRenderStyling()}
+                                placeholder={asks ? "Your question" : "What to search for"}
+                                result={<ResultPreview kind={part.output_contract.kind} />} />
         }
     }
 }

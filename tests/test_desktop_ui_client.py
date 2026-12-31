@@ -75,3 +75,26 @@ def test_a_button_works_on_the_panel_it_names(monkeypatch):
     assert (files.done, first.done, second.done) == ([("open", "")], [("send", "hello")], [("send", "check")])
     client.press(Button(), "send", target="Gone", text="hello")
     assert len(shown) == 1 and "named Gone" in shown[0]
+
+
+def test_each_kind_of_result_is_read_for_the_window():
+    def read(deliverable, status="success"):
+        return client.read_result({"status": status, "deliverable": deliverable})
+
+    page = {"quote": "Ten days.", "url": "https://a.org", "title": "Measles", "page": 2}
+    assert read([page]) == ("found", "", [{"text": "Ten days.", "url": "https://a.org", "source": "Measles, page 2"}])
+    assert read([{"url": "https://a.org", "title": "A"}])[2] == [{"title": "A", "text": "https://a.org", "url": "https://a.org"}]
+    assert read([{"file_path": "docs/a.txt", "text": "docs/a.txt"}])[2] == [{"title": "docs/a.txt", "file": "docs/a.txt"}]
+    assert read([{"document_id": "a.md", "snippet": "Leave."}])[2] == [{"title": "a.md", "text": "Leave."}]
+    assert read({"verdict": "CLEAN", "issues": []}) == ("good", "No problems found", [])
+    assert read({"verdict": "CLEAN", "issues": ["Bare except"]}) == ("bad", "1 problem found", [{"text": "Bare except"}])
+    assert read({"command": "pytest"}) == ("found", "", [])  # another shape is shown as it is
+    assert "pytest" in client.format_result({"status": "success", "deliverable": {"command": "pytest"}})
+
+
+def test_only_web_pages_are_opened(monkeypatch):
+    opened = []
+    monkeypatch.setattr(client.webbrowser, "open", opened.append)
+    client.open_page("file:///etc/passwd")
+    client.open_page("https://a.org")
+    assert opened == ["https://a.org"]
