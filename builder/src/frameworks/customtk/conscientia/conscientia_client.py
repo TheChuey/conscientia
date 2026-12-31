@@ -1,6 +1,7 @@
 """Connects a CustomTkinter window to a running Conscientia server. 
 
-``PartPanel`` is a ready-made panel for one part. To use your own widgets instead, have a button call
+``ChatAgentPanel`` is a conversation with an agent that has its own instructions and tools. ``PartPanel`` is a
+conversation with one part, which answers each question by itself. To use your own widgets instead, have a button call
 ``run_part(...)`` with the widgets to read and the widget to write. Requests run on a background thread, so the
 window stays responsive while the model works.
 """
@@ -9,6 +10,7 @@ import json
 import os
 import queue
 import threading
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -17,6 +19,7 @@ import customtkinter as ctk
 
 CONSCIENTIA_URL = os.getenv("CONSCIENTIA_URL", "http://127.0.0.1:8000")
 POLL_MS = 100
+SHOWN_ARGS = ("path", "url", "urls", "query", "search_term", "question")  # what best tells a tool call apart
 BOX_COLORS = {"fg_color": "#343638", "text_color": "#DCE4EE"}  # the same in light and dark mode
 
 # The field each input contract is sent as. Contracts missing here are sent under their own name.
@@ -31,9 +34,10 @@ class ConscientiaError(Exception):
     """Conscientia could not be reached, or it refused the request."""
 
 
-def call(path, body=None, timeout=330):
+def call(path, body=None, timeout=330, method=None):
     data = None if body is None else json.dumps(body).encode("utf-8")
-    request = urllib.request.Request(CONSCIENTIA_URL + path, data=data, headers={"Content-Type": "application/json"})
+    request = urllib.request.Request(CONSCIENTIA_URL + path, data=data, method=method,
+                                     headers={"Content-Type": "application/json"})
     try:
         with _opener.open(request, timeout=timeout) as response:
             return json.load(response)
@@ -112,29 +116,285 @@ def run_part(part_id, question, value, output, button):
     _run(lambda: ask_part(part_id, question_text, value_text), output, button)
 
 
-class PartPanel(ctk.CTkFrame):
-    """A question box, one box per input field, a Run button and the result, for one part.
+def describe_call(use):
+    """One line about a tool call, such as "read_file on report.txt"."""
+    args = use.get("args") if isinstance(use.get("args"), dict) else {}
+    named = [args[name] for name in SHOWN_ARGS if args.get(name)]
+    first = next((str(value) for value in [*named, *args.values()] if value), "")
+    first = " ".join(first.split())
+    text = f"{use['tool']} on {first[:60]}{'...' if len(first) > 60 else ''}" if first else use["tool"]
+    return f"{text} (failed)" if use.get("error") else text
+
+
+class _ChatPanel(ctk.CTkFrame):
+    """The conversation, the box to type in and the Send button. Subclasses answer in ``send``."""
+
+    def __init__(self, master, title, greeting="", **kwargs):
+        super().__init__(master, **kwargs)
+        self.pack_propagate(False)
+        self._jobs = queue.Queue()  # work for the window's own thread, the only one that may touch Tk widgets
+        self._timer = None
+        self._bubbles = []
+        self.closed = False
+        self.busy = False
+
+        header = ctk.CTkFrame(self, fg_color="transparent")
+        header.pack(fill="x", padx=12, pady=(8, 0))
+        self.clear_button = ctk.CTkButton(header, text="New chat", width=70, height=24, fg_color="transparent",
+                                          border_width=1, text_color="#DCE4EE", command=self.clear)
+        self.clear_button.pack(side="right")
+        ctk.CTkLabel(header, text=title, text_color="#FFFFFF", anchor="w",
+                     font=ctk.CTkFont(weight="bold")).pack(side="left", fill="x", expand=True)
+        self.fields = ctk.CTkFrame(self, fg_color="transparent", height=0)
+        self.fields.pack(fill="x", padx=12)
+
+        # packed before the conversation, so a small panel keeps the box to type in
+        footer = ctk.CTkFrame(self, fg_color="transparent")
+        footer.pack(side="bottom", fill="x", padx=12, pady=(4, 12))
+        self.button = ctk.CTkButton(footer, text="Send", width=64, command=self._pressed)
+        self.button.pack(side="right", padx=(8, 0))
+        self.entry = ctk.CTkEntry(footer, placeholder_text="Type a message", **BOX_COLORS)
+        self.entry.pack(side="left", fill="x", expand=True)
+        self.entry.bind("<Return>", lambda _event: self._pressed() if not self.busy else None)
+
+        self.log = ctk.CTkScrollableFrame(self, fg_color="transparent")
+        self.log.pack(fill="both", expand=True, padx=4, pady=4)
+        self.log.bind("<Configure>", lambda _event: self._wrap(), add="+")
+        self.greeting = greeting
+        if greeting:
+            self.say(greeting, copy=False)
+
+    # what is on the screen
+
+    def say(self, text, mine=False, note="", copy=True):
+        """Add a message. ``mine`` puts it on the right, ``note`` is a small line above it."""
+        row = ctk.CTkFrame(self.log, fg_color="transparent")
+        row.pack(fill="x", pady=4)
+        bubble = ctk.CTkFrame(row, fg_color="#1F6AA5" if mine else "#3A3D42", corner_radius=10)
+        bubble.pack(anchor="e" if mine else "w", padx=4)
+        if note:
+            self._label(bubble, note, text_color="#9FB3C8", font=ctk.CTkFont(size=11)).pack(anchor="w", padx=10, pady=(6, 0))
+        self._label(bubble, text, text_color="#FFFFFF" if mine else "#DCE4EE").pack(anchor="w", padx=10, pady=6)
+        if copy and not mine:
+            ctk.CTkButton(row, text="Copy", width=40, height=18, fg_color="transparent", text_color="#9FB3C8",
+                          font=ctk.CTkFont(size=11), command=lambda: self._copy(text)).pack(anchor="w", padx=4)
+        self._to_end()
+        return row
+
+    def _label(self, master, text, **options):
+        label = ctk.CTkLabel(master, text=text, justify="left", anchor="w", wraplength=self._text_width(), **options)
+        self._bubbles.append(label)
+        return label
+
+    def _text_width(self):
+        # wraplength is in unscaled pixels, winfo_width in real ones
+        width = self.log.winfo_width() / ctk.ScalingTracker.get_widget_scaling(self)
+        return max(120, int(width * 0.8) - 20)
+
+    def _wrap(self):
+        self._bubbles = [label for label in self._bubbles if label.winfo_exists()]
+        for label in self._bubbles:
+            label.configure(wraplength=self._text_width())
+
+    def _to_end(self):
+        def scroll():
+            if not self.closed:
+                self.log.update_idletasks()
+                self.log._parent_canvas.yview_moveto(1.0)
+        self.after(20, scroll)
+
+    def _copy(self, text):
+        self.clipboard_clear()
+        self.clipboard_append(text)
+
+    def clear(self):
+        for child in self.log.winfo_children():
+            child.destroy()
+        if self.greeting:
+            self.say(self.greeting, copy=False)
+
+    # sending
+
+    def _pressed(self):
+        if self.busy:
+            self.stop()
+            return
+        message = self.entry.get().strip()
+        if not message:
+            return
+        self.entry.delete(0, "end")
+        self.say(message, mine=True)
+        self._set_busy(True)
+        self._status = self.say("Working...", copy=False)
+        self.send(message)
+        self._poll()
+
+    def _set_busy(self, busy):
+        self.busy = busy
+        self.clear_button.configure(state="disabled" if busy else "normal")
+        self._show_button()
+
+    def _show_button(self):
+        self.button.configure(state="disabled" if self.busy else "normal")
+
+    def in_background(self, work):
+        threading.Thread(target=work, daemon=True).start()
+
+    def on_screen(self, job):
+        """Run ``job`` in the window's own thread."""
+        self._jobs.put(job)
+
+    def _poll(self):
+        while not self._jobs.empty():
+            self._jobs.get()()
+        self._timer = self.after(POLL_MS, self._poll) if self.busy else None
+
+    def finish(self, text, note=""):
+        self._status.destroy()
+        self.say(text, note=note)
+        self._set_busy(False)
+
+    def send(self, message):
+        raise NotImplementedError
+
+    def stop(self):
+        """Only panels whose button stays on while they work can be stopped."""
+
+    def destroy(self):
+        self.closed = True
+        if self._timer:
+            self.after_cancel(self._timer)
+        super().destroy()
+
+
+class PartPanel(_ChatPanel):
+    """A conversation with one part. The part answers each message by itself, without the earlier ones.
 
     ``inputs`` maps each field the part reads to the label shown for it, such as ``{"url": "Web page"}``.
     """
 
     def __init__(self, master, part_id, title, inputs, **kwargs):
-        super().__init__(master, **kwargs)
-        self.pack_propagate(False)
+        super().__init__(master, title, **kwargs)
         self.part_id = part_id
-        ctk.CTkLabel(self, text=title, text_color="#FFFFFF", font=ctk.CTkFont(weight="bold")).pack(anchor="w", padx=12, pady=(8, 0))
-        self.question = ctk.CTkEntry(self, placeholder_text="Question", **BOX_COLORS)
-        self.question.pack(fill="x", padx=12, pady=4)
         self.inputs = {}
         for field, label in inputs.items():
-            self.inputs[field] = ctk.CTkEntry(self, placeholder_text=label, **BOX_COLORS)
-            self.inputs[field].pack(fill="x", padx=12, pady=4)
-        self.button = ctk.CTkButton(self, text="Run", command=self.run)
-        self.button.pack(fill="x", padx=12, pady=4)
-        self.output = ctk.CTkTextbox(self, wrap="word", **BOX_COLORS)
-        self.output.pack(fill="both", expand=True, padx=12, pady=(4, 12))
+            self.inputs[field] = ctk.CTkEntry(self.fields, placeholder_text=label, **BOX_COLORS)
+            self.inputs[field].pack(fill="x", pady=(6, 0))
 
-    def run(self):
-        question = self.question.get()
+    def send(self, message):
         inputs = {field: entry.get() for field, entry in self.inputs.items()}
-        _run(lambda: try_part(self.part_id, question, inputs), self.output, self.button)
+
+        def work():
+            try:
+                text = format_result(try_part(self.part_id, message, inputs))
+            except Exception as exc:  # always answer, or the button would stay disabled
+                text = str(exc)
+            self.on_screen(lambda: self.finish(text))
+
+        self.in_background(work)
+
+
+class ChatAgentPanel(_ChatPanel):
+    """A conversation with an agent that follows ``instructions`` and may use ``tools``.
+
+    Conscientia runs the agent. Before a tool changes something, the panel asks the user.
+    """
+
+    KEPT_MESSAGES = 60  # sent along with each new one; Conscientia uses the newest that fit the model
+
+    def __init__(self, master, title, instructions="", tools=(), model="", folder="", greeting="", **kwargs):
+        super().__init__(master, title, greeting, **kwargs)
+        self.agent = {"instructions": instructions, "tools": list(tools), "model": model, "folder": folder}
+        self.history = []
+        self._turn = None
+        self._stopping = False
+        self._question = None
+
+    def clear(self):
+        super().clear()
+        self.history = []
+
+    def _show_button(self):
+        self.button.configure(text="Stop" if self.busy else "Send", state="normal")
+
+    def send(self, message):
+        self._turn, self._stopping = None, False
+        body = {**self.agent, "message": message, "history": self.history[-self.KEPT_MESSAGES:]}
+
+        def work():
+            try:
+                status = call("/api/chat-agents/turns", body)
+                self._turn = status["id"]
+                stop_sent = False
+                while status["state"] in ("running", "asking") and not self.closed:
+                    if self._stopping and not stop_sent:
+                        call(self._url(), method="DELETE")
+                        stop_sent = True
+                    self.on_screen(lambda status=status: self._show(status))
+                    time.sleep(0.4)
+                    status = call(self._url())
+            except Exception as exc:  # always answer, or the panel would stay busy
+                status = {"state": "failed", "error": str(exc)}
+            self.on_screen(lambda: self._end(message, status))
+
+        self.in_background(work)
+
+    def _url(self):
+        return f"/api/chat-agents/turns/{self._turn}"
+
+    def stop(self):
+        self._stopping = True
+        self.button.configure(state="disabled")
+
+    def _show(self, status):
+        question = status.get("question")
+        if question and question["id"] != self._question:
+            self._question = question["id"]
+            self._ask(question)
+        elif not question:
+            activity = status.get("activity")
+            self._set_status(f"Using {activity}..." if activity else "Working...")
+
+    def _set_status(self, text):
+        if getattr(self, "_status_text", None) != text or not self._status.winfo_exists():
+            self._status.destroy()
+            self._status = self.say(text, copy=False)
+        self._status_text = text
+
+    def _ask(self, question):
+        details = "\n".join(f"{name}: {value}" for name, value in question["args"].items())
+        if len(details) > 1500:
+            details = f"{details[:1500]}\n... and {len(details) - 1500} more characters"
+        self._status.destroy()
+        self._status_text = None
+        self._status = self.say(details or "It has no details.", note=f"Allow the agent to use {question['tool']}?", copy=False)
+        buttons = ctk.CTkFrame(self._status, fg_color="transparent")
+        buttons.pack(anchor="w", padx=4, pady=(4, 0))
+
+        def answer(allow):
+            self._set_status("Working...")
+            body = {"question_id": question["id"], "allow": allow}
+
+            def work():
+                try:
+                    call(f"{self._url()}/answer", body)
+                except ConscientiaError:
+                    pass  # it was stopped or timed out; the next status says so
+
+            self.in_background(work)
+
+        ctk.CTkButton(buttons, text="Allow", width=70, command=lambda: answer(True)).pack(side="left", padx=(0, 6))
+        ctk.CTkButton(buttons, text="Don't allow", width=90, fg_color="#565B5E", command=lambda: answer(False)).pack(side="left")
+        self._to_end()
+
+    def _end(self, message, status):
+        self._status_text = None
+        used = [describe_call(use) for use in status.get("tools_used", [])]
+        note = "Used " + ", ".join(used) if used else ""
+        if status["state"] == "done":
+            self.history += [{"role": "user", "content": message}, {"role": "assistant", "content": status["reply"]}]
+            self.finish(status["reply"], note)
+        elif status["state"] == "stopped":
+            self.finish("Stopped.", note)
+        else:
+            self.finish("The agent failed: " + (status.get("error") or "no reason given"), note)

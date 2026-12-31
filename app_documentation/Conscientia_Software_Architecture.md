@@ -114,6 +114,7 @@ Two lookups happen at call time on purpose:
 | `builder_launcher` | interface, logic, README | `builder` (started and stopped by the main process of `server.py`; no routes) |
 | `app_preview` | interface, schemas, logic, README, `preview_runner.py` (runs as a separate process) | `app_preview` (closed by `server.py`; its routes serve the builder's Preview button) |
 | `window_designs` | interface, schemas, logic, README (its files are in `library/windows/`) | nothing beyond its routes: the builder's saved windows |
+| `chat_agents` | interface, schemas, logic, README | nothing beyond its routes: the builder's Chat agent widget, also in exported windows |
 | `path_change` | interface, schemas, logic, README (+ `paths.json`, the folder locations) | `app_paths` (no routes) |
 
 ## Orchestration Engine

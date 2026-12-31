@@ -1,10 +1,11 @@
 import Tools from "../../../canvas/constants/tools"
 import { convertObjectToKeyValueString, removeKeyFromObject } from "../../../utils/common"
 import { CustomTkBase } from "../widgets/base"
+import ChatPreview from "./chatPreview"
 
 
 /**
- * makes the widget class for one Conscientia part: a panel with a question box, its inputs, a Run button and the result
+ * makes the widget class for one Conscientia part: a chat with the inputs of the part above it
  */
 function createPartWidget(part, inputs){
 
@@ -66,18 +67,7 @@ function createPartWidget(part, inputs){
         }
 
         renderContent(){
-            const box = "tw-rounded-md tw-border tw-border-solid tw-border-gray-500 tw-bg-[#343638] tw-px-2 tw-py-1 tw-text-gray-400"
-
-            return (
-                <div className="tw-w-full tw-h-full tw-rounded-md tw-overflow-hidden" style={this.getInnerRenderStyling()}>
-                    <div className="tw-w-full tw-h-full tw-flex tw-flex-col tw-gap-2 tw-p-3 tw-text-sm">
-                        <div className="tw-text-white tw-font-medium">{this.getAttrValue("title")}</div>
-                        {["Question", ...Object.values(inputs)].map(label => <div key={label} className={box}>{label}</div>)}
-                        <div className="tw-rounded-md tw-bg-[#1F6AA5] tw-py-1 tw-text-center tw-text-white">Run</div>
-                        <div className={box} style={{flexGrow: 1}}>Result</div>
-                    </div>
-                </div>
-            )
+            return <ChatPreview title={this.getAttrValue("title")} fields={Object.values(inputs)} style={this.getInnerRenderStyling()} />
         }
     }
 }

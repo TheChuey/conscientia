@@ -36,3 +36,15 @@ def test_results_become_text():
     assert client.format_result({"status": "success", "deliverable": [{"quote": "a"}, {"quote": "b"}]}) == "a\n\nb"
     found = [{"file_path": "docs/a.txt", "text": "docs/a.txt"}]
     assert client.format_result({"status": "success", "deliverable": found}) == "docs/a.txt"
+
+
+def test_both_copies_of_the_client_are_the_same():
+    copy = PATH.parents[2] / "builder/src/frameworks/customtk/conscientia/conscientia_client.py"
+    assert copy.read_text(encoding="utf-8") == PATH.read_text(encoding="utf-8")
+
+
+def test_a_tool_call_is_described_in_one_line():
+    call = {"tool": "write_file", "args": {"content": "a\nb", "path": "notes.txt"}, "error": ""}
+    assert client.describe_call(call) == "write_file on notes.txt"
+    assert client.describe_call({"tool": "calculator", "args": {"expression": "1+1"}, "error": "x"}) == "calculator on 1+1 (failed)"
+    assert client.describe_call({"tool": "map_files", "args": None}) == "map_files"
