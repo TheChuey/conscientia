@@ -21,6 +21,21 @@ Use this format:
 - Notes:
 ```
 
+### 2026-12-27 — TEST squad, "president lincon life story" (Lead, blocked; a worked example of data flow and grounding)
+- **Run:** squad run `tr_69b137b0b7314bfaaab48fa9920e0adc`; squad `test`; all members `qwen2.5-coder:14b`.
+- **Result:** blocked. The Lead routed test-a → execute-search-queries → test-b → save-file, then
+  finished blocked. Web search returned `no_results`, so the finder fell back to Wikipedia title matching and
+  returned six off-topic titles (George W. Bush, President of the United States, Lincoln Highway, Reconstruction
+  era, …). No life story could be summarized; a .txt was still written to the Desktop.
+- **Hallucination:** test-b was given only the six titles and URLs — no article text — yet wrote specific
+  figures: Lincoln Highway "3,395 miles", Civil War "1861–1865", Reconstruction "1865–1877". The arrow
+  record's `unbacked` field flagged all four numbers (`["3,395","1861","1865","1877"]`); they came from the
+  model's memory, not from any data it was handed. The Lead's final answer repeated none of them
+  (`final_unbacked` empty).
+- **Root cause:** the `execute-search-queries` part searched with test-a's whole request sentence as one query,
+  not the five discrete queries the Lead's task listed, which is why the web search found nothing.
+- **Lesson:** see lesson 39.
+
 ### 2026-12-19 — Agent diagnostics and stability control
 - **Command:** `python -m pytest tests\test_agent_diagnostics.py tests\test_research_flow.py tests\test_research_pipeline.py E:\Novous5-misc\tests\test_architecture.py E:\Novous5-misc\tests\test_engine_architecture.py -q -p no:cacheprovider`
 - **Result:** 174 passed. This was a targeted run, not the full suite.
@@ -272,6 +287,57 @@ Most runs use `qwen2.5-coder:14b`. These lessons are about how such a model beha
    - **Lesson:** retry when the failure looks random, and change the task when retrying. When only the user
      can supply what is missing, stop and say what is needed.
    - **Status:** open for the Manager's protocol.
+
+## Writing prompts for the local model (qwen2.5-coder:14b)
+
+A practical checklist, distilled from the lessons in this log. `qwen2.5-coder:14b` is the default for most members,
+so most prompts are written for it. The single rule behind all of these: **a small model does what you tell it to
+write, not what you describe about good behaviour.** Each item names the lesson that proved it.
+
+1. **Instruct, don't describe.** Put the exact words, lines or format the model must produce where it produces
+   them (a task template, a required line, a concrete example). Do not describe a quality ("be thorough", "cite
+   appropriately", "stay neutral") and expect the model to compose it. The model copies the nearest concrete text
+   it sees. (Lessons 16, 40.)
+2. **Show one concrete example of the output line.** A single worked example of the exact line ("PICK 1 a") stops
+   the model from inventing its own format and cuts retries. (Lesson 37.)
+3. **Keep the prompt short; strip boilerplate.** A long, abstract prompt buries the one concrete instruction that
+   matters. The ONE Summary Agent's auto-generated prompt repeated "introduction / paragraphs / conclusion" and
+   "use supporting quotes" across ~30 lines and still never quoted; a short prompt with one explicit quoting rule
+   works better. (Lesson 40.)
+4. **One job per task.** Do not stack jobs (run calls + judge + copy + format + check) into one turn. Split the
+   work into one subtopic / one source / one judgement per member and per task. (Lesson 32.)
+5. **Let code do the mechanical steps; keep the model for judgement.** If Python can run the fixed calls, open the
+   pages, number the lines or assemble the deliverable, do it in code and hand the model the results to choose
+   from. Decomposition along the code/model line beats adding more model sub-agents. (Lessons 27, 32, 37.)
+6. **Make the output checkable in code, and check it.** Fixed lines a check tool can parse; quotes copied
+   **verbatim inside double quotation marks** so the `unbacked` detector (`orchestration/logic_exchanges.py`) and
+   the research check tools can match them against the evidence. A claim the model only reworded cannot be
+   verified — require the quote. (Lessons 32, 37, 40.)
+7. **Force required tool calls; a reminder is not enforcement.** `require_tool_call: true` (and `required_tools`
+   where only one tool counts) makes the orchestrator correct and retry a turn that skipped the tool, then fail
+   the task on a second miss. `tool_reminder` / `remind_every_turn` only append text. (Lesson 40.)
+8. **Carry values the model must not change in a field or in code, not in the prompt it rewrites.** A search
+   phrase every step needs, an exact set of calls, a URL — pass these as data, don't ask the model to restate
+   them, and keep words you don't want searched or copied out of the descriptions it reads. (Lessons 16, 31.)
+9. **A tool result's wording outweighs the prompt.** Make each tool's output state the next action plainly
+   ("this is fine; now run …"); a discouraging note ("the user chose no folder") will stop the model even when
+   the prompt said to continue. (Lesson 1.)
+10. **Don't offer an escape hatch unless you want it taken.** A `BLOCKED` / `NONE` ending gets used to avoid the
+    work. Remove it and let a check tool's problems tell the member what to fix. (Lesson 32.)
+11. **Give tool arguments the model often omits a useful default.** A required argument left blank should do the
+    sensible thing (e.g. `find_in_page` with no terms returns the start of the page) instead of erroring and
+    burning a round. (Lesson 33.)
+12. **Check the evidence strictly and the layout loosely, and repeat the problems in every correction.** Accept a
+    quote that is right but wrapped oddly; repair what code can repair (number a line, join a split header, read
+    `\n` as a space); and give a member with rounds left more than one correction that restates what still fails.
+    (Lesson 33.)
+13. **Expect a first-turn `no_tool_call` slip, and make it cheap.** Members often skip the tool on the first try
+    and succeed on a plain retry. A design where the retry is cheap and the deliverable is assembled in code
+    survives this; a long strict-check loop does not. (Lessons 33, 38.)
+14. **Verify with a real run, not the prompt.** After changing a prompt, run the squad on the local model, read
+    the per-arrow records in Squad Developer (the `unbacked` / `final_unbacked` fields show invented quotes,
+    numbers and URLs), and record what it taught here. Tests with a scripted model prove mechanics, not behaviour.
+    (Lessons 8, 36, 37.)
 
 ## Squads working together
 
@@ -733,6 +799,43 @@ Most runs use `qwen2.5-coder:14b`. These lessons are about how such a model beha
       discovery agent's rounds — the fix there was to make the work equally cheap and code-assembled (lesson 37).
     - **Status:** observation (2026-12-19); validates the require-tool-call retry (lesson 33's "more than one
       correction") and the code-assembly pattern (lessons 27, 32, 37). No change needed.
+
+39. **Know what each step or part actually emits, and what the next agent must reason from.**
+    - **Seen in:** the TEST squad run `tr_69b137b0b7314bfaaab48fa9920e0adc` (2026-12-27, "president lincon life
+      story"). The `execute-search-queries` part returned only page titles and URLs (and, after a web `no_results`,
+      off-topic Wikipedia title matches), never article text. test-b, told to "summarize", had nothing but that
+      list of titles to work from, so it filled the gap from its own memory and reported a highway length and war
+      dates that were in none of its input. The `unbacked` arrow check (`orchestration/logic_exchanges.py`) caught
+      the invented numbers; the Lead kept them out of the final answer.
+    - **Lesson:** a squad is only as good as the data that actually flows over its arrows, so the designer has to
+      understand each step and part concretely — titles vs. full text, one query vs. many, a tool result vs. a
+      model's words — and what the receiving agent therefore has to reason from. When a part hands an agent thin
+      or off-topic data, the agent tends to fill the gap from memory, and that is where hallucination enters.
+      Design so the agent that writes a fact was actually given that fact, and point each part's input at the right
+      data (here, the Lead's five discrete queries, not the whole request sentence). Companion to lesson 2 (models
+      invent evidence) and lesson 25 (blocked results can still make unsupported claims): keep the check in code
+      and watch the `unbacked` / `final_unbacked` fields.
+    - **Status:** open — this TEST squad is kept as the worked example; the fix is to feed the finder discrete
+      queries and to hand summarizers source text, not bare titles.
+
+40. **An agent that must save a file needs `require_tool_call`, not just a reminder.**
+    - **Seen in:** the ONE squad's Summary Agent (`qwen2.5-coder:14b`, 2026-12-27). Its last pipeline node pointed
+      at an output folder on the Desktop, the agent listed `write_file`, and a `tool_reminder` with
+      `remind_every_turn` told it to save the report. But it had `require_tool_call: false`, so the model wrote the
+      summary into its reply text and never called `write_file`: nothing was saved, and the run still finished.
+    - **Lesson:** a `tool_reminder` is appended text, not enforcement. Only `require_tool_call: true` makes the
+      orchestrator enforce the call in a squad run (`logic_orchestration.py`,
+      `attempts = 2 … if … require_tool_call`): a turn that skips the tool gets an in-turn correction, then one
+      retry in a fresh conversation, and a second miss fails the task instead of passing silently. Set it on any
+      member whose job is to produce a file (or run any required tool). Word the reminder as a concrete call
+      ("call write_file with path=… and content=the full report; do not put the report in your reply"), and prefer
+      a stronger model if the single call is still unreliable. The toggle is the agent's **"Require a tool call"**
+      checkbox in the Builder (enabled once the agent has a tool); it writes `require_tool_call` to the agent's
+      YAML frontmatter.
+    - **Note:** the per-node output folder and this enforcement both apply only in a full squad run, not when a
+      single part is tried in the Builder's test panel (`_run_in_folder` and the squad-run branch). Companion to
+      lesson 3 ("complete" must be earned in the graph) and lesson 2 (models invent evidence).
+    - **Status:** addressed for the ONE squad (`require_tool_call: true`); not yet confirmed live.
 
 41. **An input step's text is for the next node, not for the final answer; a step wired to FINISH is summarized away.**
     - **Seen in:** a TEST-squad run (2026-12-29) wired `START → read-document → FINISH` over the box's documents

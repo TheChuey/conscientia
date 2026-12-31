@@ -13,6 +13,7 @@ app_documentation/*
 !app_documentation/agent_parts_design/
 !app_documentation/Conscientia_Test_Results_and_Lessons.md
 !app_documentation/WEBPAGE_DEVELOPER_SQUAD_LEARNINGS.md
+!app_documentation/updates/
 code_sandbox/data/saved_suites/results/
 test_agents/
 test_reports/

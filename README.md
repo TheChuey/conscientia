@@ -96,6 +96,11 @@ Blueprint:
   [design behind them](app_documentation/agent_parts_design/)
 - [Agent Diagnostics design](app_documentation/AGENT_DIAGNOSTICS_STABILITY_CONTROL_PLAN.md)
 
+Recent updates (kept separate from the blueprint above):
+
+- [What's new and the builder overview](app_documentation/updates/README_updates.md) — the changelog
+  for the latest updates, a dedicated builder write-up, and the Novous7 → Conscientia changes.
+
 Lessons learned:
 
 - [Test results and lessons](app_documentation/Conscientia_Test_Results_and_Lessons.md)
