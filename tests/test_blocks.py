@@ -9,6 +9,7 @@ import pytest
 
 import parts.logic_parts as logic_parts
 from agent_diagnostics import parts_diagnostics
+from core_engine.interface_core_engine import agent_library
 from parts import list_parts_ids
 from squads import logic_blocks as blocks
 from squads.logic_squad_folders import squad_manager
@@ -25,6 +26,7 @@ def library(tmp_path, monkeypatch):
     monkeypatch.setattr(parts_diagnostics, "AGENTS_ROOT", agents)
     monkeypatch.setattr(type(squad_manager), "SQUAD_ROOT", tmp_path / "squads")
     monkeypatch.setattr(type(squad_manager), "TRASH_ROOT", tmp_path / "trash")
+    monkeypatch.setattr(type(agent_library), "LIBRARY_ROOT", tmp_path)
     return tmp_path
 
 
@@ -133,3 +135,64 @@ def test_the_example_of_a_part_without_a_normal_case_is_empty_and_broken_code_is
         parts_diagnostics.part_example("mine")
     (folder / "cases" / "normal.json").unlink()
     assert parts_diagnostics.part_example("mine")["options"] == ""
+
+
+def part_objective(part_id):
+    return logic_parts.read_definition(part_id).objective.strip()
+
+
+def _squad(**web_searcher):
+    """A saved squad with Web Searcher in it, and the same squad with that part changed."""
+    from squads.schemas_squads import SquadFolderSave
+
+    def draft(**changes):
+        return SquadFolderSave.model_validate({
+            "name": "Mine", "lead": {"agent_id": "mine-lead", "name": "Mine Lead",
+                                     "prompt": "Use **Web Searcher** (`web-searcher`) first.\n\n1. web-searcher: search"},
+            "members": [{"agent_id": "web-searcher", "name": "Web Searcher", **changes}, {"agent_id": "page-reader", "name": "Page Reader"}],
+            "pipeline": {"nodes": [{"agent": "web-searcher", "max_calls": 2}, {"agent": "page-reader"}],
+                         "edges": [["START", "web-searcher"], ["web-searcher", "page-reader"], ["page-reader", "FINISH"]],
+                         "layout": {"web-searcher": {"x": 10, "y": 20}},
+                         **({} if changes else {"memories": [{"id": "MEMORY-1", "name": "Notes", "box": "web-searcher"}]})}})
+    blocks.save_squad("mine", draft())
+    return draft(**web_searcher)
+
+
+def test_a_changed_part_prompt_becomes_the_users_copy_in_the_squad(library):
+    original = part_objective("web-searcher")
+    saved = blocks.save_squad("mine", _squad(part_prompt="Choose official sources.\nSkip: shops"))
+    assert saved["copied_parts"] == {"web-searcher": {"id": "my-web-searcher", "name": "My Web Searcher"}}
+    assert part_objective("web-searcher") == original
+    assert part_objective("my-web-searcher") == "Choose official sources.\nSkip: shops"
+    squad = saved["squad"]
+    assert squad["members"] == ["my-web-searcher", "page-reader"]
+    assert squad["pipeline"]["nodes"][0] == {"agent": "my-web-searcher", "max_calls": 2}
+    assert ["START", "my-web-searcher"] in squad["pipeline"]["edges"] and ["my-web-searcher", "page-reader"] in squad["pipeline"]["edges"]
+    assert squad["pipeline"]["layout"]["my-web-searcher"] == {"x": 10, "y": 20}
+    assert squad["pipeline"]["memories"][0]["box"] == "my-web-searcher"
+    lead = saved["nodes"]["mine-lead"]["prompt"]
+    assert "**My Web Searcher** (`my-web-searcher`)" in lead and "1. my-web-searcher: search" in lead
+
+
+def test_a_copy_is_changed_in_place_and_an_unchanged_part_is_not_copied(library):
+    draft = _squad(part_prompt=part_objective("web-searcher"))
+    assert blocks.save_squad("mine", draft)["copied_parts"] == {}
+    blocks.save_squad("mine", _squad(part_prompt="First."))
+    again = _squad(part_prompt="Second.")
+    assert blocks.save_squad("mine", again)["copied_parts"]["web-searcher"]["name"] == "My Web Searcher 2"
+    again.members[0].agent_id = "my-web-searcher"
+    again.members[0].part_prompt = "Third."
+    again.pipeline.nodes[0].agent = "my-web-searcher"
+    again.pipeline.edges = [["START", "my-web-searcher"], ["my-web-searcher", "page-reader"], ["page-reader", "FINISH"]]
+    assert blocks.save_squad("mine", again)["copied_parts"] == {}
+    assert part_objective("my-web-searcher") == "Third."
+
+
+def test_a_squad_that_cannot_be_saved_leaves_no_copy(library, monkeypatch):
+    draft = _squad(part_prompt="Changed.")
+    monkeypatch.setattr(squad_architect, "save_folder", lambda *_: (_ for _ in ()).throw(ValueError("no")))
+    with pytest.raises(ValueError, match="no"):
+        blocks.save_squad("mine", draft)
+    assert not (library / "agents" / "my-web-searcher").exists()
+    with pytest.raises(ValueError, match="needs a prompt"):
+        blocks.save_squad("mine", draft.model_copy(update={"members": [draft.members[0].model_copy(update={"part_prompt": " "}), draft.members[1]]}))

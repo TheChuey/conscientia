@@ -196,7 +196,8 @@ def api_create_squad(req: SquadRequest):
 
 @folders_router.put("/api/squads/{squad_id}")
 def api_save_squad(squad_id: str, req: SquadFolderSave):
-    return _invoke(squad_architect.save_folder, squad_id, req)
+    """Save a squad. A part whose prompt was changed is first replaced with the user's own copy of it."""
+    return _invoke(logic_blocks.save_squad, squad_id, req)
 
 
 @folders_router.put("/api/squads/{squad_id}/draft")

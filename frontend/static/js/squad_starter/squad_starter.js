@@ -61,7 +61,8 @@ const stepKey = step => `${step.heading}\u0000${step.token || ''}`;
  * hooks: { getDraft, getTools, getModels: () => ({ models, default }), onChange(agentId, fields),
  * onSquadChange({ objective }), onSave(): Promise<{ ok, message }>, onRenameAgent(oldId, newId): '' or
  * why not (renames the agent in the draft and calls renameAgent here), onNewTool(agentId),
- * templatePrompt(agentId): Promise<string>, onClose() }
+ * templatePrompt(agentId): Promise<string>, onClose(), ownWindow: whether it fills a browser window of its own,
+ * hasChanges(): whether the squad has unsaved changes }
  */
 export function createSquadStarter(host, hooks) {
   const prefs = readJson(PREFS_KEY, {
@@ -117,6 +118,10 @@ export function createSquadStarter(host, hooks) {
       <button class="btn btn-sm" type="button" data-ss-act="close">Close</button>
     </footer>`;
   host.append(dialog);
+  if (hooks.ownWindow) {
+    dialog.querySelector('.ss-window').hidden = true;  // the browser window has its own buttons
+    dialog.querySelector('.ss-foot [data-ss-act="close"]').textContent = 'Save and close';
+  }
   const $ = name => dialog.querySelector(`[data-ss="${name}"]`);
   const body = $('body');
   const panel = $('panel');
@@ -150,6 +155,7 @@ export function createSquadStarter(host, hooks) {
   let micro = null;          // { id, target } of the micro agent being shown
   let microDefs = {};        // id -> { id, name, role, focus, yaml, scope, ... } (GET /micro/agents)
   let microTimer = null;
+  const partExamples = new Map();  // part id -> what its code lists and how it works (GET .../parts/{id}/example)
 
   // --- Small helpers -----------------------------------------------------------------------------
   const draft = () => hooks.getDraft();
@@ -601,13 +607,48 @@ export function createSquadStarter(host, hooks) {
     }
   }
 
+  // --- A part shown in the starter: only its prompt can be changed ----------------------------------
+  /** What code does and what the agent chooses, with where a changed prompt goes. */
+  function renderPart() {
+    const agent = agentOf();
+    const example = partExamples.get(agentId);
+    const info = (hooks.getParts?.() || []).find(part => part.id === agentId) || {};
+    const defaultName = `My ${agent.name || agentId}`;
+    panel.innerHTML = `
+      <p class="small text-muted ss-hint">${agent.copiedFrom
+        ? `This is your copy of ${esc(agent.copiedFrom)}. Saving changes the prompt in it, for every squad that uses it.`
+        : `${esc(agent.name || agentId)} comes with Conscientia and stays as it is. Change its prompt on the right and press
+           Save squad: you get your own copy, and it takes this one’s place in this squad.`}</p>
+      ${agent.copiedFrom ? '' : `<div class="ss-field"><label class="small" for="ss-f-copy">Name of your copy</label>
+        <input class="form-input" id="ss-f-copy" data-ss-field="copyName" maxlength="60" value="${esc(agent.copyName || '')}"
+          placeholder="${esc(defaultName)}"></div>`}
+      <section class="ss-side is-code"><h3>Code’s job</h3><p class="small">${esc(info.codeJob || 'Lists the options')}</p>
+        ${example?.steps?.length ? `<ol>${example.steps.map(step => `<li><code>${esc(step.code)}</code>
+          <span class="small text-muted">${esc(step.why)}</span></li>`).join('')}</ol>` : ''}
+        ${example?.options ? `<p class="small text-muted">Example of what the agent gets:</p><pre>${esc(example.options)}</pre>` : ''}
+        ${example?.error ? `<p class="small text-danger">${esc(example.error)}</p>` : ''}</section>
+      <section class="ss-side is-agent"><h3>The agent’s choice</h3><p class="small">${esc(info.modelChoice || 'Picks from the options')}</p>
+        ${example?.reply ? `<p class="small"><span class="text-muted">Its answer to the example:</span> <strong>${esc(example.reply)}</strong></p>` : ''}
+        ${info.guides?.length ? `<p class="small"><span class="text-muted">Skills that guide it:</span> ${info.guides.map(skill => `<code>${esc(skill)}</code>`).join(' ')}</p>` : ''}
+        <p class="small text-muted">Conscientia adds the rule to answer with letters (A, B, C) or to skip with off-topic or unsure, so the
+          prompt only has to say what to choose.</p></section>`;
+    if (!example) loadPartExample(agentId);
+  }
+
+  async function loadPartExample(partId) {
+    partExamples.set(partId, {});  // asked for once
+    partExamples.set(partId, await Api.getPartExample(partId).catch(error => ({ error: error.message })));
+    if (!disposed && dialog.open && agentId === partId && !panel.contains(document.activeElement)) renderPart();
+  }
+
   function renderHead() {
     const d = draft();
     const current = design();
-    dialog.querySelector('.ss-tabs').hidden = Boolean(micro);
+    const part = Boolean(agentOf()?.part);
+    dialog.querySelector('.ss-tabs').hidden = Boolean(micro) || part;
     for (const act of ['load-template', 'add-section', 'output-format', 'tidy']) {
       const button = dialog.querySelector(`[data-ss-act="${act}"]`);
-      if (button) button.disabled = Boolean(micro);
+      if (button) { button.disabled = Boolean(micro); button.hidden = part; }
     }
     if (micro) {
       const name = microDefs[micro.id]?.name || micro.id;
@@ -616,7 +657,7 @@ export function createSquadStarter(host, hooks) {
       $('prompt-title').textContent = `Micro agent YAML · ${name}`;
       return;
     }
-    $('squad').textContent = d ? `${d.name}${current ? ` · ${current.kind === 'lead' ? 'Lead' : 'Sub-agent'}: ${current.name}` : ''}` : '';
+    $('squad').textContent = d ? `${d.name}${current ? ` · ${current.kind === 'lead' ? 'Lead' : part ? 'Part' : 'Sub-agent'}: ${current.name}` : ''}` : '';
     $('prompt-title').textContent = current ? `Prompt · ${current.name}` : 'Prompt';
     dialog.querySelectorAll('[data-ss-tab]').forEach(tab => {
       const selected = tab.dataset.ssTab === ui().tab;
@@ -874,6 +915,7 @@ export function createSquadStarter(host, hooks) {
   function renderPanel() {
     if (micro) { renderMicroPanel(); return; }
     if (!agentOf()) { panel.innerHTML = '<p class="small text-muted">Choose an agent on the left.</p>'; return; }
+    if (agentOf().part) { renderPart(); highlightSection(''); return; }
     if (ui().tab === 'build') renderBuild();
     else { renderSetup(); highlightSection(''); }
   }
@@ -1211,6 +1253,7 @@ export function createSquadStarter(host, hooks) {
   async function syncToolsSection({ opening = false } = {}) {
     const forAgent = agentId;
     const tools = (design()?.tools || []).filter(name => name !== 'call_subagent');
+    if (agentOf()?.part) return;  // its tools are code's job, never part of its prompt
     if (!forAgent || !currentText().trim() || (opening && !tools.length)) return;
     const key = tools.join(',');
     const ticket = ++toolsSeq;
@@ -1409,7 +1452,7 @@ export function createSquadStarter(host, hooks) {
     const agent = agentOf();
     if (!agent) { renderAll(); return; }
     // A new agent with no prompt starts from the Lead or sub-agent template.
-    if (!String(agent.prompt || '').trim()) {
+    if (!agent.part && !String(agent.prompt || '').trim()) {
       try {
         const template = await hooks.templatePrompt(id);
         if (template && id === agentId && !String(agentOf()?.prompt || '').trim()) hooks.onChange(id, { prompt: template });
@@ -1436,6 +1479,7 @@ export function createSquadStarter(host, hooks) {
   dialog.addEventListener('close', onClosed);
   dialog.addEventListener('cancel', event => {
     if (!popover.hidden) { event.preventDefault(); closePopover(); }
+    else if (hooks.ownWindow) event.preventDefault();  // Esc must not leave an empty window
   });
   // The description is one line (the server refuses line breaks in it).
   dialog.addEventListener('keydown', event => {
@@ -1505,7 +1549,16 @@ export function createSquadStarter(host, hooks) {
     }
     const act = data.ssAct;
     if (!act) return;
-    if (act === 'close') dialog.close();
+    if (act === 'close') {
+      flush();
+      if (hooks.ownWindow && hooks.hasChanges?.()) {
+        button.disabled = true;
+        say('Saving…', '', 0);
+        const result = await hooks.onSave().finally(() => { button.disabled = false; });
+        if (!result?.ok) { say(result?.message || 'Not saved.', 'warning', 12000); return; }
+      }
+      dialog.close();
+    }
     if (act === 'maximize') {
       prefs.maximized = !prefs.maximized;
       savePrefs();
@@ -1600,6 +1653,8 @@ export function createSquadStarter(host, hooks) {
       setText(renameTitle(currentText(), previous, target.value));
       if (target.value.trim()) target.dataset.prev = target.value.trim();
       change({ name: target.value });
+    } else if (target.dataset.ssField === 'copyName') {
+      change({ copyName: target.value });
     } else if (target.dataset.ssField === 'description') {
       change({ description: target.value });
     } else if (target.dataset.ssSection) {

@@ -138,6 +138,7 @@ class SquadArchitect:
                 "external": False,
                 "folder": "agents",
                 "part": True,
+                "copied_from": pdef.copied_from,
                 "input_contract": pdef.input_contract.model_dump(),
                 "output_contract": pdef.output_contract.model_dump(),
             }
@@ -746,6 +747,8 @@ class SquadArchitect:
                 # A part is used by id from library/agents/: the squad folder gets no file for it.
                 if agent.tools and set(agent.tools) != set(part_api.read_definition(agent.agent_id).tools):
                     errors.append(f"{label} is a part; its tools are set in its agent.yaml, not in the squad.")
+                if agent.part_prompt is not None and not agent.part_prompt.strip():
+                    errors.append(f"{label}: a part needs a prompt.")
                 continue
             errors.extend(self._skill_problems(label, kind, agent))
             if agent.require_tool_call and kind == "prompt":

@@ -161,11 +161,14 @@ export async function startPage({ page, render, leave = null }) {
   const payload = {};
   if (params.get('squad')) payload.squadId = params.get('squad');
   if (params.get('create') === '1') payload.create = true;
+  // ?squad=<id>&starter=<agent id>: a window of its own with only the Squad Prompt Starter in it. Its address stays as
+  // it is, so a reload opens the same thing.
+  if (payload.squadId && params.get('starter')) payload.starter = params.get('starter');
   if (has(PAGES, requested) && requested !== page) {
     window.location.replace(pageUrl(requested, payload));
     return;
   }
-  if (params.has('squad') || params.has('create')) {
+  if (!payload.starter && (params.has('squad') || params.has('create'))) {
     // The hand-off from the other page opens the view once; a reload starts clean.
     const url = new URL(window.location.href);
     url.searchParams.delete('squad');

@@ -19,6 +19,7 @@ import yaml
 from parts import MODE_ASSEMBLE, interface_parts as part_api
 from squads.logic_squad_folders import squad_manager
 from squads.logic_squads import squad_architect
+from squads.schemas_squads import PipelineDraft, SquadFolderSave
 from tools.interface_tools import tool_registry
 
 _LETTERS = "The agent picks {} by letter, or skips with off-topic or unsure. It never writes a fact itself."
@@ -135,6 +136,14 @@ def look_inside(kind: str, block_id: str) -> dict[str, Any]:
     return {"kind": kind, "id": block_id, "used_by": used_by(kind, block_id), **about}
 
 
+def _set_key(text: str, key: str, value: str) -> str:
+    """An agent.yaml with one of its own keys changed. Its comments and every other line stay."""
+    line = yaml.safe_dump({key: value}, allow_unicode=True, width=10_000).rstrip()
+    # the value may go on over indented lines, with empty lines between them
+    text, replaced = re.subn(rf"^{key}:.*(?:\n(?:[ \t]*\n)*[ \t]+\S.*)*", lambda _: line, text, count=1, flags=re.MULTILINE)
+    return text if replaced else f"{line}\n{text}"
+
+
 def copy_part(part_id: str, name: str) -> dict[str, str]:
     """Copy a part's whole folder, test cases included, under a new name."""
     source, name = _folder(part_id), " ".join(name.split())
@@ -147,10 +156,7 @@ def copy_part(part_id: str, name: str) -> dict[str, str]:
         raise ValueError(f"The name '{name}' is already used.")
     text = (source / "agent.yaml").read_text(encoding="utf-8-sig")
     for key, value in (("id", new_id), ("name", name), ("copied_from", part_id)):
-        line = yaml.safe_dump({key: value}, allow_unicode=True, width=1000).strip()
-        text, replaced = re.subn(rf"^{key}:.*$", lambda _: line, text, count=1, flags=re.MULTILINE)
-        if not replaced:
-            text = f"{line}\n{text}"
+        text = _set_key(text, key, value)
     shutil.copytree(source, target, ignore=_IGNORED)
     (target / "agent.yaml").write_text(text, encoding="utf-8", newline="\n")
     return {"id": new_id, "name": name}
@@ -188,6 +194,82 @@ def save_code(kind: str, block_id: str, file: str, code: str) -> dict[str, Any]:
         path.write_bytes(before)
         shutil.rmtree(folder / "__pycache__", ignore_errors=True)
         raise ValueError(f"Not saved, the part would stop working: {exc}") from exc
+
+
+def _copy_as(part_id: str, name: str) -> dict[str, str]:
+    """A copy under the name the user gave, else under the first free one of "My Web Searcher", "My Web Searcher 2"..."""
+    if name.strip():
+        return copy_part(part_id, name)
+    base = f"My {part_api.read_definition(part_id).name or part_id}"
+    for number in range(1, 100):
+        try:
+            return copy_part(part_id, base if number == 1 else f"{base} {number}")
+        except ValueError as exc:
+            if "already used" not in str(exc):
+                raise
+    raise ValueError(f"There are too many copies named '{base}'. Give this one a name.")
+
+
+def _rename(value: Any, ids: dict[str, str]) -> Any:
+    """A pipeline with other ids for some of its boxes, wherever it mentions them."""
+    if isinstance(value, dict):
+        return {ids.get(key, key): _rename(item, ids) for key, item in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [_rename(item, ids) for item in value]
+    return ids.get(value, value) if isinstance(value, str) else value
+
+
+def _with_copies(draft: SquadFolderSave, pipeline: dict[str, Any], copies: dict[str, dict[str, str]]) -> SquadFolderSave:
+    """The squad with each copy in the place of its original: its box, its arrows and where the Lead's prompt names it."""
+    ids = {old: copy["id"] for old, copy in copies.items()}
+    lead_prompt = draft.lead.prompt or squad_architect.get_agent_prompt(draft.lead.agent_id) or ""
+    for member in draft.members:
+        if member.agent_id in copies:
+            copy = copies[member.agent_id]
+            names = {member.agent_id: copy["id"], part_api.read_definition(member.agent_id).name or member.agent_id: copy["name"]}
+            found = "|".join(re.escape(name) for name in names)
+            lead_prompt = re.sub(rf"(?<![\w-])(?:{found})(?![\w-])", lambda match: names[match.group()], lead_prompt)
+    return draft.model_copy(update={
+        "lead": draft.lead.model_copy(update={"prompt": lead_prompt}),
+        "members": [member.model_copy(update={"agent_id": ids[member.agent_id], "name": copies[member.agent_id]["name"]})
+                    if member.agent_id in ids else member for member in draft.members],
+        "pipeline": PipelineDraft.model_validate(_rename(pipeline, ids)),
+    })
+
+
+def save_squad(squad_id: str, draft: SquadFolderSave) -> dict[str, Any]:
+    """Save a squad. A part's prompt belongs to the part and not to the squad, so a changed one goes into the user's
+    own copy of the part, which takes the original's place in this squad. ``copied_parts`` says which ones were made."""
+    changed = [member for member in draft.members if member.part_prompt is not None and part_api.is_part(member.agent_id)
+               and member.part_prompt.strip() != part_api.read_definition(member.agent_id).objective.strip()]
+    if not changed:
+        return {**squad_architect.save_folder(squad_id, draft), "copied_parts": {}}
+    # everything is checked before a part is copied or changed
+    _, pipeline = squad_architect._plan_folder_save(squad_manager.folder(squad_id), draft)
+    copies: dict[str, dict[str, str]] = {}
+    before: dict[Path, bytes] = {}
+    try:
+        for member in changed:
+            part_id = member.agent_id
+            if not part_api.read_definition(part_id).copied_from:
+                copies[part_id] = _copy_as(part_id, member.copy_name)
+                part_id = copies[part_id]["id"]
+            path = _own_part(part_id) / "agent.yaml"
+            text = path.read_text(encoding="utf-8-sig")
+            if member.agent_id not in copies:
+                before[path] = path.read_bytes()
+            path.write_text(_set_key(text, "objective", member.part_prompt.strip()), encoding="utf-8", newline="\n")
+            part_api.load_part(part_id)
+        if copies:
+            draft = _with_copies(draft, pipeline, copies)
+        saved = squad_architect.save_folder(squad_id, draft)
+    except Exception:
+        for path, content in before.items():
+            path.write_bytes(content)
+        for copy in copies.values():
+            shutil.rmtree(part_api.part_folder(copy["id"]), ignore_errors=True)
+        raise
+    return {**saved, "copied_parts": copies}
 
 
 def delete_block(kind: str, block_id: str) -> dict[str, Any]:

@@ -56,6 +56,7 @@ function agentFromNode(agentId, node, fallbackName) {
     exists: !missing,
     inFolder: Boolean(node?.in_folder),
     programmatic: node?.kind === 'programmatic',
+    ...partFacts(missing ? null : node),
     // Tool-use settings (sub-agents): the reminder added to its message every turn, and whether a
     // reply without a tool call is corrected, retried and then failed.
     remindEveryTurn: !missing && Boolean(node.remind_every_turn),
@@ -64,6 +65,17 @@ function agentFromNode(agentId, node, fallbackName) {
     // Skills ("kind/category/skill"): Conscientia gives the agent run_skill and the exact call of each command.
     skills: missing ? [] : [...(node.skills || [])],
   };
+}
+
+/** What makes an agent a part (library/agents/): its prompt belongs to the part, so the draft also keeps the prompt
+ * it has there. A changed one is saved as the user's own copy of the part. */
+function partFacts(node) {
+  return node?.part ? { part: true, copiedFrom: node.copied_from || '', partPrompt: node.prompt || '' } : {};
+}
+
+/** Whether a part's prompt was changed in this draft. */
+export function partChanged(agent) {
+  return Boolean(agent?.part) && String(agent.prompt || '').trim() !== String(agent.partPrompt || '').trim();
 }
 
 function newAgent(agentId, name) {
@@ -227,6 +239,7 @@ export function draftFromStored(detail, stored) {
       exists: Boolean(node) && !node.missing,
       inFolder: Boolean(node?.in_folder),
       programmatic: node?.kind === 'programmatic' || Boolean(item.programmatic),
+      ...partFacts(node),
     };
     if (!renamed) delete agent.renamedFrom;
     return agent;
@@ -284,6 +297,7 @@ export function idTaken(draft, id, agent = null) {
 /** Why an agent's id cannot be changed here ('' when it can). Saved agents are renamed when the squad is saved. */
 export function idLockReason(draft, agent) {
   if (!agent || agent.programmatic) return 'Programmatic steps keep their id.';
+  if (agent.part) return 'A part keeps its id.';
   if (!agent.exists) return '';
   if (draft.builtin) return 'Built-in squads keep their agent ids.';
   if (!agent.inFolder) return 'Its file is outside this squad’s folder, so it keeps its id.';
@@ -410,8 +424,11 @@ export function addPart(draft, id, meta = {}) {
     ...newAgent(id, meta.name || id),
     description: meta.description || '',
     tools: [...(meta.tools || [])],
+    prompt: meta.objective || '',
     exists: true,
-    inFolder: true,
+    part: true,
+    copiedFrom: meta.copiedFrom || '',
+    partPrompt: meta.objective || '',
   };
   draft.members.push(part);
   draft.removed = (draft.removed || []).filter(removed => removed !== id);
@@ -711,6 +728,7 @@ export function checkDraft(draft) {
       errors.push(`${role}: names and descriptions cannot contain double quotes, backslashes or line breaks.`);
     }
     if (agent.programmatic) continue;
+    if (partChanged(agent) && !String(agent.prompt || '').trim()) errors.push(`${role}: a part needs a prompt.`);
     if (agent === draft.lead && agent.skills?.length) {
       errors.push('Lead: the Lead decides the steps and has no tools, so it cannot run skills; give them to a sub-agent.');
     }
@@ -738,6 +756,31 @@ export function checkDraft(draft) {
     }
   }
   return { errors, warnings };
+}
+
+const AGENT_EDITS = ['name', 'description', 'model', 'tools', 'prompt', 'copyName', 'skills', 'remindEveryTurn', 'toolReminder',
+  'requireToolCall', 'toolSettingsTouched'];
+
+/**
+ * The edits made to a draft's agents and objective, put on the squad as it is saved now. The Squad Prompt Starter's own
+ * window uses it: the boxes and arrows may have been changed in the squad creator while the window was open.
+ * @param before the squad as the window loaded it
+ * @returns the saved squad with the edits, or `draft` itself when its boxes or arrows were changed too
+ */
+export function editsOnSaved(before, draft, saved) {
+  const shape = item => JSON.stringify([allIds(item), item.edges, item.micro, item.limits, renamedFromIds(item)]);
+  if (shape(before) !== shape(draft)) return draft;
+  const find = (squad, id) => [squad.lead, ...squad.members].find(agent => agent?.agent_id === id);
+  for (const agent of [saved.lead, ...saved.members]) {
+    const edited = agent && find(draft, agent.agent_id);
+    const original = agent && find(before, agent.agent_id);
+    if (!edited || !original) continue;
+    for (const key of AGENT_EDITS) {
+      if (JSON.stringify(edited[key]) !== JSON.stringify(original[key])) agent[key] = edited[key];
+    }
+  }
+  if (draft.objective !== before.objective) saved.objective = draft.objective;
+  return saved;
 }
 
 /** The Lead's [SQUAD AGENTS] text: one line per member, mentioning it but never how to call it. */
@@ -792,6 +835,7 @@ export function savePayload(draft) {
     tools: item.programmatic ? [] : [...(item.tools || [])],
     prompt: item.programmatic ? null : (item.exists && !String(item.prompt || '').trim() ? null : item.prompt),
     ...(item.exists && item.renamedFrom && item.renamedFrom !== item.agent_id ? { renamed_from: item.renamedFrom } : {}),
+    ...(partChanged(item) ? { part_prompt: String(item.prompt || '').trim(), copy_name: String(item.copyName || '').trim() } : {}),
     ...toolSettings(item),
     // A sub-agent's squad skills ([] removes them); the Lead and Conscientia steps never have any.
     ...(item.programmatic || item === draft.lead ? {} : { skills: [...(item.skills || [])] }),

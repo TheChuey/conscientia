@@ -105,6 +105,9 @@ class FolderAgentDraft(BaseModel):
         description="The saved id this agent had: its file in this squad's folder is renamed to agent_id "
                     "(every other setting in it is kept) and the old file moves to library/.trash",
     )
+    # A part's prompt lives with the part, so a changed one goes into the user's own copy (logic_blocks.save_squad).
+    part_prompt: Optional[str] = Field(default=None, max_length=4000, description="A part's changed prompt; None when it is unchanged")
+    copy_name: str = Field(default="", max_length=60, description="The name of that copy; empty uses 'My <name of the part>'")
 
 
 class PipelineNodeDraft(BaseModel):

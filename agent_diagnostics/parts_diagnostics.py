@@ -67,6 +67,7 @@ def list_parts() -> list[dict[str, Any]]:
             "reliability_bar": definition.reliability_bar.model_dump(),
             "tools": definition.tools,
             "guides": definition.guides,
+            "objective": definition.objective.strip(),
             "prompt": system_prompt(definition),
             "cases": [case.get("name") for case in _cases(part_id)],
         })

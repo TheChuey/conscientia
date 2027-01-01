@@ -29,7 +29,7 @@ const clamp = (value, max) => Math.max(50, Math.min(max - 30, value))
 /**
  * the drawing of a squad: nodes to move and connect, and arrows to click
  */
-function SquadCanvas({squad, memory, buffered, checks, payload, taskStatus, selected, showLead, onSelect, onOpen, onMove, onConnect, onTryConnect, onDropItem}){
+function SquadCanvas({squad, memory, buffered, checks, payload, taskStatus, selected, showLead, onSelect, onOpen, onMove, onConnect, onTryConnect, onDropItem, onPrompt}){
 
     const area = useRef(null)
     const gesture = useRef(null) // the node being moved or the arrow being drawn
@@ -152,7 +152,7 @@ function SquadCanvas({squad, memory, buffered, checks, payload, taskStatus, sele
         const {takes, does, gives} = guideOf(member)
         const [first] = BOX_BUTTONS[kind]
         const open = (tab, content, className) => (
-            <button key={tab} type="button" onPointerDown={(e) => e.stopPropagation()} onClick={() => onSelect({type: "node", id, tab})} data-open={`${id} ${tab}`}
+            <button key={tab} type="button" onPointerDown={(e) => e.stopPropagation()} onClick={() => tab === "prompt" ? onPrompt(id) : onSelect({type: "node", id, tab})} data-open={`${id} ${tab}`}
                     className={`tw-border-solid tw-border-[1px] tw-border-gray-300 tw-bg-white tw-text-gray-800 tw-rounded tw-cursor-pointer
                                 hover:tw-border-blue-500 ${className}`}>
                 {content}
