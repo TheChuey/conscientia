@@ -19,7 +19,7 @@ import yaml
 from parts import MODE_ASSEMBLE, interface_parts as part_api
 from squads.logic_squad_folders import squad_manager
 from squads.logic_squads import squad_architect
-from squads.schemas_squads import PipelineDraft, SquadFolderSave
+from squads.schemas_squads import PartEdits, PipelineDraft, SquadFolderSave
 from tools.interface_tools import tool_registry
 
 _LETTERS = "The agent picks {} by letter, or skips with off-topic or unsure. It never writes a fact itself."
@@ -136,11 +136,13 @@ def look_inside(kind: str, block_id: str) -> dict[str, Any]:
     return {"kind": kind, "id": block_id, "used_by": used_by(kind, block_id), **about}
 
 
-def _set_key(text: str, key: str, value: str) -> str:
+def _set_key(text: str, key: str, value: str | list[str]) -> str:
     """An agent.yaml with one of its own keys changed. Its comments and every other line stay."""
     line = yaml.safe_dump({key: value}, allow_unicode=True, width=10_000).rstrip()
-    # the value may go on over indented lines, with empty lines between them
-    text, replaced = re.subn(rf"^{key}:.*(?:\n(?:[ \t]*\n)*[ \t]+\S.*)*", lambda _: line, text, count=1, flags=re.MULTILINE)
+    if isinstance(value, str) and len(lines := value.splitlines()) > 1:  # as the user wrote it, easy to read in the file
+        line = "\n".join([f"{key}: |-", *(f"  {part}".rstrip() for part in lines)])
+    # the value may go on over indented lines or list items, with empty lines between them
+    text, replaced = re.subn(rf"^{key}:.*(?:\n(?:[ \t]*\n)*(?:[ \t]+\S|- ).*)*", lambda _: line, text, count=1, flags=re.MULTILINE)
     return text if replaced else f"{line}\n{text}"
 
 
@@ -227,7 +229,8 @@ def _with_copies(draft: SquadFolderSave, pipeline: dict[str, Any], copies: dict[
         if member.agent_id in copies:
             copy = copies[member.agent_id]
             names = {member.agent_id: copy["id"], part_api.read_definition(member.agent_id).name or member.agent_id: copy["name"]}
-            found = "|".join(re.escape(name) for name in names)
+            names.setdefault(copy["name"], copy["name"])  # the prompt may say the new name already
+            found = "|".join(re.escape(name) for name in sorted(names, key=len, reverse=True))
             lead_prompt = re.sub(rf"(?<![\w-])(?:{found})(?![\w-])", lambda match: names[match.group()], lead_prompt)
     return draft.model_copy(update={
         "lead": draft.lead.model_copy(update={"prompt": lead_prompt}),
@@ -237,11 +240,25 @@ def _with_copies(draft: SquadFolderSave, pipeline: dict[str, Any], copies: dict[
     })
 
 
+def _part_changes(part_id: str, edits: PartEdits | None) -> dict[str, str | list[str]]:
+    """The keys of a part's agent.yaml that the user's edits really change."""
+    if edits is None:
+        return {}
+    saved = part_api.read_definition(part_id)
+    new: dict[str, Any] = {"name": " ".join((edits.name or "").split()) or None, "objective": edits.prompt and edits.prompt.strip(),
+                           "description": None if edits.description is None else " ".join(edits.description.split())}
+    if edits.guides is not None:
+        commands = [skill for skill in saved.skills if skill not in saved.guides]  # a command part's first skill is its job
+        new["skills"] = [*commands, *dict.fromkeys(edits.guides)]
+    now = {"name": saved.name, "objective": saved.objective.strip(), "description": saved.description, "skills": saved.skills}
+    return {key: value for key, value in new.items() if value is not None and value != now[key]}
+
+
 def save_squad(squad_id: str, draft: SquadFolderSave) -> dict[str, Any]:
-    """Save a squad. A part's prompt belongs to the part and not to the squad, so a changed one goes into the user's
-    own copy of the part, which takes the original's place in this squad. ``copied_parts`` says which ones were made."""
-    changed = [member for member in draft.members if member.part_prompt is not None and part_api.is_part(member.agent_id)
-               and member.part_prompt.strip() != part_api.read_definition(member.agent_id).objective.strip()]
+    """Save a squad. A part's prompt, name and skills belong to the part and not to the squad, so changed ones go into the
+    user's own copy of the part, which takes the original's place in this squad. ``copied_parts`` says which were made."""
+    changed = {member.agent_id: changes for member in draft.members if part_api.is_part(member.agent_id)
+               and (changes := _part_changes(member.agent_id, member.part_edits))}
     if not changed:
         return {**squad_architect.save_folder(squad_id, draft), "copied_parts": {}}
     # everything is checked before a part is copied or changed
@@ -249,17 +266,19 @@ def save_squad(squad_id: str, draft: SquadFolderSave) -> dict[str, Any]:
     copies: dict[str, dict[str, str]] = {}
     before: dict[Path, bytes] = {}
     try:
-        for member in changed:
-            part_id = member.agent_id
+        for part_id, changes in changed.items():
+            own_id = part_id
             if not part_api.read_definition(part_id).copied_from:
-                copies[part_id] = _copy_as(part_id, member.copy_name)
-                part_id = copies[part_id]["id"]
-            path = _own_part(part_id) / "agent.yaml"
-            text = path.read_text(encoding="utf-8-sig")
-            if member.agent_id not in copies:
+                copies[part_id] = _copy_as(part_id, str(changes.pop("name", "")))
+                own_id = copies[part_id]["id"]
+            path = _own_part(own_id) / "agent.yaml"
+            if part_id not in copies:
                 before[path] = path.read_bytes()
-            path.write_text(_set_key(text, "objective", member.part_prompt.strip()), encoding="utf-8", newline="\n")
-            part_api.load_part(part_id)
+            text = path.read_text(encoding="utf-8-sig")
+            for key, value in changes.items():
+                text = _set_key(text, key, value)
+            path.write_text(text, encoding="utf-8", newline="\n")
+            part_api.guide(part_api.load_part(own_id).definition)  # refuses a skill that can't guide a choice
         if copies:
             draft = _with_copies(draft, pipeline, copies)
         saved = squad_architect.save_folder(squad_id, draft)

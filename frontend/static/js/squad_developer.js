@@ -44,6 +44,9 @@ const PANEL_LIMITS = { left: [160, 0.4], right: [240, 0.6] };
 const CANVAS_MIN = 360;
 const SPLITTER = 12;
 
+// A part's agent only picks letters, so its prompt says what to pick and nothing about tools or the form of the reply.
+const PART_TEMPLATE = ['Role', 'What to choose', 'When to skip'].map(heading => `## ${heading}\n[${heading.toUpperCase()}]`).join('\n\n');
+
 let mounted = null;
 
 function readStarterOnClick() {
@@ -1483,8 +1486,8 @@ export function renderSquadDeveloper(container, payload = null) {
     return `${inspectorHead(isLead ? 'Lead' : 'Sub-agent', agent, isLead)}
       <p class="small text-muted">${agent.exists ? `Saved in ${esc(where)}` : `New: saved to ${esc(where)}`}</p>
       ${agent.part ? `<p class="small text-muted">A Conscientia part. ${agent.copiedFrom
-        ? 'This one is your copy, so a changed prompt is saved in it, for every squad that uses it.'
-        : 'A changed prompt is saved as your own copy, which takes its place in this squad.'}</p>` : ''}
+        ? 'This one is your copy, so your changes are saved in it, for every squad that uses it.'
+        : 'Your changes are saved as your own copy, which takes its place in this squad.'}</p>` : ''}
       ${isLead ? '' : stepField(agent)}
       <label class="small">Name <input class="form-input" data-agent-field="name" data-agent="${tag}" maxlength="100" value="${esc(agent.name)}"></label>
       <label class="small">ID <input class="form-input" data-agent-field="agent_id" data-agent="${tag}" maxlength="64" value="${esc(agent.agent_id)}"
@@ -1494,8 +1497,9 @@ export function renderSquadDeveloper(container, payload = null) {
         value="${esc(agent.description)}" placeholder="${isLead ? 'Coordinates the squad' : 'One line: what this agent does'}"></label>
       <label class="small">Model <select class="form-select" data-agent-field="model" data-agent="${tag}">${models.join('')}</select></label>
       ${isLead ? '<p class="small text-muted">The Lead decides without tools; tools here only matter if it is used in chat.</p>' : ''}
-      ${toolsField(agent)}
-      ${isLead ? '' : skillsField(agent)}
+      ${agent.part ? `<p class="small text-muted">Its tools (${agent.tools.map(esc).join(', ') || 'none'}) are called by code. The Squad Prompt Starter
+        shows code’s job and the skills that guide the agent.</p>` : toolsField(agent)}
+      ${isLead || agent.part ? '' : skillsField(agent)}
       ${microField(agent, isLead)}
       ${isLead ? '' : `<div class="sf-grid">
         ${numberField('Max calls', 'max_calls', agent.max_calls, NODE_RANGES.max_calls, 'default 3', 'data-node-setting')}
@@ -1508,7 +1512,7 @@ export function renderSquadDeveloper(container, payload = null) {
       </div>
       <p class="small sf-in-starter">Being edited in the Prompt Starter window; what you type there appears here.</p>` : `<div class="sf-prompt-head"><strong class="small">Prompt</strong>
         <span class="sf-spacer"></span>
-        ${agent.part ? '' : '<button class="btn btn-sm" type="button" data-act="load-template">Load template</button>'}
+        <button class="btn btn-sm" type="button" data-act="load-template">Load template</button>
         <button class="btn btn-sm" type="button" data-act="open-starter">Open in Prompt Starter</button>
         ${isLead ? '<button class="btn btn-sm" type="button" data-act="refresh-agents" title="Rewrite the Squad Agents section from the current members">Update agent list</button>' : ''}
       </div>`}
@@ -1823,6 +1827,7 @@ export function renderSquadDeveloper(container, payload = null) {
 
   /** The Lead or sub-agent template, filled with the squad's own values (the rest stays as [VARIABLES]). */
   async function templatePrompt(agent, isLead) {
+    if (agent.part) return PART_TEMPLATE;
     state.defaults ||= await Api.getStarterDefaults();
     const template = state.defaults[isLead ? 'lead' : 'lead_subagent']?.prompt;
     if (!template) throw new Error('This server does not offer the Lead templates yet.');
@@ -1915,9 +1920,9 @@ export function renderSquadDeveloper(container, payload = null) {
    */
   function applyAgentFields(agent, isLead, fields) {
     const changed = [];
-    if (agent.part && typeof fields.copyName === 'string' && fields.copyName !== (agent.copyName || '')) {
-      agent.copyName = fields.copyName;
-      changed.push('copyName');
+    if (agent.part && Array.isArray(fields.skills) && !sameList(fields.skills, agent.skills)) {
+      agent.skills = fields.skills;
+      changed.push('skills');
     }
     if (typeof fields.prompt === 'string' && fields.prompt !== agent.prompt) {
       agent.prompt = isLead ? refreshSquadAgents(fields.prompt, state.draft) : fields.prompt;
@@ -2012,6 +2017,7 @@ export function renderSquadDeveloper(container, payload = null) {
       ownWindow: Boolean(ownWindow),
       hasChanges: () => state.dirty,
       getParts: () => state.partDefs,
+      getPartSkills: () => allSkills().filter(skill => (skill.roles || []).includes('part')),
       onRenameAgent: (oldId, newId) => changeAgentId(oldId, newId),
       onAddConscientiaStep: id => addConscientiaStepNow(id),
       onNewTool: id => openToolWizard(id),

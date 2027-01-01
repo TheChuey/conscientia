@@ -177,6 +177,8 @@
 .ss-side ol { margin: .4rem 0; padding-left: 1.2rem; display: grid; gap: .4rem; font-size: .85rem; }
 .ss-side li code, .ss-side li span { display: block; overflow-wrap: anywhere; }
 .ss-side pre { margin: .3rem 0 0; padding: .5rem; max-height: 16rem; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; font-size: .8rem; background: var(--bg-dark); border-radius: 6px; }
+.ss-chip-fixed { padding-right: .55rem; }
+.ss-side ul { margin: .3rem 0; padding-left: 1.1rem; display: grid; gap: .3rem; font-size: .85rem; }
 
 /* The page as the Starter's own browser window: nothing of the page behind it shows */
 body.ss-own-window > * { visibility: hidden; }

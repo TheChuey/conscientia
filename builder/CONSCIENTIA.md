@@ -60,9 +60,11 @@ To run the builder on its own, run `npm install` once in this folder, then `npm 
 - **Code**, **In** and **Out** on a box open its details. The Lead has **Description** and **Steps**.
 - **Prompt** on a box opens it in Conscientia's Squad Prompt Starter, in a window of its own. The drawing is saved first. Saving in
   that window shows the new squad in the drawing. Allow pop-ups if the window doesn't open.
-- A part that comes with Conscientia keeps its prompt. When you change it in the Squad Prompt Starter, the change is saved in your own
-  copy, such as My Web Searcher, which takes the part's place in this squad. Changing your copy again changes it for every squad
-  that uses it.
+- For a part, the Squad Prompt Starter has **Setup**, **Build** and a third tab, **Code's job & choice**, with what code does, an example
+  of what the agent gets, and its answer. In **Setup** you can change the name, role, description and the skills that guide the choice. The
+  tools are only shown, because code calls them and not the agent.
+- A part that comes with Conscientia stays as it is. Your changes are saved in your own copy, such as My Web Searcher, which takes the part's
+  place in this squad. Changing your copy again changes it for every squad that uses it.
 - A box that uses files has a **Folder** in its side panel. Paste a Windows path or choose **Browse**. Left empty, it uses the
   folder set in **Files**. A tool of an agent can have its own folder. A box can't reach anything outside its folder.
 - **Lead's lines** shows the lines from the Lead to every box. Selecting the Lead or a box shows them too.

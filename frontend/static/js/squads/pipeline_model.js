@@ -67,15 +67,25 @@ function agentFromNode(agentId, node, fallbackName) {
   };
 }
 
-/** What makes an agent a part (library/agents/): its prompt belongs to the part, so the draft also keeps the prompt
- * it has there. A changed one is saved as the user's own copy of the part. */
+/** What makes an agent a part (library/agents/): its prompt, name and skills belong to the part, so the draft also keeps
+ * them as they are there. Changed ones are saved in the user's own copy of the part. */
 function partFacts(node) {
-  return node?.part ? { part: true, copiedFrom: node.copied_from || '', partPrompt: node.prompt || '' } : {};
+  return node?.part ? {
+    part: true, copiedFrom: node.copied_from || '',
+    partSaved: { name: node.name || '', description: node.description || '', prompt: node.prompt || '', skills: [...(node.skills || [])] },
+  } : {};
 }
 
-/** Whether a part's prompt was changed in this draft. */
-export function partChanged(agent) {
-  return Boolean(agent?.part) && String(agent.prompt || '').trim() !== String(agent.partPrompt || '').trim();
+/** What was changed in a part in this draft, as the save sends it (null when nothing was). */
+export function partEdits(agent) {
+  if (!agent?.part || !agent.partSaved) return null;
+  const clean = key => String(agent[key] || '').trim();
+  const edits = {};
+  for (const key of ['name', 'description', 'prompt']) {
+    if (clean(key) !== String(agent.partSaved[key] || '').trim()) edits[key] = clean(key);
+  }
+  if (JSON.stringify(agent.skills || []) !== JSON.stringify(agent.partSaved.skills)) edits.guides = [...agent.skills];
+  return Object.keys(edits).length ? edits : null;
 }
 
 function newAgent(agentId, name) {
@@ -241,6 +251,8 @@ export function draftFromStored(detail, stored) {
       programmatic: node?.kind === 'programmatic' || Boolean(item.programmatic),
       ...partFacts(node),
     };
+    // A draft from before parts could be changed here may hold text the Starter added to a part's prompt by itself.
+    if (agent.part && !item.part) Object.assign(agent, { ...agent.partSaved, skills: [...agent.partSaved.skills] });
     if (!renamed) delete agent.renamedFrom;
     return agent;
   };
@@ -428,7 +440,8 @@ export function addPart(draft, id, meta = {}) {
     exists: true,
     part: true,
     copiedFrom: meta.copiedFrom || '',
-    partPrompt: meta.objective || '',
+    skills: [...(meta.guides || [])],
+    partSaved: { name: meta.name || id, description: meta.description || '', prompt: meta.objective || '', skills: [...(meta.guides || [])] },
   };
   draft.members.push(part);
   draft.removed = (draft.removed || []).filter(removed => removed !== id);
@@ -728,7 +741,7 @@ export function checkDraft(draft) {
       errors.push(`${role}: names and descriptions cannot contain double quotes, backslashes or line breaks.`);
     }
     if (agent.programmatic) continue;
-    if (partChanged(agent) && !String(agent.prompt || '').trim()) errors.push(`${role}: a part needs a prompt.`);
+    if (partEdits(agent)?.prompt === '') errors.push(`${role}: a part needs a prompt.`);
     if (agent === draft.lead && agent.skills?.length) {
       errors.push('Lead: the Lead decides the steps and has no tools, so it cannot run skills; give them to a sub-agent.');
     }
@@ -758,7 +771,7 @@ export function checkDraft(draft) {
   return { errors, warnings };
 }
 
-const AGENT_EDITS = ['name', 'description', 'model', 'tools', 'prompt', 'copyName', 'skills', 'remindEveryTurn', 'toolReminder',
+const AGENT_EDITS = ['name', 'description', 'model', 'tools', 'prompt', 'skills', 'remindEveryTurn', 'toolReminder',
   'requireToolCall', 'toolSettingsTouched'];
 
 /**
@@ -835,7 +848,7 @@ export function savePayload(draft) {
     tools: item.programmatic ? [] : [...(item.tools || [])],
     prompt: item.programmatic ? null : (item.exists && !String(item.prompt || '').trim() ? null : item.prompt),
     ...(item.exists && item.renamedFrom && item.renamedFrom !== item.agent_id ? { renamed_from: item.renamedFrom } : {}),
-    ...(partChanged(item) ? { part_prompt: String(item.prompt || '').trim(), copy_name: String(item.copyName || '').trim() } : {}),
+    ...(partEdits(item) ? { part_edits: partEdits(item) } : {}),
     ...toolSettings(item),
     // A sub-agent's squad skills ([] removes them); the Lead and Conscientia steps never have any.
     ...(item.programmatic || item === draft.lead ? {} : { skills: [...(item.skills || [])] }),

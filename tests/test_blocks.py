@@ -14,6 +14,7 @@ from parts import list_parts_ids
 from squads import logic_blocks as blocks
 from squads.logic_squad_folders import squad_manager
 from squads.logic_squads import squad_architect
+from squads.schemas_squads import PartEdits, SquadFolderSave
 from tools import interface_tools  # noqa: F401  (registers the tools)
 
 
@@ -143,8 +144,6 @@ def part_objective(part_id):
 
 def _squad(**web_searcher):
     """A saved squad with Web Searcher in it, and the same squad with that part changed."""
-    from squads.schemas_squads import SquadFolderSave
-
     def draft(**changes):
         return SquadFolderSave.model_validate({
             "name": "Mine", "lead": {"agent_id": "mine-lead", "name": "Mine Lead",
@@ -160,7 +159,7 @@ def _squad(**web_searcher):
 
 def test_a_changed_part_prompt_becomes_the_users_copy_in_the_squad(library):
     original = part_objective("web-searcher")
-    saved = blocks.save_squad("mine", _squad(part_prompt="Choose official sources.\nSkip: shops"))
+    saved = blocks.save_squad("mine", _squad(part_edits={"prompt": "Choose official sources.\nSkip: shops"}))
     assert saved["copied_parts"] == {"web-searcher": {"id": "my-web-searcher", "name": "My Web Searcher"}}
     assert part_objective("web-searcher") == original
     assert part_objective("my-web-searcher") == "Choose official sources.\nSkip: shops"
@@ -175,13 +174,13 @@ def test_a_changed_part_prompt_becomes_the_users_copy_in_the_squad(library):
 
 
 def test_a_copy_is_changed_in_place_and_an_unchanged_part_is_not_copied(library):
-    draft = _squad(part_prompt=part_objective("web-searcher"))
+    draft = _squad(part_edits={"prompt": part_objective("web-searcher")})
     assert blocks.save_squad("mine", draft)["copied_parts"] == {}
-    blocks.save_squad("mine", _squad(part_prompt="First."))
-    again = _squad(part_prompt="Second.")
+    blocks.save_squad("mine", _squad(part_edits={"prompt": "First."}))
+    again = _squad(part_edits={"prompt": "Second."})
     assert blocks.save_squad("mine", again)["copied_parts"]["web-searcher"]["name"] == "My Web Searcher 2"
     again.members[0].agent_id = "my-web-searcher"
-    again.members[0].part_prompt = "Third."
+    again.members[0].part_edits.prompt = "Third."
     again.pipeline.nodes[0].agent = "my-web-searcher"
     again.pipeline.edges = [["START", "my-web-searcher"], ["my-web-searcher", "page-reader"], ["page-reader", "FINISH"]]
     assert blocks.save_squad("mine", again)["copied_parts"] == {}
@@ -189,10 +188,27 @@ def test_a_copy_is_changed_in_place_and_an_unchanged_part_is_not_copied(library)
 
 
 def test_a_squad_that_cannot_be_saved_leaves_no_copy(library, monkeypatch):
-    draft = _squad(part_prompt="Changed.")
+    draft = _squad(part_edits={"prompt": "Changed."})
     monkeypatch.setattr(squad_architect, "save_folder", lambda *_: (_ for _ in ()).throw(ValueError("no")))
     with pytest.raises(ValueError, match="no"):
         blocks.save_squad("mine", draft)
     assert not (library / "agents" / "my-web-searcher").exists()
     with pytest.raises(ValueError, match="needs a prompt"):
-        blocks.save_squad("mine", draft.model_copy(update={"members": [draft.members[0].model_copy(update={"part_prompt": " "}), draft.members[1]]}))
+        blocks.save_squad("mine", draft.model_copy(update={"members": [draft.members[0].model_copy(update={"part_edits": PartEdits(prompt=" ")}), draft.members[1]]}))
+
+
+def test_a_copy_gets_the_name_description_and_skills_too(library):
+    edits = {"name": "Official Web Searcher", "description": "Finds official pages.", "guides": ["choose-passages", "choose-sources"]}
+    saved = blocks.save_squad("mine", _squad(part_edits=edits))
+    copy = logic_parts.read_definition("official-web-searcher")
+    assert (copy.name, copy.description, copy.skills) == (edits["name"], edits["description"], edits["guides"])
+    assert copy.objective.strip() == part_objective("web-searcher") and copy.tools
+    assert "**Official Web Searcher** (`official-web-searcher`)" in saved["nodes"]["mine-lead"]["prompt"]
+
+
+def test_a_skill_that_cannot_guide_a_choice_is_refused_and_a_command_part_keeps_its_commands(library):
+    with pytest.raises(Exception, match="no-such-skill"):
+        blocks.save_squad("mine", _squad(part_edits={"guides": ["no-such-skill"]}))
+    assert not (library / "agents" / "my-web-searcher").exists()
+    command = logic_parts.read_definition("command-runner")
+    assert blocks._part_changes("command-runner", PartEdits(guides=["choose-sources"]))["skills"] == [*command.skills[:1], "choose-sources"]

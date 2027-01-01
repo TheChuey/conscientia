@@ -527,7 +527,7 @@ class SquadArchitect:
                 **node, "model": pdef.model, "prompt": pdef.objective.strip(),
                 "in_folder": part_path.parent.resolve() == folder.resolve(),
                 "remind_every_turn": False, "tool_reminder": "", "require_tool_call": False,
-                "skills": list(pdef.skills),
+                "skills": list(pdef.guides),
                 "required_commands": [],
             }
         kind = agent_library.definition_kind(agent_id)
@@ -747,7 +747,8 @@ class SquadArchitect:
                 # A part is used by id from library/agents/: the squad folder gets no file for it.
                 if agent.tools and set(agent.tools) != set(part_api.read_definition(agent.agent_id).tools):
                     errors.append(f"{label} is a part; its tools are set in its agent.yaml, not in the squad.")
-                if agent.part_prompt is not None and not agent.part_prompt.strip():
+                edits = agent.part_edits
+                if edits and edits.prompt is not None and not edits.prompt.strip():
                     errors.append(f"{label}: a part needs a prompt.")
                 continue
             errors.extend(self._skill_problems(label, kind, agent))
