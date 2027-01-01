@@ -90,6 +90,12 @@ The rules:
 - **`tests/cases.json`** is a list of `{"name", "command", "args"?, "input"?, "output"?, "expect": {"status",
   "output_contains"?, "files"?}}`. **Test** in the Inventory runs the cases in throwaway folders.
 
+## Write a skill that guides a part
+
+The agent in a part only picks options A, B, C, so it runs no command. A skill can still help it choose well. It is one
+`.md` with `roles: [part]`, no `scripts`, and a `## How to choose` section of a few lines, which goes into the agent's
+prompt. See [choose-passages.md](choose-passages.md). List it under `skills:` in the part's `agent.yaml`.
+
 ## Give an agent a skill
 
 List the skill's name under `skills:`:

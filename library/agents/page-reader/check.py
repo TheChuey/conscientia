@@ -15,6 +15,6 @@ def check(accepted, context, opts):
         quote = _norm(pick.get("text"))
         if quote and quote not in evidence:
             problems.append(
-                f"PICK {pick['group_id']} {pick['letter']}: its passage is not in the page's fetched text."
+                f"Option {pick['letter']}: its passage is not in the page's fetched text."
             )
     return problems

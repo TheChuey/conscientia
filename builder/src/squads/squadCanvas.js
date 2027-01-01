@@ -4,6 +4,7 @@ import { dataLabel, guideOf } from "./guide"
 import { DataLine } from "./inOut"
 import { LEVELS } from "./levels"
 import { BOX_BUTTONS, KIND_ICONS, KIND_NAMES, KIND_NOTES, functionIcon } from "./symbols"
+import { PartSides, hasSides } from "./partChoice"
 import { bufferHolding } from "./buffer"
 import { holding } from "./memory"
 import { routeArrows } from "./routes"
@@ -28,7 +29,7 @@ const clamp = (value, max) => Math.max(50, Math.min(max - 30, value))
 /**
  * the drawing of a squad: nodes to move and connect, and arrows to click
  */
-function SquadCanvas({squad, memory, buffered, checks, payload, taskStatus, selected, showLead, onSelect, onOpen, onMove, onConnect, onTryConnect, onDropItem}){
+function SquadCanvas({squad, memory, buffered, checks, payload, taskStatus, selected, showLead, onSelect, onOpen, onMove, onConnect, onTryConnect, onDropItem, onPrompt}){
 
     const area = useRef(null)
     const gesture = useRef(null) // the node being moved or the arrow being drawn
@@ -151,7 +152,7 @@ function SquadCanvas({squad, memory, buffered, checks, payload, taskStatus, sele
         const {takes, does, gives} = guideOf(member)
         const [first] = BOX_BUTTONS[kind]
         const open = (tab, content, className) => (
-            <button key={tab} type="button" onPointerDown={(e) => e.stopPropagation()} onClick={() => onSelect({type: "node", id, tab})} data-open={`${id} ${tab}`}
+            <button key={tab} type="button" onPointerDown={(e) => e.stopPropagation()} onClick={() => tab === "prompt" ? onPrompt(id) : onSelect({type: "node", id, tab})} data-open={`${id} ${tab}`}
                     className={`tw-border-solid tw-border-[1px] tw-border-gray-300 tw-bg-white tw-text-gray-800 tw-rounded tw-cursor-pointer
                                 hover:tw-border-blue-500 ${className}`}>
                 {content}
@@ -168,9 +169,11 @@ function SquadCanvas({squad, memory, buffered, checks, payload, taskStatus, sele
                     <span className="tw-text-[11px] tw-leading-none tw-text-gray-700" data-kind={kind}>
                         {KIND_ICONS[kind]} <b>{KIND_NAMES[kind]}</b>: {KIND_NOTES[kind]}
                     </span>}
-                <span className="tw-text-xs tw-leading-tight tw-h-[30px] tw-line-clamp-2" title={does}>
-                    {STATUS[taskStatus[id]] ? <b>{STATUS[taskStatus[id]]}</b> : kind === "missing" ? KIND_NAMES.missing : does || "Does what its prompt says"}
-                </span>
+                {hasSides(member) && !STATUS[taskStatus[id]] 
+                    ? <PartSides part={member} />
+                    : <span className="tw-text-xs tw-leading-tight tw-h-[30px] tw-line-clamp-2" title={does}>
+                        {STATUS[taskStatus[id]] ? <b>{STATUS[taskStatus[id]]}</b> : kind === "missing" ? KIND_NAMES.missing : does || "Does what its prompt says"}
+                    </span>}
                 {kind !== "missing" && open("in", <DataLine side="In" label={takes.label} />, "tw-px-0.5 tw-py-[1px]")}
                 {kind !== "missing" && open("out", <DataLine side="Out" label={gives.label} />, "tw-px-0.5 tw-py-[1px]")}
             </div>

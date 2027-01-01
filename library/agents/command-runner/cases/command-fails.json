@@ -15,6 +15,6 @@
       "output": "{\"status\": \"ERROR\", \"result\": \"RESULT: FAIL 1 failed\", \"skill\": \"project-tests\", \"command\": \"pytest\"}"
     }
   ],
-  "model_reply": "RUN pytest all",
+  "model_reply": "{\"pick\": [\"A\"], \"skip\": \"\"}",
   "expected_status": "error"
 }

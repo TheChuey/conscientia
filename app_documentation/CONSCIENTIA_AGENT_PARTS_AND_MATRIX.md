@@ -24,16 +24,16 @@ Every part — in Agent Diagnostics, in a squad, and under the Manager — runs 
 `parts.run_part(part, task, context)`:
 
 ```
-prepare (code)  ->  the model answers in its mode's fixed line  ->  check (code)  ->  assemble (code)
+prepare (code)  ->  the agent picks letters or skips  ->  check (code)  ->  assemble (code)
 ```
 
-- **prepare** fetches the one input and builds the closed, capped set of options (about 10).
-- **the model** replies only in the mode's fixed line, or with the named exit `NONE <why>`.
-- **check** accepts the line or names the problem. One cheap retry on a correctable failure.
-- **assemble** builds the deliverable from accepted lines only.
+- **prepare** fetches the one input and builds the closed set of options.
+- **the agent** picks options A, B, C by letter, or skips with `off-topic` or `unsure`. It sees up to 10 at a time.
+- **check** accepts the letters or names the problem. One cheap retry.
+- **assemble** builds the deliverable from the picked options only.
 
-`run_part` ends in one of three statuses: `success`, `nothing_found` (the named exit — a gap, not a
-crash), or `error` (a check never passed, a limit was hit, or prepare/assemble/the model turn raised).
+`run_part` ends in one of three statuses: `success`, `nothing_found` (the agent skipped, or there was nothing to
+choose from), or `error` (a missing input, a failed tool, a refused reply, a crash or a limit).
 
 ### Small limits (enforced)
 
@@ -41,38 +41,18 @@ Each part declares `limits` and `run_part` enforces them: `max_tool_rounds` caps
 make (through `PartContext.tool`), `timeout_s` is a per-task deadline checked between steps, and `retries`
 is the single cheap retry. A slip costs one retry, never a long correction loop.
 
-## The five modes
+## The three modes
 
-`run_part` dispatches on `agent.yaml`'s `mode`. Every mode has a named exit and every mode check returns
-the same result shape, so the runner stays uniform.
+The agent always does the same thing. `agent.yaml`'s `mode` only says what the options are: `pick` (what `prepare`
+found, any number fits), `label` (a fixed set of verdicts, one fits) or `command` (commands, one fits, code runs it).
+See [README_parts.md](../parts/README_parts.md).
 
-| Mode | The model's fixed line | What code checks | Deliverable | Jobs |
-| --- | --- | --- | --- | --- |
-| `pick` | `PICK <group> <letter>` / `SKIP` / `NONE <why>` | the pick is a real prepared option | records with quote/URL/title/page | Find, Read |
-| `label` | `LABEL <name>` / `NONE <why>` | the name is one of the allowed labels | `{label}` | Judge |
-| `list` | one item per line / `NONE <why>` | count within `[min_items, max_items]`; each line keeps the `anchor` if set | `[lines]` | Query/Question writers |
-| `write` | prose / `NONE <why>` | `new_facts` is empty — no link or number absent from the source | `{text}` | Note/Section writers |
-| `command` | `RUN <command> <choice>` / `NONE <why>` | a listed command ran and returned `RESULT: PASS` | `{command, result}` | Build |
-
-After the prune, the shipped parts use only `pick`, `label` (code-reviewer) and `command` (command-runner).
-No agent currently uses `list` or `write`; the engine still supports both for when such an agent returns.
-
-## Checks are two layers: strict evidence, tunable layout
-
-Each mode check runs two layers, which is how Conscientia is *strict on evidence and loose on layout*:
-
-- **Evidence layer — strict, always on, cannot be tuned off.** This stops the model inventing things: a
-  label must be in the allowed set; a `write` must add no link or number the source lacks; a `command`
-  must actually have run and passed; a pick must be a real prepared option. There is no knob that weakens
-  it.
-- **Layout layer — tunable per agent via `tolerance`.** This accepts a correct answer phrased unusually so
-  it is not falsely rejected. Knobs: `case_insensitive`, `normalize_whitespace`, `strip_line_prefixes`,
-  `label_aliases` (synonyms → a canonical label), and `fuzzy_quote` (0–0.15, a bounded quote fuzz). Every
-  knob is capped in code, so loosening layout can never switch off the evidence layer.
+Ollama holds the reply to a JSON schema with only the given letters, and code checks them again. There is nothing to
+tune: the agent can't write a quote, URL, number, label or command itself.
 
 **Fixing a failing diagnostic case (the drift rule).** Invented evidence or a skipped tool call means the
 agent is *too autonomous* — move that work into code or tighten the evidence layer. A correct-but-unusual
-answer that fails means the agent is *too rigid* — widen a `tolerance` knob or give better/smaller options.
+answer that fails means the options are unclear: make them better or smaller, or add a skill that guides the choice.
 Never fix a case by writing a longer prompt, and never widen a knob to accept invented evidence.
 
 ## The agent package
@@ -80,9 +60,8 @@ Never fix a case by writing a longer prompt, and never widen a knob to accept in
 One agent is one folder, `library/agents/<id>/`:
 
 ```
-agent.yaml                 id, name, mode, input/output contracts, options, output_line, exit,
-                           labels / min_items / max_items / anchor (by mode), tools, skills,
-                           limits, tolerance, reliability_bar
+agent.yaml                 id, name, mode, objective, input/output contracts, labels, tools,
+                           skills, limits, reliability_bar
 prepare.py                 prepare(task, context) -> PreparedOptions         # builds the options
 assemble.py                assemble(options, accepted, context) -> deliverable # optional; mode default otherwise
 check.py                   check(accepted, context, options) -> list[str]     # optional extra checks
@@ -92,7 +71,8 @@ README_<id>.md             one job, input, output, tools, the model's one choice
 ```
 
 The readme is named **`README_<id>.md`** (e.g. `README_page-reader.md`), matching the repo's
-`README_<component>.md` convention. `agent.yaml` is a part only if it declares both `options` and `exit`.
+`README_<component>.md` convention. `agent.yaml` is a part only if it declares both `objective` and
+`input_contract`.
 `assemble.py` is optional: when the file is absent the part uses the mode default.
 
 ## Contracts

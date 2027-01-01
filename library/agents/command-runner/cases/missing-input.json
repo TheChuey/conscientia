@@ -9,6 +9,6 @@
     ]
   },
   "tool_results": [],
-  "model_reply": "NONE only one command",
+  "model_reply": "{\"pick\": [], \"skip\": \"off-topic\"}",
   "expected_status": "nothing_found"
 }

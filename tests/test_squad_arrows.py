@@ -115,7 +115,7 @@ def test_a_run_records_what_went_over_each_arrow(monkeypatch):
     blank = {"assessment": "", "expected_output": "", "note": ""}
     monkeypatch.setattr(lo.LeadPattern, "_decide", lambda self, state: {**blank, **next(decisions)})
     monkeypatch.setattr(lo.LeadPattern, "_consolidate", lambda self, state: "The timeout is 99 seconds.")
-    monkeypatch.setattr(lo, "serialized_ollama_chat", lambda **kwargs: {"message": {"content": "PICK 1 a"}})
+    monkeypatch.setattr(lo, "serialized_ollama_chat", lambda **kwargs: {"message": {"content": '{"pick": ["A"], "skip": ""}'}})
     tools = {"map_files": '{"type": "folder", "children": [{"type": "file", "path": "settings.txt"}]}',
              "read_file": '{"content": "The timeout is 30 seconds."}'}
     monkeypatch.setattr(lo.tool_catalog, "get_tools", lambda names: [lambda **args: tools[names[0]]])
@@ -134,8 +134,8 @@ def test_a_run_records_what_went_over_each_arrow(monkeypatch):
     assert (first["from"], first["to"]) == ("START", "file-finder")
     assert (second["from"], second["to"], second["data_from"]) == ("file-finder", "file-reader", "file-finder")
     assert first["records"][0]["file_path"] == second["inputs"][0]["file_path"] == "settings.txt"
-    assert [call["tool"] for call in second["calls"]] == ["read_file"]
-    assert second["replies"][0]["raw"] == "PICK 1 a"
+    assert [(call["tool"], call["error"]) for call in second["calls"]] == [("read_file", "")]
+    assert second["replies"][0]["raw"] == '{"pick": ["A"], "skip": ""}'
     assert second["unbacked"] == [] and second["task_unbacked"] == ["45"]   # the Lead made up the 45
     assert payload["final_unbacked"] == ["99"]
 
@@ -143,11 +143,11 @@ def test_a_run_records_what_went_over_each_arrow(monkeypatch):
 def test_every_listed_part_shows_the_prompt_its_model_gets():
     from agent_diagnostics.parts_diagnostics import list_parts
     for part in list_parts():
-        assert "Reply with these lines" in part["prompt"], part["id"]
+        assert "Reply with JSON" in part["prompt"], part["id"]
 
 
 def test_pdf_reader_works_on_the_web_addresses_it_gets(monkeypatch):
-    """One address is a PDF and one is not: the PDF's passages come through, the other gives nothing."""
+    """One address is a PDF and one is not: the PDF's passages come through, the other is a failed call."""
     decisions = iter([
         {"action": "delegate", "agent": "web-searcher", "task": "Find the measles report", "outcome": "none"},
         {"action": "delegate", "agent": "pdf-reader", "task": "How many measles cases?", "outcome": "none"},
@@ -157,7 +157,7 @@ def test_pdf_reader_works_on_the_web_addresses_it_gets(monkeypatch):
     monkeypatch.setattr(lo.LeadPattern, "_decide", lambda self, state: {**blank, **next(decisions)})
     monkeypatch.setattr(lo.LeadPattern, "_consolidate", lambda self, state: "There were 1300 cases.")
     monkeypatch.setattr(lo, "serialized_ollama_chat", lambda **kwargs: {"message": {
-        "content": "PICK 1 a" if "1,300" in str(kwargs["messages"]) else "PICK 1 a\nPICK 2 a"}})
+        "content": '{"pick": ["A", "B"], "skip": ""}' if "B) " in str(kwargs["messages"]) else '{"pick": ["A"], "skip": ""}'}})
 
     def run_tool(name, args):
         if name != "find_in_pdf":
@@ -179,3 +179,19 @@ def test_pdf_reader_works_on_the_web_addresses_it_gets(monkeypatch):
 
     assert [item["pdf_url"] for item in second["inputs"]] == ["https://who.int/report.pdf", "https://who.int/news"]
     assert "1,300 cases" in json.dumps(second["records"])
+    assert [call["error"] for call in second["calls"]] == ["", "Not a PDF."]
+    assert [reply["status"] for reply in second["replies"]] == ["success", "error"]
+
+
+def test_the_last_calls_of_a_part_come_from_its_newest_ended_run(monkeypatch):
+    from orchestration import logic_runs
+    runs = [{"run_id": "r4", "status": "running"}, {"run_id": "r3", "status": "success"},
+            {"run_id": "r2", "status": "error"}, {"run_id": "r1", "status": "success"}]
+    call = {"tool": "find_in_page", "args": "{}", "result": "{}", "error": "timeout"}
+    results = {run: {"result_payload": {"exchanges": [{"task_id": run, "to": "page-reader", "calls": [call], "inputs": []}]}}
+               for run in ("r4", "r2", "r1")}
+    monkeypatch.setattr(logic_runs.squad_runs, "list", lambda: runs)
+    monkeypatch.setattr(logic_runs.run_results, "get", lambda run_id: results.get(run_id))
+    assert logic_runs.squad_runs.last_calls("page-reader") == {
+        "run_id": "r2", "status": "error", "exchanges": [{"task_id": "r2", "calls": [call]}]}
+    assert logic_runs.squad_runs.last_calls("pdf-reader") is None

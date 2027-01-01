@@ -26,7 +26,7 @@ import { openMicroMaker } from './micro/micro_maker.js';
 import { microColor } from './micro/micro_colors.js';
 import {
   CANVAS, DEFAULT_MODEL_LABEL, FINISH, LIMIT_RANGES, NODE_RANGES, START, addEdge, addLead, addMember, allIds,
-  CONSCIENTIA_STEPS, addConscientiaStep, addPart, attachMicro, attachPair, autoLayout, detachMicro, microProblem, microRows, checkDraft, connectProblem, curveControl, draftFromDetail, draftFromStored,
+  CONSCIENTIA_STEPS, addConscientiaStep, addPart, attachMicro, attachPair, autoLayout, detachMicro, microProblem, microRows, checkDraft, connectProblem, curveControl, draftFromDetail, draftFromStored, dropLeadQuestions, editsOnSaved,
   edgeShape, executionOrder, fillTemplate, idLockReason, idTaken, insertIntoEdge, isConnected, layoutOrder, nearestEdge,
   pipelineDepths, placeInOrder,
   refreshSquadAgents, removeAgent, removeEdge, renameAgent, safeLabel, safeLabelEdit, savePayload, squadAgentsText,
@@ -43,6 +43,9 @@ const PANEL_SIZES_KEY = 'conscientia.squadBuilder.panels';
 const PANEL_LIMITS = { left: [160, 0.4], right: [240, 0.6] };
 const CANVAS_MIN = 360;
 const SPLITTER = 12;
+
+// A part's agent only picks letters, so its prompt says what to pick and nothing about tools or the form of the reply.
+const PART_TEMPLATE = ['Role', 'What to choose', 'When to skip'].map(heading => `## ${heading}\n[${heading.toUpperCase()}]`).join('\n\n');
 
 let mounted = null;
 
@@ -99,6 +102,9 @@ export function renderSquadDeveloper(container, payload = null) {
   let draftSaveFailed = false;
   let saveError = null;  // the last "Save squad" failure, shown in the checks panel until the next edit or save
   let disposed = false;
+  // The agent to open when this page is only the Squad Prompt Starter's own window ('' on the normal page).
+  let ownWindow = payload?.starter || '';
+  document.body.classList.toggle('ss-own-window', Boolean(ownWindow));
 
   container.innerHTML = `
     <div class="sq-page sf-page">
@@ -257,7 +263,8 @@ export function renderSquadDeveloper(container, payload = null) {
         const data = await Api.getParts();
         state.partDefs = (data.parts || []).map(part => ({
           id: part.id, name: part.name || part.id, mode: part.mode,
-          tools: part.tools || [], description: part.description || '',
+          tools: part.tools || [], description: part.description || '', objective: part.objective || '', copiedFrom: part.copied_from || '',
+          codeJob: part.code_job, modelChoice: part.model_choice, guides: part.guides || [],
         })).sort((a, b) => a.name.localeCompare(b.name));
       } catch {
         state.partDefs = [];
@@ -538,7 +545,7 @@ export function renderSquadDeveloper(container, payload = null) {
   function syncAgentList() {
     const lead = state.draft.lead;
     if (!lead) return;
-    lead.prompt = refreshSquadAgents(lead.prompt, state.draft);
+    lead.prompt = dropLeadQuestions(refreshSquadAgents(lead.prompt, state.draft), allIds(state.draft));
     const area = inspector.querySelector('[data-agent-field="prompt"][data-agent="lead"]');
     if (area) area.value = lead.prompt;
   }
@@ -550,7 +557,7 @@ export function renderSquadDeveloper(container, payload = null) {
     squadStarter?.flush();
     const pending = Boolean(draftTimer || draftInFlight);
     if (draftTimer) saveDraftNow({ keepalive: true });
-    if (state.dirty && (pending || draftSaveFailed)) { event.preventDefault(); event.returnValue = ''; }
+    if (state.dirty && (ownWindow || pending || draftSaveFailed)) { event.preventDefault(); event.returnValue = ''; }
   }
   window.addEventListener('beforeunload', onBeforeUnload);
   // The page is going away (reload or close): its Prompt Starter window would be left dead, so close it.
@@ -1221,6 +1228,28 @@ export function renderSquadDeveloper(container, payload = null) {
   }
 
   // --- Inspector --------------------------------------------------------------------------------
+  /** This page is the Squad Prompt Starter's own window: open it on its agent, and on another one when the squad
+   * creator asks for it. A squad that can't be edited shows the whole page instead. */
+  function openOwnWindow() {
+    if (!ownWindow || disposed) return;
+    const found = state.draft && editable() && agentById(ownWindow);
+    if (!found || found.agent.programmatic) {
+      document.body.classList.remove('ss-own-window');
+      ownWindow = '';
+      if (state.draft) say('That agent can’t be edited in the Squad Prompt Starter.', 'warning');
+      return;
+    }
+    document.title = `Squad Prompt Starter · ${state.draft.name}`;
+    openSquadStarter(ownWindow);
+    window.addEventListener('message', event => {
+      if (event.source !== window.opener || event.data?.type !== 'conscientia-show-agent') return;
+      if (disposed) return;
+      const agentId = String(event.data.agentId || '');
+      if (agentById(agentId)) openSquadStarter(agentId);
+      else window.location.search = new URLSearchParams({ squad: state.draft.id, starter: agentId });  // a box added since
+    });
+  }
+
   function agentById(id) {
     const draft = state.draft;
     if (!draft) return null;
@@ -1441,7 +1470,7 @@ export function renderSquadDeveloper(container, payload = null) {
           <button class="btn btn-sm" type="button" data-act="view-code" title="Show the Python Conscientia runs for this step (read-only)">View Python code</button></div>
         ${stepField(agent)}`;
     }
-    const where = `library/squads/${state.draft.id}/${agentFile(agent, isLead)}`;
+    const where = agent.part ? `library/agents/${agent.agent_id}` : `library/squads/${state.draft.id}/${agentFile(agent, isLead)}`;
     const locked = idLockReason(state.draft, agent);
     const renameNote = agent.renamedFrom
       ? `<p class="small text-muted sf-id-note">Renamed from <code>${esc(agent.renamedFrom)}</code>: when you save, its file becomes
@@ -1456,6 +1485,9 @@ export function renderSquadDeveloper(container, payload = null) {
     const tag = isLead ? 'lead' : 'member';
     return `${inspectorHead(isLead ? 'Lead' : 'Sub-agent', agent, isLead)}
       <p class="small text-muted">${agent.exists ? `Saved in ${esc(where)}` : `New: saved to ${esc(where)}`}</p>
+      ${agent.part ? `<p class="small text-muted">A Conscientia part. ${agent.copiedFrom
+        ? 'This one is your copy, so your changes are saved in it, for every squad that uses it.'
+        : 'Your changes are saved as your own copy, which takes its place in this squad.'}</p>` : ''}
       ${isLead ? '' : stepField(agent)}
       <label class="small">Name <input class="form-input" data-agent-field="name" data-agent="${tag}" maxlength="100" value="${esc(agent.name)}"></label>
       <label class="small">ID <input class="form-input" data-agent-field="agent_id" data-agent="${tag}" maxlength="64" value="${esc(agent.agent_id)}"
@@ -1464,9 +1496,9 @@ export function renderSquadDeveloper(container, payload = null) {
       <label class="small">Description <input class="form-input" data-agent-field="description" data-agent="${tag}" maxlength="500"
         value="${esc(agent.description)}" placeholder="${isLead ? 'Coordinates the squad' : 'One line: what this agent does'}"></label>
       <label class="small">Model <select class="form-select" data-agent-field="model" data-agent="${tag}">${models.join('')}</select></label>
-      ${isLead ? '<p class="small text-muted">The Lead decides without tools; tools here only matter if it is used in chat.</p>' : ''}
-      ${toolsField(agent)}
-      ${isLead ? '' : skillsField(agent)}
+      ${agent.part ? `<p class="small text-muted">Its tools (${agent.tools.map(esc).join(', ') || 'none'}) are called by code. The Squad Prompt Starter
+        shows code’s job and the skills that guide the agent.</p>` : isLead ? '' : toolsField(agent)}
+      ${isLead || agent.part ? '' : skillsField(agent)}
       ${microField(agent, isLead)}
       ${isLead ? '' : `<div class="sf-grid">
         ${numberField('Max calls', 'max_calls', agent.max_calls, NODE_RANGES.max_calls, 'default 3', 'data-node-setting')}
@@ -1794,6 +1826,7 @@ export function renderSquadDeveloper(container, payload = null) {
 
   /** The Lead or sub-agent template, filled with the squad's own values (the rest stays as [VARIABLES]). */
   async function templatePrompt(agent, isLead) {
+    if (agent.part) return PART_TEMPLATE;
     state.defaults ||= await Api.getStarterDefaults();
     const template = state.defaults[isLead ? 'lead' : 'lead_subagent']?.prompt;
     if (!template) throw new Error('This server does not offer the Lead templates yet.');
@@ -1886,6 +1919,10 @@ export function renderSquadDeveloper(container, payload = null) {
    */
   function applyAgentFields(agent, isLead, fields) {
     const changed = [];
+    if (agent.part && Array.isArray(fields.skills) && !sameList(fields.skills, agent.skills)) {
+      agent.skills = fields.skills;
+      changed.push('skills');
+    }
     if (typeof fields.prompt === 'string' && fields.prompt !== agent.prompt) {
       agent.prompt = isLead ? refreshSquadAgents(fields.prompt, state.draft) : fields.prompt;
       changed.push('prompt');
@@ -1976,6 +2013,10 @@ export function renderSquadDeveloper(container, payload = null) {
         markDirty();
       },
       onSave: saveFromStarter,
+      ownWindow: Boolean(ownWindow),
+      hasChanges: () => state.dirty,
+      getParts: () => state.partDefs,
+      getPartSkills: () => allSkills().filter(skill => (skill.roles || []).includes('part')),
       onRenameAgent: (oldId, newId) => changeAgentId(oldId, newId),
       onAddConscientiaStep: id => addConscientiaStepNow(id),
       onNewTool: id => openToolWizard(id),
@@ -1985,6 +2026,7 @@ export function renderSquadDeveloper(container, payload = null) {
         return templatePrompt(found.agent, found.isLead);
       },
       onClose: () => {
+        if (ownWindow) window.close();
         if (disposed || !state.draft) return;
         renderCanvas();
         renderInspector();
@@ -2021,7 +2063,7 @@ export function renderSquadDeveloper(container, payload = null) {
       };
     }
     const ok = await save();
-    return { ok, message: ok ? 'Saved.' : statusLine.textContent };
+    return { ok, message: statusLine.textContent };
   }
 
   // --- View Python code: what a Conscientia step runs, read-only, one tab per file -----------------------
@@ -2226,10 +2268,11 @@ export function renderSquadDeveloper(container, payload = null) {
     say('Added a new Lead. Use "Load template" to start its prompt.');
   }
 
-  function savedMessage(files) {
+  function savedMessage(files, copies) {
     const trashed = files.filter(file => file.trash).map(file => file.file);
     const kept = files.filter(file => file.kept).map(file => `${file.file} (${file.kept})`);
     return ['Saved. The Lead, its sub-agents and the pipeline are in the squad folder.',
+      ...Object.entries(copies).map(([partId, copy]) => `${partId} is unchanged. Your copy, ${copy.name}, took its place in this squad.`),
       trashed.length ? `Moved to library/.trash: ${trashed.join(', ')}.` : '',
       kept.length ? `Kept: ${kept.join('; ')}.` : ''].filter(Boolean).join(' ');
   }
@@ -2248,7 +2291,14 @@ export function renderSquadDeveloper(container, payload = null) {
     draftTimer = null;
     if (draftInFlight) await draftInFlight;
     try {
-      const detail = await Api.saveSquadFolder(draft.id, savePayload(draft));
+      let toSave = draft;
+      let partsChanged = false;
+      if (ownWindow) {
+        // the squad creator may have saved other boxes and arrows since this window opened
+        toSave = editsOnSaved(draftFromDetail(state.detail), draft, draftFromDetail(await Api.getSquadFolder(draft.id)));
+        if (toSave.lead) toSave.lead.prompt = refreshSquadAgents(toSave.lead.prompt, toSave);
+      }
+      const detail = await Api.saveSquadFolder(draft.id, savePayload(toSave));
       if (disposed) return false;
       saveError = null;
       Object.assign(state, { detail, draft: draftFromDetail(detail), dirty: false, busy: false, restored: null });
@@ -2256,8 +2306,14 @@ export function renderSquadDeveloper(container, payload = null) {
       state.selection = keep?.type === 'node' && agentById(keep.id) ? keep : null;
       await loadFolders();
       renderAll();
+      for (const [partId, copy] of Object.entries(detail.copied_parts || {})) {
+        squadStarter?.renameAgent(partId, copy.id);
+        if (!state.partDefs.some(part => part.id === copy.id)) partsChanged = true;
+      }
       squadStarter?.refresh();
-      say(savedMessage(detail.removed_files || []), 'success');
+      say(savedMessage(detail.removed_files || [], detail.copied_parts || {}), 'success');
+      if (partsChanged) { state.partDefs = []; loadPartDefs(); }
+      if (ownWindow) window.opener?.postMessage({ type: 'conscientia-squad-saved', squadId: draft.id }, '*');
       return true;
     } catch (error) {
       state.busy = false;
@@ -2440,7 +2496,7 @@ export function renderSquadDeveloper(container, payload = null) {
   ]).then(() => {
     if (disposed) return;
     if (payload?.create) { newForm.classList.remove('hidden'); newForm.querySelector('[name="name"]').focus(); }
-    else if (payload?.squadId) selectFolder(payload.squadId);
+    else if (payload?.squadId) selectFolder(payload.squadId).then(openOwnWindow);
   }).catch(error => say(`Could not load squad folders: ${error.message}`, 'danger'));
 }
 

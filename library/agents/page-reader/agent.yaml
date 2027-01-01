@@ -1,25 +1,30 @@
 id: page-reader
 name: Page Reader
 description: Read one web page and return the passages that answer one question.
+code_job: "Lists the page's passages"
+model_choice: "Which hold the answer?"
+code_steps:
+  - code: "words = important_words(question)"
+    why: "Drop small words such as \"the\" and \"what\", and keep the ones that matter."
+  - code: "page = find_in_page(url, words)"
+    why: "Open the page and find the passages that contain those words."
+  - code: "if page failed: error"
+    why: "A failed tool is reported as an error, never as \"nothing found\"."
+  - code: "options = [A, B, C, ...]"
+    why: "Give each one a letter. The agent sees only this list, up to 10 at a time."
 version: 1
 kind: agent
-objective: |
-  You read one web page to find what it says about one question. Code has already fetched the page and
-  split it into a numbered group of lettered passages. Choose only the passages that answer the question.
-  If none of them do, say so with the NONE line.
+objective: "Choose the passages of this web page that answer the question."
 input_contract:
   kind: url
   description: One web page URL and one question.
 output_contract:
   kind: passages
   description: Exact passages from the page, each carried with its URL and title.
-options: the lettered passages under group 1 (the page)
-output_line: "PICK 1 <letter>   (one line per answering passage)   or   SKIP 1 <why>"
-exit: "NONE <why>   when no passage on the page answers the question"
 tools:
   - find_in_page
   - scrape_urls
-skills: []
+skills: [choose-passages]
 limits:
   model: ""
   max_tool_rounds: 4

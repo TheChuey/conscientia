@@ -233,6 +233,13 @@ const SQUAD_PREPROMPTS = {
   'RESPONSIBILITIES': 'Write the Responsibilities section: 3-6 concrete duties this agent is responsible for. '
     + 'Give each duty its own ### sub-heading followed by one plain sentence.',
 };
+// A part's agent only picks lettered options, so its template has these sections (PART_TEMPLATE in squad_developer.js).
+const PART_PREPROMPTS = {
+  'ROLE': 'Write the Role section: one or two plain sentences that say what this agent judges, and for whom.',
+  'WHAT TO CHOOSE': 'Write the What to choose section: 2-4 short bullets that say what makes an option worth picking, in words that '
+    + 'can be checked by reading the option.',
+  'WHEN TO SKIP': 'Write the When to skip section: 2-3 short bullets that say which options to leave out, and when none of them fits.',
+};
 const SQUAD_LEAD_PREPROMPTS = {
   'RESPONSIBILITIES': 'Write the Responsibilities section for a squad Lead: 3-6 duties for coordinating the agents below '
     + 'toward the objective. Give each duty its own ### sub-heading followed by one plain sentence. '
@@ -258,6 +265,7 @@ export function defaultPreprompt(step, kind, choices = {}) {
     const lead = SQUAD_LEAD_PREPROMPTS[step.name] || LEAD_VARIABLE_PREPROMPTS[step.name];
     if (lead) return lead;
   }
+  if (kind === 'part' && PART_PREPROMPTS[step.name]) return PART_PREPROMPTS[step.name];
   return SQUAD_PREPROMPTS[step.name] || STARTER_VARIABLE_PREPROMPTS[step.name]
     || `Write the ${step.heading} section of this agent prompt.`;
 }
@@ -304,7 +312,9 @@ function setupLines(ctx) {
   if (agent.description) lines.push(`- Description: ${agent.description}`);
   if (ctx.squad?.objective) lines.push(`- Squad objective: ${ctx.squad.objective}`);
   // The Lead decides without tools, so its prompt never hears about them.
-  if (ctx.kind !== 'lead') {
+  if (ctx.part) {
+    lines.push(`- Code gives it: a lettered list (A, B, C). ${ctx.part.codeJob || ''}`, `- It decides: ${ctx.part.modelChoice || 'which options fit'}`);
+  } else if (ctx.kind !== 'lead') {
     const tools = agent.tools || [];
     lines.push(tools.length
       ? `- Tools:\n${tools.map(tool => `  - ${tool.name}${tool.description ? `: ${String(tool.description).split('\n')[0]}` : ''}`).join('\n')}`
@@ -346,6 +356,9 @@ function toolRules(step, ctx) {
     + 'End with a step that says what the reply must contain: the full result itself.');
   return rules;
 }
+
+const PART_RULES = ['The agent only picks options from the lettered list that code gives it, or skips. Never tell it to search, open '
+  + 'pages, call tools, write text or explain itself, and never describe the form of its reply: Conscientia adds that.'];
 
 /** The Lead's rules: it only delegates or finishes, in the pipeline's order. */
 function leadRules(ctx) {
@@ -396,7 +409,7 @@ export function sectionPrompt(prompt, step, ctx) {
   rules.push(lead
     ? 'Never mention tools, function calls, JSON or how agents are invoked: Conscientia starts the agents.'
     : 'Never describe calling or delegating to other agents: Conscientia coordinates the squad.');
-  rules.push(...(lead ? leadRules(ctx) : toolRules(step, ctx)));
+  rules.push(...(lead ? leadRules(ctx) : ctx.part ? PART_RULES : toolRules(step, ctx)));
   rules.push(FORMAT_RULE);
   let text = String(ctx.preprompt || '').trim();
   if (ctx.addition?.trim()) text += `\n\n${ctx.addition.trim()}`;
@@ -676,7 +689,7 @@ export function squadDesignMarkdown(draft) {
     lines.push('_This squad has no Lead yet._', '');
   } else {
     lines.push(field('Agent name', lead.name), field('Role', lead.role), field('Description', lead.description),
-      field('Responsibilities', lead.responsibilities), field('Tools', lead.tools.join(', ') || 'none'), '');
+      field('Responsibilities', lead.responsibilities), '');
   }
   lines.push('## 2. Subagents — Connected Directly to the Lead', '');
   const subagents = rosterOrder(draft).filter(item => item.kind === 'subagent');

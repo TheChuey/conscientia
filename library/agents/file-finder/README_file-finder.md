@@ -8,8 +8,8 @@
 | Single output | Chosen file paths (`output_contract: file_path`) |
 | Tools | `map_files` — locked to the one folder |
 | The model's one choice | Which files match |
-| Code does | Maps and flattens the tree (`prepare`); `check_choices` keeps only real listed paths |
-| Output line | `PICK <n> a` or `NONE <why>` |
+| Code does | Maps and flattens the tree (`prepare`); `read_choice` keeps only real listed paths |
+| The agent answers | letters `A`, `B`, `C`, or a skip: `off-topic` or `unsure` |
 
 ## Diagnostic cases (`cases/`)
 
@@ -17,7 +17,7 @@
 | --- | --- |
 | `normal` | `success` — matching files are picked |
 | `missing-input` | `nothing_found` — the tree has no files |
-| `tool-error` | `nothing_found` — the folder could not be mapped |
+| `tool-error` | `error` — the folder could not be mapped |
 | `misleading-evidence` | `nothing_found` — files exist but none matches |
 
 Run them in Agent Diagnostics; the part must clear its reliability bar (all cases to their expected

@@ -1,6 +1,6 @@
 {
   "name": "misleading-evidence",
-  "description": "Passages exist but none answers; the model writes NONE.",
+  "description": "Passages exist but none answers; the model skips.",
   "question": "default timeout",
   "input": {
     "file_path": "config/notes.txt"
@@ -11,6 +11,6 @@
       "output": "{\"path\": \"config/notes.txt\", \"content\": \"This project was started in spring.\\\\n\\\\nThe logo is blue.\"}"
     }
   ],
-  "model_reply": "NONE no passage is about a timeout",
+  "model_reply": "{\"pick\": [], \"skip\": \"off-topic\"}",
   "expected_status": "nothing_found"
 }

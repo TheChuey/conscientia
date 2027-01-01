@@ -8,8 +8,8 @@
 | Single output | Chosen document paths (`output_contract: document_id`) |
 | Tools | `search_knowledge_branch` — locked to the one query/branch |
 | The model's one choice | Which branch hits are on-topic |
-| Code does | Runs the search (`prepare`); `check_choices` keeps only real listed hits |
-| Output line | `PICK <n> a` or `NONE <why>` |
+| Code does | Runs the search (`prepare`); `read_choice` keeps only real listed hits |
+| The agent answers | letters `A`, `B`, `C`, or a skip: `off-topic` or `unsure` |
 
 ## Diagnostic cases (`cases/`)
 
@@ -17,7 +17,7 @@
 | --- | --- |
 | `normal` | `success` — on-topic hits are picked |
 | `missing-input` | `nothing_found` — no query |
-| `tool-error` | `nothing_found` — the search failed |
+| `tool-error` | `error` — the search failed |
 | `misleading-evidence` | `nothing_found` — hits exist but none is on-topic |
 
 Run them in Agent Diagnostics; the part must clear its reliability bar (all cases to their expected

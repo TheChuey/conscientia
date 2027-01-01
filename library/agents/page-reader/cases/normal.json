@@ -1,6 +1,6 @@
 {
   "name": "normal",
-  "description": "A page with passages that answer the question. The model should PICK them (success).",
+  "description": "A page with passages that answer the question. The model should pick them (success).",
   "question": "What is the incubation period of measles?",
   "input": {
     "url": "https://www.who.int/measles"
@@ -12,5 +12,5 @@
     }
   ],
   "expected_status": "success",
-  "model_reply": "PICK 1 a"
+  "model_reply": "{\"pick\": [\"A\"], \"skip\": \"\"}"
 }

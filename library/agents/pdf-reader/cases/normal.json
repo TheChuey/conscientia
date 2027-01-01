@@ -11,6 +11,6 @@
       "output": "{\"url\": \"https://example.org/measles.pdf\", \"title\": \"Measles factsheet\", \"pages\": 4, \"terms\": [\"incubation\", \"period\"], \"found\": [{\"page\": 2, \"at\": 100, \"text\": \"The incubation period of measles is about ten to fourteen days.\", \"matched\": [\"incubation\", \"period\"]}]}"
     }
   ],
-  "model_reply": "PICK 1 a",
+  "model_reply": "{\"pick\": [\"A\"], \"skip\": \"\"}",
   "expected_status": "success"
 }

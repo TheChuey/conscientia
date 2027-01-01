@@ -16,12 +16,8 @@ def _load(raw):
 def prepare(task, context) -> PreparedOptions:
     """Read the one file, run deterministic checks (code decides the findings), and show them. The model
     only gives the verdict label over what code found; assemble attaches the code-computed issues."""
-    path = str(task.input.get("file_path") or task.input.get("path") or "").strip()
-    if not path:
-        return PreparedOptions()
+    path = task.need("file_path", "path")
     data = _load(context.tool("read_file", path=path))
-    if not isinstance(data, dict) or data.get("error"):
-        return PreparedOptions()
     code = str(data.get("content") or "")
     issues = []
     try:

@@ -12,34 +12,31 @@ import re
 
 from parts import PreparedOptions, options
 
-_STOP = {
+# Small words that are on almost every page, so searching for them finds nothing useful. These are not the agent's
+# options: code drops them from the question before it searches.
+WORDS_TO_IGNORE = {
     "the", "a", "an", "of", "to", "in", "on", "for", "and", "or", "what", "is", "are", "was", "were",
     "does", "do", "did", "how", "why", "when", "where", "which", "this", "that", "its", "it", "by",
     "with", "as", "at", "be", "from", "about",
 }
 
 
-def _keywords(question: str) -> str:
+def important_words(question: str) -> str:
+    """The words of the question that are worth searching for."""
     words = re.findall(r"[A-Za-z0-9]+", question.lower())
-    kept = [word for word in words if word not in _STOP and len(word) > 2]
+    kept = [word for word in words if word not in WORDS_TO_IGNORE and len(word) > 2]
     return ", ".join(dict.fromkeys(kept)) or question.strip()
 
 
 def prepare(task, context) -> PreparedOptions:
-    url = str(task.input.get("url") or "").strip()
-    if not url:
-        return PreparedOptions()
-    raw = context.tool("find_in_page", url=url, terms=_keywords(task.question))
+    url = task.need("url")
+    raw = context.tool("find_in_page", url=url, terms=important_words(task.question))
     try:
         data = json.loads(raw) if raw else {}
     except (ValueError, TypeError):
         data = {}
-    if not isinstance(data, dict) or data.get("error"):
-        return PreparedOptions()
     title = str(data.get("title") or "")
     passages = [str(p.get("text")) for p in (data.get("passages") or [])
                 if isinstance(p, dict) and p.get("text")]
-    if not passages:
-        return PreparedOptions()
     return options([{"id": "1", "title": title, "url": url, "passages": passages}],
                    max_groups=1, cap_chars=12_000)

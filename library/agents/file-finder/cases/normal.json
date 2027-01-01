@@ -11,6 +11,6 @@
       "output": "{\"name\": \"docs\", \"path\": \"docs\", \"type\": \"directory\", \"children\": [{\"name\": \"leave-policy.md\", \"path\": \"docs/leave-policy.md\", \"type\": \"file\"}, {\"name\": \"readme.md\", \"path\": \"docs/readme.md\", \"type\": \"file\"}]}"
     }
   ],
-  "model_reply": "PICK 1 a",
+  "model_reply": "{\"pick\": [\"A\"], \"skip\": \"\"}",
   "expected_status": "success"
 }

@@ -1,11 +1,5 @@
-"""The Lead's part-to-part chaining: every mode's deliverable must normalise into records the next
-part can read as items. Regression for 'only research-lite (all pick) worked' — list/write/label
-parts returned shapes the chainer dropped or crashed on.
-
-``_part_records`` reads only ``pdef.output_contract.kind`` and ``_part_items`` only
-``pdef.input_contract.kind``; the mode affects neither. So the list/write/passages cases use a synthetic
-``PartDefinition`` with the right contracts (the list/write agents that once exercised them were pruned
-from the inventory), while the surviving-consumer cases still load a real part package.
+"""The Lead's part-to-part chaining: whatever a part's assemble.py delivers must become records the next part
+can read as items. Some cases use a made-up ``PartDefinition``, which only needs the right contracts.
 """
 
 from __future__ import annotations
@@ -21,25 +15,25 @@ def _result(status, deliverable):
     return PartResult(part_id="x", status=status, deliverable=deliverable)
 
 
-def _def(in_kind="text", out_kind="text", mode="pick"):
+def _def(in_kind="text", out_kind="text"):
     """A minimal in-memory part definition carrying just the contracts the chainer reads."""
     return PartDefinition(
-        id="synthetic", objective="x", mode=mode,
+        id="synthetic", objective="x",
         input_contract=Contract(kind=in_kind), output_contract=Contract(kind=out_kind),
-        options="x", output_line="LINE <x>", exit="NONE <why>", limits=Limits(),
+        limits=Limits(),
     )
 
 
 # --- _part_records: deliverable -> chainable records -------------------------------------------
 
-def test_list_mode_strings_become_records_tagged_with_the_output_kind():
-    pdef = _def(out_kind="query", mode="list")  # list mode delivers bare strings
+def test_strings_become_records_tagged_with_the_output_kind():
+    pdef = _def(out_kind="query")  # a part's own assemble.py may deliver bare strings
     records = LeadPattern._part_records(pdef, _result("success", ["q one", "q two"]))
     assert records == [{"query": "q one", "text": "q one"}, {"query": "q two", "text": "q two"}]
 
 
-def test_write_mode_dict_is_tagged_with_kind_and_text():
-    pdef = _def(out_kind="note", mode="write")  # write mode delivers one dict
+def test_a_dict_is_tagged_with_kind_and_text():
+    pdef = _def(out_kind="note")
     records = LeadPattern._part_records(pdef, _result("success", {"text": "a grounded note"}))
     assert records == [{"text": "a grounded note", "note": "a grounded note"}]
 
@@ -51,7 +45,7 @@ def test_pick_mode_list_of_dicts_is_unchanged():
 
 
 def test_nothing_found_yields_no_records():
-    pdef = _def(out_kind="query", mode="list")
+    pdef = _def(out_kind="query")
     assert LeadPattern._part_records(pdef, _result("nothing_found", None)) == []
 
 

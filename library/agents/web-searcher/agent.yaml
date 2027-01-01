@@ -1,24 +1,29 @@
 id: web-searcher
 name: Web Searcher
 description: Search the web for one query and choose which result URLs are worth reading.
+code_job: "Lists the search results"
+model_choice: "Which are worth reading?"
+code_steps:
+  - code: "results = internet_Search_URL_finder(query, max=8)"
+    why: "Search the web and take up to 8 results."
+  - code: "if results failed: error"
+    why: "A failed tool is reported as an error, never as \"nothing found\"."
+  - code: "for result in results: keep url, title, source"
+    why: "The address stays with code. The agent only reads the title and the source."
+  - code: "options = [A, B, C, ...]"
+    why: "Give each one a letter. The agent sees only this list, up to 10 at a time."
 version: 1
 kind: agent
-objective: |
-  You searched the web for one query. Code has listed the results as numbered groups, each with its title
-  and source. Choose the results that are on-topic and likely to answer the query. If none look useful,
-  say so with the NONE line.
+objective: "Choose the search results that are likely to answer the question."
 input_contract:
   kind: query
   description: One search query.
 output_contract:
   kind: url
   description: The chosen result URLs, each with its title.
-options: the numbered results (one lettered line each, letter a)
-output_line: "PICK <n> a   (one line per useful result)   or   SKIP <n> <why>"
-exit: "NONE <why>   when none of the results is useful"
 tools:
   - internet_Search_URL_finder
-skills: []
+skills: [choose-sources]
 limits:
   model: ""
   max_tool_rounds: 2

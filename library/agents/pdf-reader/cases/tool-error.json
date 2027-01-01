@@ -11,6 +11,6 @@
       "output": "{\"title\": \"\", \"pages\": 0, \"terms\": [\"incubation\"], \"found\": [], \"error\": \"The PDF could not be reached.\"}"
     }
   ],
-  "model_reply": "PICK 1 a",
-  "expected_status": "nothing_found"
+  "model_reply": "{\"pick\": [\"A\"], \"skip\": \"\"}",
+  "expected_status": "error"
 }

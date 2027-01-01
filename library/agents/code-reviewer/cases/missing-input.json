@@ -4,6 +4,6 @@
   "question": "review this file",
   "input": {},
   "tool_results": [],
-  "model_reply": "NONE no file",
-  "expected_status": "nothing_found"
+  "model_reply": "{\"pick\": [], \"skip\": \"off-topic\"}",
+  "expected_status": "error"
 }

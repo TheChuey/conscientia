@@ -1,23 +1,29 @@
 id: link-collector
 name: Link Collector
 description: List the links on one web page and choose which fit the question.
+code_job: "Lists the page's links"
+model_choice: "Which fit the task?"
+code_steps:
+  - code: "words = important_words(question)"
+    why: "Drop small words such as \"the\" and \"what\", and keep the ones that matter."
+  - code: "links = page_links(url, words)"
+    why: "List the links on the page that contain those words."
+  - code: "if links failed: error"
+    why: "A failed tool is reported as an error, never as \"nothing found\"."
+  - code: "options = [A, B, C, ...]"
+    why: "Give each one a letter. The agent sees only this list, up to 10 at a time."
 version: 1
 kind: agent
 mode: pick
-objective: |
-  Code has listed the links on one web page, each as its own numbered group. Choose the links whose
-  text shows they fit the question. If none do, say so with the NONE line.
+objective: "Choose the links that fit the question."
 input_contract:
   kind: url
   description: One web page URL and one question.
 output_contract:
   kind: url
   description: The chosen links, each with its URL and text.
-options: the numbered links (one lettered line each, letter a)
-output_line: "PICK <n> a   (one line per fitting link)   or   SKIP <n> <why>"
-exit: "NONE <why>   when no link on the page fits"
 tools:
   - page_links
-skills: []
+skills: [choose-sources]
 limits: {model: "", max_tool_rounds: 2, retries: 1, timeout_s: 300}
 reliability_bar: {repeats: 5, pass_rate: 1.0, require_expected_status: true}

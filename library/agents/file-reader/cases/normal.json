@@ -11,6 +11,6 @@
       "output": "{\"path\": \"config/settings.txt\", \"content\": \"The default timeout is thirty seconds.\\\\n\\\\nRetries are disabled by default.\"}"
     }
   ],
-  "model_reply": "PICK 1 a",
+  "model_reply": "{\"pick\": [\"A\"], \"skip\": \"\"}",
   "expected_status": "success"
 }

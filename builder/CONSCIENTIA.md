@@ -50,17 +50,31 @@ To run the builder on its own, run `npm install` once in this folder, then `npm 
 - **Delete squad** moves the open squad's folder to `library/.trash`. To get it back, move the folder to `library/squads` and take
   the date off its name. `code-squad` and `rag-squad` come with Conscientia and can't be deleted.
 - Drag parts, steps and agents onto the drawing. Drop a tool on an agent. Drag from the dot on a box to another box to connect them.
-- Every box says if it is a part (code and a prompt), a step (code, no prompt) or an agent (your own prompt), and what it does, with **In** for what goes in and **Out** for what comes out. Click a box to see an
+- Every box says if it is a part (code lists the options, an agent picks), a step (code, no prompt) or an agent (your own prompt), and what it does, with **In** for what goes in and **Out** for what comes out. Click a box to see an
   example of both, where the data comes from and goes to, and which other boxes would fit.
+- A part shows two lines with its symbol, code + agent: what its **code** lists and what its **agent** decides. Its **Prompt** tab and
+  **Look inside** explain the code line by line as simplified Python (`code_steps`), and show an example of the choices code gives the agent, the prompt it chooses with and an example answer. The example
+  comes from the part's saved `normal` test, so it needs no model. The two lines are `code_job` and `model_choice` in `agent.yaml`.
 - While you drag from a dot, each box is marked ✓ (fits), ! (runs, but check it) or ✕ (doesn't fit). Hold the arrow over a box to
   read why.
-- **Prompt** or **Code**, **In** and **Out** on a box open its details. The Lead has **Description** and **Steps**.
+- **Code**, **In** and **Out** on a box open its details. The Lead has **Description** and **Steps**.
+- **Prompt** on a box opens it in Conscientia's Squad Prompt Starter, in a window of its own. The drawing is saved first. Saving in
+  that window shows the new squad in the drawing. Allow pop-ups if the window doesn't open.
+- For a part, the Squad Prompt Starter has **Setup**, **Build** and a third tab, **Code's job & choice**, with what code does, an example
+  of what the agent gets, and its answer. In **Setup** you can change the name, role, description and the skills that guide the choice. The
+  tools are only shown, because code calls them and not the agent.
+- **Question from the Lead** in a part's **Setup** is what the Lead asks it. It is the same text as in the Lead's prompt (under "Questions for
+  the parts", or the part's own step when the Lead has **Steps**), so changing one changes the other. The Lead's **Setup** lists them all.
+- A part that comes with Conscientia stays as it is. Your changes are saved in your own copy, such as My Web Searcher, which takes the part's
+  place in this squad. Changing your copy again changes it for every squad that uses it.
 - A box that uses files has a **Folder** in its side panel. Paste a Windows path or choose **Browse**. Left empty, it uses the
   folder set in **Files**. A tool of an agent can have its own folder. A box can't reach anything outside its folder.
 - **Lead's lines** shows the lines from the Lead to every box. Selecting the Lead or a box shows them too.
 - The magnifier on a part, step or tool, or **Look inside** in its side panel, opens a large window with its stages in order,
   which ones are code and which one asks the model, the file behind each stage, and what uses it. The code and what the model is
   told show at once. **Code** and **Model** hide them or show them again. Press Escape or choose **Close** to go back.
+  Under a part's tools, **Calls log** lists each Python function it called in the run on the screen, or else in its last ended
+  run: if it worked, why it failed, what it was given and what it returned.
 - Parts that come with Conscientia can't be changed. **Make a copy** makes one that can: change a file and choose **Save**. A change
   that would stop the part from loading is refused, and the tests saved with the part run after each save.
 - A copy is a folder in `library/agents`. **Delete** moves it to `library/.trash`. It is refused while something uses the copy.

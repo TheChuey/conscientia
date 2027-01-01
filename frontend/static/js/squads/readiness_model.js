@@ -206,7 +206,7 @@ export function agentReadiness(draft, agentId, options = {}) {
   const names = new Set(toolNames);
   const isLead = draft.lead?.agent_id === agentId;
   const agent = isLead ? draft.lead : draft.members.find(member => member.agent_id === agentId);
-  if (!agent || agent.programmatic || CONSCIENTIA_STEPS[agentId]) return [];
+  if (!agent || agent.programmatic || agent.part || CONSCIENTIA_STEPS[agentId]) return [];
   const issues = isLead ? leadIssues(draft, agent, names) : memberIssues(agent, names);
   // Skills the library does not have for sub-agents (options.skillIds: the names in library/skills whose
   // roles list subagent).

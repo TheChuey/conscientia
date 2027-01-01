@@ -13,7 +13,7 @@ from parts import PartContext, PartTask, list_parts_ids, load_part, read_definit
 from parts.logic_parts import AGENTS_ROOT
 
 PART_IDS = list_parts_ids()
-MODES = {"pick", "label", "list", "write", "command"}
+MODES = {"pick", "label", "command"}
 
 
 def _case_paths(part_id):
@@ -50,7 +50,7 @@ def test_every_case_reaches_its_expected_status(part_id, case_path):
     part = load_part(part_id)
     recorded = {entry["tool"]: entry["output"] for entry in case.get("tool_results", [])}
     reply = str(case.get("model_reply", ""))
-    ctx = PartContext(ask=lambda system, user: reply,
+    ctx = PartContext(ask=lambda *_: reply,
                       run_tool=lambda name, args: recorded.get(name, ""))
     result = run_part(part, PartTask(question=str(case.get("question") or ""),
                                      input=dict(case.get("input") or {})), ctx)
@@ -62,4 +62,5 @@ def test_every_case_reaches_its_expected_status(part_id, case_path):
 def test_each_part_has_a_success_and_a_nothing_found_case(part_id):
     statuses = {json.loads(p.read_text(encoding="utf-8")).get("expected_status") for p in _case_paths(part_id)}
     assert "success" in statuses, f"{part_id} has no success case"
-    assert "nothing_found" in statuses, f"{part_id} has no nothing_found case"
+    # a file that can be read always gets a verdict
+    assert part_id == "code-reviewer" or "nothing_found" in statuses, f"{part_id} has no nothing_found case"

@@ -127,6 +127,9 @@ class SquadArchitect:
                 "kind": "subagent",  # a part is run as a background member, through parts.run_part
                 "name": str(pdef.name or agent_id),
                 "description": str(pdef.description),
+                "code_job": pdef.code_job,
+                "model_choice": pdef.model_choice,
+                "guides": pdef.guides,
                 "mode": "agent",
                 "tools": list(pdef.tools),
                 "allowed_subagents": [],
@@ -135,6 +138,7 @@ class SquadArchitect:
                 "external": False,
                 "folder": "agents",
                 "part": True,
+                "copied_from": pdef.copied_from,
                 "input_contract": pdef.input_contract.model_dump(),
                 "output_contract": pdef.output_contract.model_dump(),
             }
@@ -523,7 +527,7 @@ class SquadArchitect:
                 **node, "model": pdef.model, "prompt": pdef.objective.strip(),
                 "in_folder": part_path.parent.resolve() == folder.resolve(),
                 "remind_every_turn": False, "tool_reminder": "", "require_tool_call": False,
-                "skills": list(pdef.skills),
+                "skills": list(pdef.guides),
                 "required_commands": [],
             }
         kind = agent_library.definition_kind(agent_id)
@@ -573,6 +577,9 @@ class SquadArchitect:
         folder = squad_manager.folder(squad_id)
         if squad_id == CODE_SQUAD_ID:
             raise ValueError("code-squad runs its own plan/build/test/fix pipeline and cannot be redefined here.")
+        if squad_id not in squad_manager.builtin_ids():
+            # A Lead only chooses who runs next. The built-in squads' leads are chat agents too, and keep their tools.
+            draft = draft.model_copy(update={"lead": draft.lead.model_copy(update={"tools": []})})
         plan, pipeline = self._plan_folder_save(folder, draft)
         member_ids = [member.agent_id for member in draft.members]
         removed = self._removed_agents(squad_id, {draft.lead.agent_id, *member_ids})
@@ -743,6 +750,9 @@ class SquadArchitect:
                 # A part is used by id from library/agents/: the squad folder gets no file for it.
                 if agent.tools and set(agent.tools) != set(part_api.read_definition(agent.agent_id).tools):
                     errors.append(f"{label} is a part; its tools are set in its agent.yaml, not in the squad.")
+                edits = agent.part_edits
+                if edits and edits.prompt is not None and not edits.prompt.strip():
+                    errors.append(f"{label}: a part needs a prompt.")
                 continue
             errors.extend(self._skill_problems(label, kind, agent))
             if agent.require_tool_call and kind == "prompt":

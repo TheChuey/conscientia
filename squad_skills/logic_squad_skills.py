@@ -139,7 +139,11 @@ def load_skill(md_path: Path, root: Path | None = None) -> Skill:
     unknown = sorted(set(data) - set(FIELDS))
     if unknown:
         skill.problems.append(f"Unknown frontmatter fields: {', '.join(unknown)} (allowed: {', '.join(FIELDS)}).")
-    missing = [name for name in REQUIRED if data.get(name) in (None, "", [])] if not problem else []
+    parts = sections(body)
+    skill.to_choose = parts.get("how to choose", "")
+    advice = bool(skill.to_choose) and not data.get("scripts")  # it has no command, so it needs no folder either
+    missing = [name for name in REQUIRED if data.get(name) in (None, "", []) and not (advice and name == "scripts")] \
+        if not problem else []
     if missing:
         skill.problems.append(f"Missing frontmatter fields: {', '.join(missing)}.")
     if not ID_RE.match(ident):
@@ -171,9 +175,8 @@ def load_skill(md_path: Path, root: Path | None = None) -> Skill:
         skill.problems.append(f"works_in must be one of {', '.join(WORKS_IN)}, not {works_in!r}.")
     else:
         skill.works_in = works_in
-    parts = sections(body)
     skill.how, skill.for_agent = parts.get("how it works", ""), parts.get("how to run", "")
-    if not section:
+    if not section or advice:
         return skill
     folder = root / SCRIPTS_FOLDER / section / ident
     skill.folder = str(folder)

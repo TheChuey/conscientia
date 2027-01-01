@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react"
+import { useCallback, useEffect, useRef, useState } from "react"
 
 import { DeleteOutlined, ZoomInOutlined } from "@ant-design/icons"
 import { Button, Checkbox, Input, Modal, Tabs, Tooltip, message } from "antd"
@@ -10,6 +10,7 @@ import BufferPanel, { useBuffers } from "./buffer"
 import { FINISH, START, MAX_BUFFERS, MAX_MODULES, allEdges, besideBox, bufferPlace, checksOf, freePlace, fromDetail, fromPart, fromStep, isBuffer, isModule, leaveBuffers, leaveGroup, memoryUse, modulePlace, newAgent, newBuffer, newModule, newSquad, nodeName, slug, toCheck, toSave, unlink } from "./model"
 import KnowledgePanel, { BranchSelect, KnowledgeWarning, useKnowledge } from "./knowledge"
 import LeadPanel from "./leadPanel"
+import { PartSides, hasSides } from "./partChoice"
 import LookInside from "./lookInside"
 import MemoryPanel, { useMemory } from "./memory"
 import NodePanel, { Field } from "./nodePanel"
@@ -24,10 +25,12 @@ const memberFrom = (type, item) => type === "part" ? fromPart(item) : fromStep(i
 
 const worst = (checks) => ["break", "check", "ok"].map(level => checks.find(check => check.level === level)).find(Boolean)
 
+const CONSCIENTIA_ORIGIN = new URL(CONSCIENTIA_URL).origin
+
 const EMPTY_CATALOG = {parts: [], steps: [], tools: []}
 
 
-function PaletteItem({item, name, icon, hint, data, description, used, onAdd, onLook}){
+function PaletteItem({item, name, icon, hint, data, sides, description, used, onAdd, onLook}){
     return (
         <div className="tw-relative">
             <Tooltip title={description} placement="right" mouseEnterDelay={0.5}>
@@ -37,6 +40,7 @@ function PaletteItem({item, name, icon, hint, data, description, used, onAdd, on
                                     tw-text-[15px] tw-text-black ${used ? "tw-opacity-40" : "tw-cursor-grab hover:tw-border-blue-500"}`}>
                     <span className={`tw-block tw-break-words ${onLook ? "tw-pr-6" : ""}`}><span className="tw-mr-2">{icon}</span>{name}</span>
                     {hint && <span className="tw-text-[13px] tw-leading-snug tw-text-gray-700 tw-line-clamp-3" data-hint>{hint}</span>}
+                    {sides && <span className="tw-block tw-mt-1"><PartSides part={sides} wrap /></span>}
                     {data && 
                         <span className="tw-flex tw-flex-col tw-gap-0.5 tw-mt-1 tw-text-gray-700">
                             <DataLine side="In" label={data.takes.label} wrap />
@@ -97,6 +101,8 @@ function SquadDesigner({squadId, squads, onSaved, onDeleted, onDirtyChange, onSq
     const [version, setVersion] = useState(0) // counts the changes to parts and tools
     const [notify, notices] = message.useMessage()
     const [modal, dialogs] = Modal.useModal()
+    const starter = useRef(null) // the window of the Squad Prompt Starter: {window, squadId}
+    const starterSaved = useRef(null)
 
     const stored = squads.find(({id}) => id === squadId)
     const fixed = stored?.dedicated_pipeline // its steps are part of Conscientia's code
@@ -399,9 +405,10 @@ function SquadDesigner({squadId, squads, onSaved, onDeleted, onDirtyChange, onSq
     const palette = (type, items) => items.map((item) => {
         const {id, name, description, copied_from} = item
         const guide = type !== "tool" && guideOf(memberFrom(type, item))
+        const part = type === "part" && fromPart(item)
         return (
         <PaletteItem key={id || name} item={{type, id: id || name}} name={name} description={description} icon={functionIcon(type, copied_from || id)} 
-                        hint={copied_from ? `Your copy of ${copied_from}` : guide ? guide.does : description} data={guide}
+                        hint={copied_from ? `Your copy of ${copied_from}` : guide ? guide.does : description} data={guide} sides={part && hasSides(part) && part}
                         used={Boolean(squad?.members[id])} onAdd={() => addItem({type, id: id || name})} 
                         onLook={() => setLooking({kind: type, id: id || name})} />
         )
@@ -459,6 +466,62 @@ function SquadDesigner({squadId, squads, onSaved, onDeleted, onDirtyChange, onSq
         }
     }
 
+    /**
+     * opens a box in Conscientia's Squad Prompt Starter, in a window of its own. The window works on the saved squad, so 
+     * the changes here are saved first.
+     */
+    const openPrompt = async (id) => {
+        setSelected({type: "node", id, tab: "prompt"})
+        if (fixed) return // it can't be edited, the details show its prompt
+        if (dirty && check.problems.length > 0) 
+            return notify.info(`The Squad Prompt Starter needs a saved squad. ${check.problems[0]}`)
+        if (dirty && !(await save())) return
+        const open = starter.current
+        if (open && !open.window.closed && open.squadId === squad.id) {
+            open.window.postMessage({type: "conscientia-show-agent", agentId: id}, CONSCIENTIA_ORIGIN)
+            return open.window.focus()
+        }
+        const url = `${CONSCIENTIA_URL}/squad-developer?squad=${encodeURIComponent(squad.id)}&starter=${encodeURIComponent(id)}`
+        const width = Math.min(1400, window.screen.availWidth - 80), height = Math.min(900, window.screen.availHeight - 80)
+        const opened = window.open(url, "squad-prompt-starter", `popup,width=${width},height=${height},left=40,top=40`)
+        if (!opened) return notify.warning("The browser blocked the window. Allow pop-ups for this page and press Prompt again.")
+        starter.current = {window: opened, squadId: squad.id}
+        opened.focus()
+    }
+
+    const loadSaved = async (id) => {
+        try {
+            const detail = await request(`/squads/${id}`)
+            setSquad(now => now?.id === id ? fromDetail(id, detail) : now)
+            setDirty(false)
+            setSelected(null)
+            setVersion(now => now + 1) // a changed part is a new copy
+            await onSaved(id)
+        } catch (err) {
+            setError(err.message)
+        }
+    }
+
+    // the Squad Prompt Starter's window saved the squad
+    starterSaved.current = (id) => {
+        if (squad?.id !== id) return
+        if (!dirty) return loadSaved(id)
+        modal.confirm({
+            title: "The Squad Prompt Starter saved this squad",
+            content: "Your drawing has changes that are not saved. Show the saved squad and lose them, or keep your drawing? Saving your drawing later replaces the new prompts.",
+            okText: "Show the saved squad", cancelText: "Keep my drawing",
+            onOk: () => loadSaved(id)
+        })
+    }
+    useEffect(() => {
+        const receive = ({origin, source, data}) => {
+            if (origin === CONSCIENTIA_ORIGIN && source === starter.current?.window && data?.type === "conscientia-squad-saved")
+                starterSaved.current(data.squadId)
+        }
+        window.addEventListener("message", receive)
+        return () => window.removeEventListener("message", receive)
+    }, [])
+
     const openTab = (tab) => setSelected({...selected, tab})
 
     const settings = () => {
@@ -509,7 +572,7 @@ function SquadDesigner({squadId, squads, onSaved, onDeleted, onDirtyChange, onSq
             {dialogs}
             {dialog && <NameDialog dialog={dialog} onClose={() => setDialog(null)} />}
             {looking && 
-                <LookInside block={looking} member={items.find(({kind, id}) => kind === looking.kind && id === looking.id)} prompt={catalog.parts.find(({id}) => id === looking.id)?.prompt} onOpen={setLooking} onClose={() => setLooking(null)} onChanged={() => setVersion(count => count + 1)}
+                <LookInside block={looking} member={items.find(({kind, id}) => kind === looking.kind && id === looking.id)} prompt={catalog.parts.find(({id}) => id === looking.id)?.prompt} payload={payload} onOpen={setLooking} onClose={() => setLooking(null)} onChanged={() => setVersion(count => count + 1)}
                             onDrawing={looking.id in (squad?.members || {}) || Object.values(squad?.members || {}).some(({tools}) => tools.includes(looking.id))} />}
 
             <div className="pane tw-w-[calc(260px/var(--pane-zoom))] tw-shrink-0 tw-p-3 tw-bg-primaryBg tw-flex tw-flex-col tw-gap-2 tw-overflow-y-auto tw-box-border">
@@ -561,7 +624,7 @@ function SquadDesigner({squadId, squads, onSaved, onDeleted, onDirtyChange, onSq
 
                 {squad 
                     ? <SquadCanvas squad={squad} memory={memory} buffered={buffered} checks={check.arrows} payload={payload} taskStatus={squadRun.taskStatus} selected={selected} showLead={showLead}
-                                    onSelect={setSelected} onOpen={() => setLarge("details")} onConnect={connect} onTryConnect={tryConnect} onDropItem={addItem}
+                                    onSelect={setSelected} onOpen={() => setLarge("details")} onConnect={connect} onTryConnect={tryConnect} onDropItem={addItem} onPrompt={openPrompt}
                                     onMove={(id, position) => change(({layout}) => ({layout: {...layout, [id]: position}}))} />
                     : <div className="tw-flex-1 tw-p-6">{squadId && !error ? "Loading..." : "Choose a squad at the top left, or make a new one."}</div>}
 

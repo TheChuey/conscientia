@@ -467,6 +467,10 @@ export const Api = {
   },
   // The Conscientia parts (library/agents/): { parts: [{ id, name, description, version, mode, model,
   //   input_contract, output_contract, reliability_bar, tools, cases }] }.
+  /** What a part's code lists and its agent is asked, on its saved example: { steps, options, reply }. */
+  async getPartExample(partId) {
+    return get(`/api/agent-diagnostics/parts/${encodeURIComponent(partId)}/example`);
+  },
   async getParts() {
     return get('/api/agent-diagnostics/parts');
   },

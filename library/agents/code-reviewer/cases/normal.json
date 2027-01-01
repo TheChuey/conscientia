@@ -11,6 +11,6 @@
       "output": "{\"path\": \"src/clean.py\", \"content\": \"def add(a, b):\\n    return a + b\\n\"}"
     }
   ],
-  "model_reply": "LABEL CLEAN",
+  "model_reply": "{\"pick\": [\"A\"], \"skip\": \"\"}",
   "expected_status": "success"
 }

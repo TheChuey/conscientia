@@ -119,7 +119,7 @@ def test_a_read_document_box_warns_when_its_folder_holds_more_files_than_its_lim
 
 def test_a_part_can_be_tried_in_a_folder(folders, monkeypatch):
     import agent_diagnostics.parts_diagnostics as parts_diagnostics
-    monkeypatch.setattr(parts_diagnostics, "_ask", lambda model, timeout_s: lambda system, user: "PICK 1 a")
+    monkeypatch.setattr(parts_diagnostics, "_ask", lambda model, timeout_s: lambda *_: '{"pick": ["A"], "skip": ""}')
     result = run_part_once("file-reader", "What does it say?", {"path": "note.txt"}, folder=folders[1])
     assert result["status"] == "success" and "Beta" in json.dumps(result["deliverable"])
 
@@ -131,7 +131,7 @@ def _run(monkeypatch, nodes):
     blank = {"assessment": "", "expected_output": "", "note": ""}
     monkeypatch.setattr(lo.LeadPattern, "_decide", lambda self, state: {**blank, **next(steps)})
     monkeypatch.setattr(lo.LeadPattern, "_consolidate", lambda self, state: "Done.")
-    monkeypatch.setattr(lo, "serialized_ollama_chat", lambda **kwargs: {"message": {"content": "PICK 1 a"}})
+    monkeypatch.setattr(lo, "serialized_ollama_chat", lambda **kwargs: {"message": {"content": '{"pick": ["A"], "skip": ""}'}})
     squad = {"squad_id": "t", "id": "t", "name": "T", "primary_agent": "research-lite-lead", "subagents": agents,
              "default_pattern": "lead", "pipeline": {"nodes": nodes, "edges": [list(pair) for pair in zip(
                  ["START", *agents], [*agents, "FINISH"])]}}

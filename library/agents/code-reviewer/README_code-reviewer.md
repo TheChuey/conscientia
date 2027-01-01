@@ -9,14 +9,14 @@
 | Tools | `read_file` — locked to the one path; the checks run in plain Python (`ast`) |
 | The model's one choice | CLEAN or ISSUES over the code-computed findings |
 | Code does | Runs the checks and lists findings (`prepare`); attaches them (`assemble`) — the model only labels |
-| Output line | `LABEL <name>` or `NONE <why>` |
+| The agent answers | one letter: `A` (CLEAN) or `B` (ISSUES), or a skip: `off-topic` or `unsure` |
 
 ## Diagnostic cases (`cases/`)
 
 | Case | Expected |
 | --- | --- |
 | `normal` | `success` — a clean file is labelled CLEAN |
-| `missing-input` | `nothing_found` — no file path |
+| `missing-input` | `error` — no file path |
 | `has-issues` | `success` — a file with a bare except is labelled ISSUES |
 | `invalid-reply` | `error` — a label outside {CLEAN, ISSUES} is refused |
 

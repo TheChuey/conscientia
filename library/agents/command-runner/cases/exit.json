@@ -1,6 +1,6 @@
 {
   "name": "exit",
-  "description": "No command fits; the model writes NONE.",
+  "description": "No command fits; the model skips.",
   "question": "deploy to production",
   "input": {
     "skill": "project-tests",
@@ -10,6 +10,6 @@
     ]
   },
   "tool_results": [],
-  "model_reply": "NONE no command deploys",
+  "model_reply": "{\"pick\": [], \"skip\": \"off-topic\"}",
   "expected_status": "nothing_found"
 }

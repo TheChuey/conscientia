@@ -18,7 +18,7 @@ PAGE_READER = ROOT / "library" / "agents" / "page-reader"
 
 def _context_for(case: dict, reply: str) -> PartContext:
     recorded = {entry["tool"]: entry["output"] for entry in case.get("tool_results", [])}
-    return PartContext(ask=lambda system, user: reply,
+    return PartContext(ask=lambda *_: reply,
                        run_tool=lambda name, args: recorded.get(name, ""))
 
 
@@ -41,7 +41,7 @@ def test_read_definition_exposes_the_contracts_and_bar():
     assert "find_in_page" in definition.tools
 
 
-def test_a_definition_without_options_or_exit_is_not_a_part(tmp_path):
+def test_a_definition_without_an_input_contract_is_not_a_part(tmp_path):
     folder = tmp_path / "library" / "agents" / "broken"
     folder.mkdir(parents=True)
     (folder / "agent.yaml").write_text("id: broken\nobjective: do a thing\n", encoding="utf-8")
@@ -67,34 +67,34 @@ def test_load_part_imports_prepare_assemble_check():
 def test_normal_case_picks_the_answering_passage():
     case = _case("normal")
     part = load_part("page-reader")
-    ctx = _context_for(case, "PICK 1 a")
+    ctx = _context_for(case, '{"pick": ["A"], "skip": ""}')
     result = run_part(part, PartTask(question=case["question"], input=case["input"]), ctx)
     assert result.status == "success" == case["expected_status"]
     assert result.deliverable[0]["quote"].startswith("The incubation period")
     assert result.deliverable[0]["url"] == case["input"]["url"]
 
 
-def test_missing_input_case_is_nothing_found():
+def test_missing_input_case_is_an_error():
     case = _case("missing-input")
     result = run_part(load_part("page-reader"),
                       PartTask(question=case["question"], input=case["input"]),
-                      _context_for(case, "PICK 1 a"))
-    assert result.status == case["expected_status"] == "nothing_found"
+                      _context_for(case, '{"pick": ["A"], "skip": ""}'))
+    assert result.status == case["expected_status"] == "error"
 
 
-def test_tool_error_case_is_nothing_found():
+def test_tool_error_case_is_an_error():
     case = _case("tool-error")
     result = run_part(load_part("page-reader"),
                       PartTask(question=case["question"], input=case["input"]),
-                      _context_for(case, "PICK 1 a"))
-    assert result.status == case["expected_status"] == "nothing_found"
+                      _context_for(case, '{"pick": ["A"], "skip": ""}'))
+    assert result.status == case["expected_status"] == "error"
 
 
-def test_misleading_evidence_case_is_nothing_found_when_the_model_says_none():
+def test_misleading_evidence_case_is_nothing_found_when_the_model_skips():
     case = _case("misleading-evidence")
     result = run_part(load_part("page-reader"),
                       PartTask(question=case["question"], input=case["input"]),
-                      _context_for(case, "NONE none of the passages is about the incubation period"))
+                      _context_for(case, '{"pick": [], "skip": "off-topic"}'))
     assert result.status == case["expected_status"] == "nothing_found"
 
 
@@ -102,7 +102,7 @@ def test_check_rejects_a_quote_not_backed_by_the_page():
     # The model picks a real option, but we blank the recorded evidence so the check has nothing to match.
     case = _case("normal")
     part = load_part("page-reader")
-    ctx = PartContext(ask=lambda system, user: "PICK 1 a", run_tool=lambda name, args: "")
+    ctx = PartContext(ask=lambda *_: '{"pick": ["A"], "skip": ""}', run_tool=lambda name, args: "")
     # prepare still builds options from the (empty) tool output -> no options -> nothing_found, not a false success.
     result = run_part(part, PartTask(question=case["question"], input=case["input"]), ctx)
     assert result.status == "nothing_found"

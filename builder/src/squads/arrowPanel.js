@@ -1,6 +1,7 @@
 import { Button, Collapse, Tag } from "antd"
 
 import { FINISH, LEAD, exchangesFor, nodeName } from "./model"
+import { CallStatus } from "./callLog"
 import { dataOf, guideOf } from "./guide"
 import { LEVELS } from "./levels"
 import { Data, Values } from "./values"
@@ -48,8 +49,8 @@ export function Exchange({squad, exchange}){
 
             {calls.length > 0 && 
                 <Section title="Tool calls">
-                    <Collapse size="small" items={calls.map(({tool, args, result}, index) => ({
-                        key: index, label: tool,
+                    <Collapse size="small" items={calls.map(({tool, args, result, error: failed}, index) => ({
+                        key: index, label: <><CallStatus error={failed} />{tool}</>,
                         children: <Values values={{parameters: args, returned: result}} />
                     }))} />
                 </Section>}

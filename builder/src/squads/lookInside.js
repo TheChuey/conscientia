@@ -4,6 +4,8 @@ import { CompressOutlined } from "@ant-design/icons"
 import { Button, Input, Modal, Popconfirm, Tag } from "antd"
 
 import { request } from "./api"
+import CallLog from "./callLog"
+import PartChoice from "./partChoice"
 import InOut from "./inOut"
 import { KIND_ICONS, functionIcon } from "./symbols"
 
@@ -43,7 +45,7 @@ function CodeFile({file, open, onToggle, text, onChange, onSave, saving}){
 /**
  * one stage of a part, or the only one of a step or tool. What is behind it shows at once, and its Code or Model button hides it.
  */
-function Stage({stage: {name, by, does, tools, files}, number, prompt, onOpenTool, fileProps}){
+function Stage({stage: {name, by, does, tools, files}, number, prompt, log, onOpenTool, fileProps}){
 
     const shown = by === "model" ? ["prompt"] : files.map(({path}) => path)
     const [open, setOpen] = useState(shown)
@@ -71,6 +73,7 @@ function Stage({stage: {name, by, does, tools, files}, number, prompt, onOpenToo
                 <div className="tw-text-sm">Tools: {tools.map(tool => (
                     <Button key={tool} type="link" size="small" onClick={() => onOpenTool(tool)}>{tool}</Button>
                 ))}</div>}
+            {tools.length > 0 && log && <CallLog {...log} tools={tools} />}
             {files.map(file => (
                 <CodeFile key={file.path} file={file} open={open.includes(file.path)} onToggle={() => toggle(file.path)} {...fileProps(file)} />
             ))}
@@ -127,9 +130,10 @@ function SavedTests({partId, version}){
  * @param {{kind: string, id: string}} block
  * @param {object} [member] - the part or step as a member of a squad, to show what goes in and out
  * @param {string} prompt - what the model of a part is told
+ * @param {object} [payload] - the result of the run on the screen, for the log of calls
  * @param {boolean} onDrawing - if the squad on the screen has it, saved or not
  */
-function LookInside({block, member, prompt, onDrawing, onOpen, onClose, onChanged}){
+function LookInside({block, member, prompt, payload, onDrawing, onOpen, onClose, onChanged}){
 
     const {kind, id} = block
     const url = `/blocks/${kind}/${id}`
@@ -215,9 +219,12 @@ function LookInside({block, member, prompt, onDrawing, onOpen, onClose, onChange
 
                     {member && <InOut member={member} />}
 
+                    {member?.kind === "part" && <PartChoice part={member} prompt={prompt} version={version} />}
+
                     <ol className="tw-m-0 tw-p-0 tw-list-none tw-flex tw-flex-col tw-gap-3">
                         {inside.stages.map((stage, index) => (
                             <Stage key={id + stage.name} stage={stage} number={inside.stages.length > 1 ? `${index + 1}. ` : ""} prompt={prompt}
+                                    log={kind === "part" ? {partId: id, payload} : undefined}
                                     onOpenTool={(tool) => leave(() => onOpen({kind: "tool", id: tool}))}
                                     fileProps={(file) => ({text: edits[file.name], saving: busy === file.name, onSave: () => save(file), 
                                                             onChange: (text) => setEdits({...edits, [file.name]: text})})} />

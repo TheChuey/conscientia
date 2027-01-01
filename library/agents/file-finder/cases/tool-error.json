@@ -11,6 +11,6 @@
       "output": "{\"error\": \"Directory not found: missing\"}"
     }
   ],
-  "model_reply": "PICK 1 a",
-  "expected_status": "nothing_found"
+  "model_reply": "{\"pick\": [\"A\"], \"skip\": \"\"}",
+  "expected_status": "error"
 }

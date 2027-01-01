@@ -1,25 +1,33 @@
 id: pdf-reader
 name: PDF Reader
 description: Read one PDF and return the passages that answer one question.
+code_job: "Lists the PDF's passages"
+model_choice: "Which hold the answer?"
+code_steps:
+  - code: "words = important_words(question)"
+    why: "Drop small words such as \"the\" and \"what\", and keep the ones that matter."
+  - code: "found = find_in_pdf(pdf_url, words)"
+    why: "Search the PDF for passages that contain those words."
+  - code: "if found failed: error"
+    why: "A failed tool is reported as an error, never as \"nothing found\"."
+  - code: "groups = group_by_page(found)"
+    why: "Put the passages of one page together, so the page number is kept."
+  - code: "options = [A, B, C, ...]"
+    why: "Give each one a letter. The agent sees only this list, up to 10 at a time."
 version: 1
 kind: agent
 mode: pick
-objective: |
-  Code has searched one PDF and grouped the passages that contain the question's words by page. Choose
-  the passages that answer the question. If none do, say so with the NONE line.
+objective: "Choose the passages of this PDF that answer the question."
 input_contract:
   kind: pdf_url
   description: One PDF URL and one question.
 output_contract:
   kind: passages
   description: Exact PDF passages, each with its page.
-options: the lettered passages under each page group
-output_line: "PICK <page> <letter>   (one line per answering passage)   or   SKIP <page> <why>"
-exit: "NONE <why>   when no passage answers the question"
 tools:
   - find_in_pdf
   - open_pdf
   - read_pdf_pages
-skills: []
+skills: [choose-passages]
 limits: {model: "", max_tool_rounds: 4, retries: 1, timeout_s: 600}
 reliability_bar: {repeats: 5, pass_rate: 1.0, require_expected_status: true}

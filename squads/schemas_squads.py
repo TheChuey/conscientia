@@ -76,6 +76,16 @@ class SquadRenameRequest(BaseModel):
     new_name: str = Field(..., min_length=1, max_length=64)
 
 
+class PartEdits(BaseModel):
+    """What the user changed in a part. It lives with the part and not with the squad, so it goes into the user's own copy
+    (``logic_blocks.save_squad``). None leaves a field as it is."""
+
+    name: Optional[str] = Field(default=None, max_length=60, description="None calls a new copy 'My <name of the part>'")
+    description: Optional[str] = Field(default=None, max_length=500)
+    prompt: Optional[str] = Field(default=None, max_length=8000)
+    guides: Optional[List[str]] = Field(default=None, max_length=4, description="The skills that help its agent choose")
+
+
 class FolderAgentDraft(BaseModel):
     """One agent in a squad-folder save: the lead (Markdown) or a sub-agent member (YAML)."""
 
@@ -105,6 +115,7 @@ class FolderAgentDraft(BaseModel):
         description="The saved id this agent had: its file in this squad's folder is renamed to agent_id "
                     "(every other setting in it is kept) and the old file moves to library/.trash",
     )
+    part_edits: Optional[PartEdits] = Field(default=None, description="What was changed in a part; None when nothing was")
 
 
 class PipelineNodeDraft(BaseModel):

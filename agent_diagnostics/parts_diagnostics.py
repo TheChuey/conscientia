@@ -19,8 +19,11 @@ from core_engine.interface_core_engine import serialized_ollama_chat, tool_catal
 from file_manager.interface_file_manager import file_backend
 from orchestration.interface_orchestration import micro_host
 
-from parts import PartContext, PartTask, list_parts_ids, load_part, read_definition, run_part
-from parts.logic_parts import AGENTS_ROOT, PartError, PreparedOptions, build_prompt, system_prompt
+from parts import (
+    PartContext, PartTask, PreparedOptions, build_prompt, list_parts_ids, load_part, model_options, read_choice, read_definition,
+    rounds, run_part, system_prompt,
+)
+from parts.logic_parts import AGENTS_ROOT, PartError
 
 STATUSES = ("success", "nothing_found", "error")
 
@@ -53,6 +56,8 @@ def list_parts() -> list[dict[str, Any]]:
             "id": definition.id,
             "name": definition.name or definition.id,
             "description": definition.description,
+            "code_job": definition.code_job,
+            "model_choice": definition.model_choice,
             "version": definition.version,
             "copied_from": definition.copied_from,
             "mode": definition.mode,
@@ -61,6 +66,8 @@ def list_parts() -> list[dict[str, Any]]:
             "output_contract": definition.output_contract.model_dump(),
             "reliability_bar": definition.reliability_bar.model_dump(),
             "tools": definition.tools,
+            "guides": definition.guides,
+            "objective": definition.objective.strip(),
             "prompt": system_prompt(definition),
             "cases": [case.get("name") for case in _cases(part_id)],
         })
@@ -68,10 +75,11 @@ def list_parts() -> list[dict[str, Any]]:
 
 
 def _ask(model: str, timeout_s: float):
-    def ask(system: str, user: str) -> str:
+    def ask(system: str, user: str, schema: dict[str, Any]) -> str:
         response = serialized_ollama_chat(
             model=model,
             messages=[{"role": "system", "content": system}, {"role": "user", "content": user}],
+            format=schema,
             options={"temperature": 0, "num_ctx": 8192},
             timeout=timeout_s,
         )
@@ -81,20 +89,43 @@ def _ask(model: str, timeout_s: float):
     return ask
 
 
+def _first_question(part, task: PartTask, recorded: dict[str, Any]) -> tuple[str, str, int]:
+    """The messages of the first question to the model ("" when there is nothing to choose from), and how many
+    options there are in all. ``prepare`` runs on the recorded tool output; no model or tool is called."""
+    ctx = PartContext(ask=lambda *_: "", run_tool=lambda name, args: recorded.get(name, ""))
+    ctx.max_tool_rounds = part.definition.limits.max_tool_rounds
+    opts = part.prepare(task, ctx) or PreparedOptions()
+    found = [] if opts.empty else model_options(part.definition, opts)
+    return *(build_prompt(part, task, opts, rounds(found)[0]) if found else (system_prompt(part.definition), "")), len(found)
+
+
 def _preview(part, task: PartTask, recorded: dict[str, Any]) -> dict[str, Any]:
     """The exact system and user messages this case would send to the model: ``prepare`` runs against the
     recorded tool output (so the options are the real closed set), then ``build_prompt`` renders them. No
     model is called — this is "what the part asks the LLM for"."""
-    limits = part.definition.limits
-    ctx = PartContext(ask=lambda system, user: "", run_tool=lambda name, args, r=recorded: r.get(name, ""))
-    ctx.max_tool_rounds = limits.max_tool_rounds
-    ctx.deadline = time.monotonic() + max(1, limits.timeout_s)
     try:
-        opts = part.prepare(task, ctx) or PreparedOptions()
-        system, user = build_prompt(part, task, opts)
-        return {"system": system, "user": user, "options_count": sum(len(g.passages) for g in opts.groups)}
+        system, user, count = _first_question(part, task, recorded)
+        return {"system": system, "user": user, "options_count": count}
     except Exception as exc:  # prepare can fail on bad input — show it instead of crashing the panel
         return {"error": f"{type(exc).__name__}: {exc}"}
+
+
+def part_example(part_id: str) -> dict[str, Any]:
+    """What code puts in front of the model, on the part's saved "normal" case: the steps as pseudocode, what the
+    model reads, made from the stored tool output, and the letters of the stored reply. No model or tool is called."""
+    part = load_part(part_id)
+    steps = [step.model_dump() for step in part.definition.code_steps]
+    case = next((case for case in _cases(part_id) if case["name"] == "normal"), None)
+    if case is None:
+        return {"steps": steps, "options": "", "reply": ""}
+    recorded = {entry["tool"]: entry["output"] for entry in case.get("tool_results", [])}
+    task = PartTask(question=str(case.get("question") or ""), input=dict(case.get("input") or {}))
+    try:
+        _, question, count = _first_question(part, task, recorded)
+    except Exception as exc:  # a copy's own code can fail in any way
+        raise PartError(f"The part's prepare.py failed on its saved example: {type(exc).__name__}: {exc}") from exc
+    choice = read_choice(str(case.get("model_reply") or ""), count)
+    return {"steps": steps, "options": question, "reply": ", ".join(choice.letters) or choice.skip}
 
 
 def run_part_once(part_id: str, question: str = "", input_data: dict[str, Any] | None = None,
@@ -136,7 +167,7 @@ def run_part_once(part_id: str, question: str = "", input_data: dict[str, Any] |
         "output_contract": definition.output_contract.model_dump(),
         "status": result.status, "deliverable": result.deliverable,
         "problems": result.problems, "raw": result.raw, "retries_used": result.retries_used,
-        "tool_calls": [{"tool": entry["tool"], "args": entry["args"]} for entry in ctx.tool_results],
+        "tool_calls": [{"tool": entry["tool"], "args": entry["args"], "error": entry["error"]} for entry in ctx.tool_results],
     }
 
 
@@ -151,7 +182,7 @@ def run_part_cases(part_id: str, model: str = "", repeats: int | None = None,
 
     Every case result also carries ``sent`` (the system and user messages the part would send the model)
     and ``recorded_reply`` (the example answer), so the panel can show what the part asks the LLM for and
-    what it accepts back. Top-level ``output_line``/``exit`` are the fixed reply the model must produce."""
+    what it accepts back."""
     part = load_part(part_id)
     definition = part.definition
     bar = definition.reliability_bar
@@ -179,7 +210,7 @@ def run_part_cases(part_id: str, model: str = "", repeats: int | None = None,
         runnable = (not replay) or bool(recorded_reply)
         if runnable:
             for _ in range(runs):
-                ask = (lambda system, user, rr=recorded_reply: rr) if replay else live_ask
+                ask = (lambda *_, rr=recorded_reply: rr) if replay else live_ask
                 ctx = PartContext(ask=ask, run_tool=lambda name, args, r=recorded: r.get(name, ""))
                 result = run_part(part, task, ctx)
                 counts[result.status] = counts.get(result.status, 0) + 1
@@ -215,8 +246,6 @@ def run_part_cases(part_id: str, model: str = "", repeats: int | None = None,
         "model": "recorded reply" if replay else live_model,
         "mode": definition.mode,
         "objective": definition.objective.strip(),
-        "output_line": definition.output_line.strip(),
-        "exit": definition.exit.strip(),
         "replay": replay,
         "reliability_bar": bar.model_dump(),
         "meets_bar": bool(any_assessed and assessed_all_pass),
