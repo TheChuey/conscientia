@@ -8,6 +8,8 @@ export const ACTIONS = {
     send: {label: "Send a message", needs: "conversation"},
     new_chat: {label: "New chat", needs: "conversation"},
     stop: {label: "Stop", needs: "conversation"},
+    save_answer: {label: "Save result", needs: "conversation"},
+    save_chat: {label: "Save conversation", needs: "conversation"},
     open: {label: "Open", needs: "files"},
     rename: {label: "Rename", needs: "files"},
     delete: {label: "Delete", needs: "files"},

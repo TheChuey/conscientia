@@ -27,6 +27,13 @@ To run the builder on its own, run `npm install` once in this folder, then `npm 
   you can open, create, rename and delete files. Deleting asks first and can't be undone. **Side panel: Off** lets you place it anywhere.
 - Clicking a file hands it to the first chat agent or file part of the window, or the one chosen under **Send the clicked file to**.
   That one then works in the same folder. A chat agent needs a tool that reads files, such as `read_file`.
+- These widgets work with a chat agent or part in the same window (customtk only). Their settings say which one:
+  - **File picker** hands it one file of the computer. **Search box** sends it what was typed, with a text of yours in front.
+  - **Step checklist** sends it your steps one by one, each after the one before it is answered, and stops when one fails.
+  - **Progress bar** shows that it is working and for how long. It can only say how far it is while a Step checklist runs.
+  - **Save result** is a Button that saves the last answer as a file. **Save conversation** is another action for a Button.
+- **Image gallery** shows the images of a folder, and **Audio player** plays its sounds. The player needs the library `pygame-ce`.
+  Both look again after each answer, so a file that an agent made appears by itself.
 - **Button** does what you choose under **When pushed** (customtk only): send a chat agent or part a message you wrote, start a new
   chat, stop it, open, rename, delete or create files in the File Manager, open a web page, close the window, or run a part with
   your own boxes. **Which one** names the widget it works on. A button with something missing says so and does nothing.

@@ -4,6 +4,7 @@ import MainWindow from "../widgets/mainWindow"
 import { message } from "antd"
 import TopLevel from "../widgets/toplevel"
 import conscientiaClient from "../conscientia/conscientia_client.py"
+import conscientiaWidgets from "../conscientia/conscientia_widgets.py"
 
 
 // FIXME: if the toplevel comes first, before the MainWindow in widgetlist the root may become null
@@ -137,7 +138,16 @@ export function buildCustomTkFiles(widgetList=[], widgetRefs=[], assetFiles=[]){
     ]
 
 
-    if (imports.includes("import conscientia_client")){
+    const usesPanels = imports.includes("import conscientia_widgets")
+    if (usesPanels){
+        createFileList.push({
+            fileData: conscientiaWidgets,
+            fileName: "conscientia_widgets.py",
+            folder: ""
+        })
+    }
+
+    if (usesPanels || imports.includes("import conscientia_client")){
         createFileList.push({
             fileData: conscientiaClient,
             fileName: "conscientia_client.py",
