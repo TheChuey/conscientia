@@ -18,7 +18,9 @@ To run the builder on its own, run `npm install` once in this folder, then `npm 
   **Run** and **Stop** wherever a squad is tested.
 - **Window** and **Squad** switch between designing a GUI and designing a squad.
 - **Parts** lists your Conscientia parts. Drag one onto the window. It becomes a chat: the part answers each message by itself,
-  without the earlier ones. To change what a part is told, make a copy of it on the Squad screen (**Look inside**).
+  without the earlier ones. A file or folder has a **Browse** button, and knowledge branches and documents have a list. Results are
+  shown as cards: passages with their source, pages and files with a button to open them, and a colored verdict for a code review.
+  The example of a result on the canvas is not part of the window. To change what a part is told, make a copy of it on the Squad screen (**Look inside**).
 - **Chat agent**, the first of the **Widgets**, is a conversation with an agent of your own (customtk only). Click it to set its
   **Instructions**, **Tools**, folder and model. **Open large** shows these settings in a big window.
 - **File Manager**, also in **Widgets** (customtk only), shows the files of one folder at the left or right side of the window. There

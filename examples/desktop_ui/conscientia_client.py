@@ -19,7 +19,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 import webbrowser
-from tkinter import messagebox, simpledialog
+from tkinter import filedialog, messagebox, simpledialog
 
 import customtkinter as ctk
 
@@ -72,18 +72,70 @@ def ask_part(part_id, question, value):
     return try_part(part_id, question, {INPUT_FIELDS.get(kind, kind): value})
 
 
+def read_result(result):
+    """Turn a part's result into what a window shows: ``(kind, heading, items)``.
+
+    ``kind`` is "found", "good", "bad", "nothing" or "failed". An item has any of ``title``, ``text``, ``url``, ``file``
+    and ``source``, the page or document its text is from. An empty ``items`` with "found" is a result of another shape.
+    """
+    if result["status"] == "nothing_found":
+        return "nothing", "Nothing found.", []
+    if result["status"] != "success":
+        return "failed", "The part failed: " + "; ".join(result.get("problems") or ["no reason given"]), []
+    deliverable = result["deliverable"]
+    if isinstance(deliverable, dict) and "verdict" in deliverable:
+        issues = [{"text": str(issue)} for issue in deliverable.get("issues") or []]
+        if issues:
+            return "bad", f"{len(issues)} problem{'' if len(issues) == 1 else 's'} found", issues
+        if deliverable["verdict"] == "CLEAN":
+            return "good", "No problems found", []
+        return "bad", "The part sees a problem, but the checks found none.", []
+    if isinstance(deliverable, list) and all(isinstance(item, dict) for item in deliverable):
+        items = [_read_item(item) for item in deliverable]
+        if all(items):
+            return "found", "", items
+    return "found", "", []
+
+
+def _read_item(item):
+    """One found thing; empty when it has nothing that can be shown."""
+    text, url = item.get("quote") or item.get("snippet") or "", item.get("url") or ""
+    if item.get("file_path"):
+        shown = {"title": item["file_path"], "file": item["file_path"]}
+    elif item.get("document_id"):
+        shown = {"title": item["document_id"], "text": text}
+    elif text:
+        page = f"page {item['page']}" if item.get("page") else ""
+        shown = {"text": text, "url": url, "source": ", ".join(filter(None, [item.get("title") or url, page]))}
+    elif url:
+        shown = {"title": item.get("title") or url, "text": url if item.get("title") else "", "url": url}
+    else:
+        shown = {"text": item.get("text")}
+    return {name: value for name, value in shown.items() if value and isinstance(value, str)}
+
+
 def format_result(result):
     """Turn a part's result into text for an output box."""
-    if result["status"] == "nothing_found":
-        return "Nothing found."
-    if result["status"] != "success":
-        return "The part failed: " + "; ".join(result.get("problems") or ["no reason given"])
-    deliverable = result["deliverable"]
-    if isinstance(deliverable, list) and all(isinstance(item, dict) for item in deliverable):
-        texts = [item.get("quote") or item.get("text") for item in deliverable]
-        if all(isinstance(text, str) and text for text in texts):
-            return "\n\n".join(texts)
-    return json.dumps(deliverable, indent=2, ensure_ascii=False)
+    _kind, heading, items = read_result(result)
+    if heading or items:
+        return "\n\n".join(filter(None, [heading, *("\n".join(filter(None, [item.get("title"), item.get("text")]))
+                                                  for item in items)]))
+    return json.dumps(result["deliverable"], indent=2, ensure_ascii=False)
+
+
+def open_file(root, path):
+    """Open a file of the folder ``root`` in the computer's usual app for it."""
+    path = os.path.join(root, *path.split("/"))
+    if sys.platform == "win32":
+        os.startfile(path)
+    else:
+        subprocess.Popen(["open" if sys.platform == "darwin" else "xdg-open", path])
+
+
+def open_page(url):
+    """Open a web page. Other kinds of address are ignored, because a part found this one on the web."""
+    if url.lower().startswith(("http://", "https://")):
+        webbrowser.open(url)
 
 
 def _show(output, text):
@@ -148,7 +200,7 @@ def press(button, action, target="auto", text=""):
     """
     window = button.winfo_toplevel()
     if action == "web_page":
-        webbrowser.open(text)
+        open_page(text)
     elif action == "close":
         window.destroy()
     else:
@@ -175,6 +227,7 @@ class _Panel(ctk.CTkFrame):
         self._timer = None
         self.closed = False
         self.busy = False
+        self._loading = 0  # small requests besides the main work
 
     def in_background(self, work):
         threading.Thread(target=work, daemon=True).start()
@@ -183,11 +236,31 @@ class _Panel(ctk.CTkFrame):
         """Run ``job`` in the window's own thread."""
         self._jobs.put(job)
 
+    def load(self, work, done):
+        """Call ``work`` in the background, then ``done`` with its result, or with None when it failed."""
+        def run():
+            try:
+                result = work()
+            except Exception:  # the caller says what it means that there is no result
+                result = None
+
+            def end():
+                self._loading -= 1
+                done(result)
+
+            self.on_screen(end)
+
+        self._loading += 1
+        self.in_background(run)
+        self._poll()
+
     def _poll(self):
+        if self._timer:
+            self.after_cancel(self._timer)
         self._timer = None
         while not self._jobs.empty() and not self.closed:
             self._jobs.get()()
-        if self.busy and not self.closed and self._timer is None:  # a job may have started the next one
+        if (self.busy or self._loading) and not self.closed and self._timer is None:  # a job may have started the next one
             self._timer = self.after(POLL_MS, self._poll)
 
     def panels(self):
@@ -249,10 +322,13 @@ class _ChatPanel(_Panel):
             self._label(bubble, note, text_color="#9FB3C8", font=ctk.CTkFont(size=11)).pack(anchor="w", padx=10, pady=(6, 0))
         self._label(bubble, text, text_color="#FFFFFF" if mine else "#DCE4EE").pack(anchor="w", padx=10, pady=6)
         if copy and not mine:
-            ctk.CTkButton(row, text="Copy", width=40, height=18, fg_color="transparent", text_color="#9FB3C8",
-                          font=ctk.CTkFont(size=11), command=lambda: self._copy(text)).pack(anchor="w", padx=4)
+            self._small_button(row, "Copy", lambda: self._copy(text)).pack(anchor="w", padx=4)
         self._to_end()
         return row
+
+    def _small_button(self, master, text, command):
+        return ctk.CTkButton(master, text=text, width=40, height=18, fg_color="transparent", text_color="#9FB3C8",
+                             hover_color="#4A4F55", font=ctk.CTkFont(size=11), command=command)
 
     def _label(self, master, text, **options):
         label = ctk.CTkLabel(master, text=text, justify="left", anchor="w", wraplength=self._text_width(), **options)
@@ -302,16 +378,25 @@ class _ChatPanel(_Panel):
             self.stop()
             return
         message = self.entry.get().strip()
-        if message:
+        if message and self.ask(message):
             self.entry.delete(0, "end")
-            self.ask(message)
+
+    def missing(self):
+        """What the user has to do before a message can be sent, "" when nothing."""
+        return ""
 
     def ask(self, message):
+        """Send ``message``. Returns False when something is missing."""
+        missing = self.missing()
+        if missing:
+            self.say(missing, copy=False)
+            return False
         self.say(message, mine=True)
         self._set_busy(True)
         self._status = self.say("Working...", copy=False)
         self.send(message)
         self._poll()
+        return True
 
     def _set_busy(self, busy):
         self.busy = busy
@@ -324,6 +409,9 @@ class _ChatPanel(_Panel):
     def finish(self, text, note=""):
         self._status.destroy()
         self.say(text, note=note)
+        self._done()
+
+    def _done(self):
         self._set_busy(False)
         for panel in self.panels():  # the work may have changed files
             if isinstance(panel, FileManagerPanel):
@@ -342,42 +430,202 @@ class _ChatPanel(_Panel):
         """Take a file of that folder, or none when ``path`` is empty."""
 
 
+class _Field(ctk.CTkFrame):
+    """A box to type in, with a button that lets the user choose instead."""
+
+    def __init__(self, master, label, browse=None):
+        super().__init__(master, fg_color="transparent")
+        if browse:
+            ctk.CTkButton(self, text="Browse", width=64, command=browse).pack(side="right", padx=(8, 0))
+        self.entry = ctk.CTkEntry(self, placeholder_text=label, **BOX_COLORS)
+        self.entry.pack(side="left", fill="x", expand=True)
+
+    def get(self):
+        return self.entry.get().strip()
+
+    def set(self, value):
+        self.entry.delete(0, "end")
+        if value:
+            self.entry.insert(0, value)
+            self.entry.xview_moveto(1)  # the end of a long path tells the most
+
+
+class _Choices(ctk.CTkFrame):
+    """A list to choose from, which can also be typed in. Each choice is ``(value, label)``."""
+
+    SHOWN = 40  # a longer menu doesn't fit on the screen
+
+    def __init__(self, master, label, changed):
+        super().__init__(master, fg_color="transparent")
+        self.label = label
+        self.caption = ctk.CTkLabel(self, text=label, text_color="#9FB3C8", anchor="w", height=18, font=ctk.CTkFont(size=11))
+        self.caption.pack(fill="x")
+        self.box = ctk.CTkComboBox(self, values=[], command=lambda _label: changed(), **BOX_COLORS)
+        self.box.set("")
+        self.box.pack(fill="x")
+        self._values = {}
+
+    def fill(self, choices):
+        """Offer ``choices``, or only the typing when they are None."""
+        self._values = {label: value for value, label in choices or []}
+        self.box.configure(values=list(self._values)[:self.SHOWN])
+        note = ""
+        if choices is None:
+            note = " (no list, type it)"
+        elif len(self._values) > self.SHOWN:
+            note = f" (the first {self.SHOWN} of {len(self._values)}, or type it)"
+        self.caption.configure(text=self.label + note)
+
+    def get(self):
+        shown = self.box.get().strip()
+        return self._values.get(shown, shown)
+
+    def set(self, value):
+        self.box.set(next((label for label, known in self._values.items() if known == value), value))
+
+
 class PartPanel(_ChatPanel):
     """A conversation with one part. The part answers each message by itself, without the earlier ones.
 
-    ``inputs`` maps each field the part reads to the label shown for it, such as ``{"url": "Web page"}``.
+    ``inputs`` maps each field the part reads to the label shown for it, such as ``{"url": "Web page"}``. The field decides
+    how it is filled in: "path" has a Browse button, "branch" and "document_id" have a list, the others are typed.
     """
+
+    RESULT_COLORS = {"good": "#2E7D4F", "bad": "#A65A00", "failed": "#8C3A3A"}
 
     def __init__(self, master, part_id, title, inputs, **kwargs):
         super().__init__(master, title, **kwargs)
         self.part_id = part_id
         self.folder = ""
+        self.labels = inputs
         self.takes_files = inputs.get("path") == "File"
         self.inputs = {}
         for field, label in inputs.items():
-            self.inputs[field] = ctk.CTkEntry(self.fields, placeholder_text=label, **BOX_COLORS)
+            if field == "branch":
+                self.inputs[field] = _Choices(self.fields, label, self._load_documents)
+            elif field == "document_id":
+                self.inputs[field] = _Choices(self.fields, label, lambda: None)
+            else:
+                self.inputs[field] = _Field(self.fields, label, self._browse if field == "path" else None)
+        # the branch decides which documents there are, so it comes first
+        for field in sorted(self.inputs, key=lambda field: field != "branch"):
             self.inputs[field].pack(fill="x", pady=(6, 0))
+        self.entry.configure(placeholder_text="Your question" if set(inputs) - {"branch"} else "What to search for")
+        if "branch" in inputs:
+            self.after(50, self._load_branches)
+
+    # filling in
+
+    def _load_branches(self):
+        def done(bases):
+            self.inputs["branch"].fill(None if bases is None else [(str(base["id"]), base.get("name") or str(base["id"])) for base in bases])
+            self._load_documents()
+
+        self.load(lambda: call("/api/rag/bases", timeout=30)["bases"], done)
+
+    def _load_documents(self):
+        if "document_id" not in self.inputs:
+            return
+        branch = self.inputs["branch"].get() if "branch" in self.inputs else ""
+
+        def done(documents):
+            if "branch" in self.inputs and self.inputs["branch"].get() != branch:
+                return  # another branch was chosen meanwhile
+            self.inputs["document_id"].fill(None if documents is None else [(doc["path"], doc["path"]) for doc in documents])
+
+        query = urllib.parse.urlencode({"base_id": branch} if branch else {})
+        self.load(lambda: call(f"/api/rag/documents/list?{query}", timeout=30)["documents"], done)
+
+    def _browse(self):
+        ask = filedialog.askopenfilename if self.takes_files else filedialog.askdirectory
+        path = ask(parent=self.winfo_toplevel(), initialdir=self.folder or None)
+        if path:
+            self.inputs["path"].set(path)
+
+    def missing(self):
+        for field, box in self.inputs.items():
+            if not box.get() and field != "branch" and (field != "path" or self.takes_files):
+                return f"Fill in \"{self.labels[field]}\" first."
+        return ""
 
     def use_folder(self, folder):
         self.folder = folder
 
     def use_file(self, path):
-        entry = self.inputs["path"]
-        entry.delete(0, "end")
-        if path:
-            entry.insert(0, path)
+        self.inputs["path"].set(path)
+
+    def _read_inputs(self):
+        """The fields for the part and the folder it works in."""
+        inputs, folder = {field: box.get() for field, box in self.inputs.items()}, self.folder
+        path = inputs.get("path", "")
+        if os.path.isabs(path):  # a part reads inside one folder, so work in the one that was chosen
+            folder, inputs["path"] = os.path.split(path) if self.takes_files else (path, "")
+        for field in ("url", "pdf_url"):
+            if inputs.get(field) and "://" not in inputs[field]:
+                inputs[field] = "https://" + inputs[field]
+        return inputs, folder
+
+    # the answer
 
     def send(self, message):
-        inputs = {field: entry.get() for field, entry in self.inputs.items()}
+        inputs, folder = self._read_inputs()
 
         def work():
             try:
-                text = format_result(try_part(self.part_id, message, inputs, self.folder))
+                result = try_part(self.part_id, message, inputs, folder)
             except Exception as exc:  # always answer, or the button would stay disabled
                 text = str(exc)
-            self.on_screen(lambda: self.finish(text))
+                self.on_screen(lambda: self.finish(text))
+                return
+            self.on_screen(lambda: self._show_result(result, folder))
 
         self.in_background(work)
+
+    def _show_result(self, result, folder):
+        self._status.destroy()
+        kind, heading, items = read_result(result)
+        if not heading and not items:
+            self.finish(format_result(result))
+            return
+        row = ctk.CTkFrame(self.log, fg_color="transparent")
+        row.pack(fill="x", pady=4)
+        if heading:
+            bubble = ctk.CTkFrame(row, fg_color=self.RESULT_COLORS.get(kind, "#3A3D42"), corner_radius=10)
+            bubble.pack(anchor="w", padx=4, pady=(0, 4))
+            self._label(bubble, heading, text_color="#FFFFFF").pack(anchor="w", padx=10, pady=6)
+        for item in items:
+            self._show_item(row, item, folder)
+        text = format_result(result)
+        self._small_button(row, "Copy all" if len(items) > 1 else "Copy", lambda: self._copy(text)).pack(anchor="w", padx=4)
+        self._to_end()
+        self._done()
+
+    def _show_item(self, master, item, folder):
+        card = ctk.CTkFrame(master, fg_color="#3A3D42", corner_radius=8)
+        card.pack(fill="x", padx=4, pady=(0, 4))
+        if item.get("title"):
+            self._label(card, item["title"], text_color="#FFFFFF",
+                        font=ctk.CTkFont(weight="bold")).pack(anchor="w", padx=10, pady=(6, 0 if item.get("text") else 6))
+        if item.get("text"):
+            self._label(card, item["text"], text_color="#DCE4EE").pack(anchor="w", padx=10, pady=(2 if item.get("title") else 6, 6))
+        if item.get("source"):
+            self._label(card, item["source"], text_color="#9FB3C8", font=ctk.CTkFont(size=11)).pack(anchor="w", padx=10, pady=(0, 4))
+        if item.get("url"):
+            self._small_button(card, "Open page", lambda: open_page(item["url"])).pack(anchor="w", padx=3, pady=(0, 6))
+        if item.get("file"):
+            self._small_button(card, "Open file", lambda: self._open_file(folder, item["file"])).pack(anchor="w", padx=3, pady=(0, 6))
+
+    def _open_file(self, folder, path):
+        def done(listing):
+            try:
+                if listing is None:
+                    raise OSError("Conscientia did not say where it is.")
+                open_file(listing["root"], path)
+            except OSError as exc:
+                self.say(f"The file could not be opened: {exc}", copy=False)
+
+        query = urllib.parse.urlencode({"folder": folder})
+        self.load(lambda: call(f"/api/file-manager/list?{query}", timeout=30), done)
 
 
 class ChatAgentPanel(_ChatPanel):
@@ -668,12 +916,8 @@ class FileManagerPanel(_Panel):
         if entry["type"] == "directory":
             self.show(entry["path"])
             return
-        path = os.path.join(self.root, *entry["path"].split("/"))
         try:
-            if sys.platform == "win32":
-                os.startfile(path)
-            else:
-                subprocess.Popen(["open" if sys.platform == "darwin" else "xdg-open", path])
+            open_file(self.root, entry["path"])
         except OSError as exc:
             self.message.configure(text=f"The file could not be opened: {exc}")
 
