@@ -26,7 +26,7 @@ import { openMicroMaker } from './micro/micro_maker.js';
 import { microColor } from './micro/micro_colors.js';
 import {
   CANVAS, DEFAULT_MODEL_LABEL, FINISH, LIMIT_RANGES, NODE_RANGES, START, addEdge, addLead, addMember, allIds,
-  CONSCIENTIA_STEPS, addConscientiaStep, addPart, attachMicro, attachPair, autoLayout, detachMicro, microProblem, microRows, checkDraft, connectProblem, curveControl, draftFromDetail, draftFromStored, editsOnSaved,
+  CONSCIENTIA_STEPS, addConscientiaStep, addPart, attachMicro, attachPair, autoLayout, detachMicro, microProblem, microRows, checkDraft, connectProblem, curveControl, draftFromDetail, draftFromStored, dropLeadQuestions, editsOnSaved,
   edgeShape, executionOrder, fillTemplate, idLockReason, idTaken, insertIntoEdge, isConnected, layoutOrder, nearestEdge,
   pipelineDepths, placeInOrder,
   refreshSquadAgents, removeAgent, removeEdge, renameAgent, safeLabel, safeLabelEdit, savePayload, squadAgentsText,
@@ -545,7 +545,7 @@ export function renderSquadDeveloper(container, payload = null) {
   function syncAgentList() {
     const lead = state.draft.lead;
     if (!lead) return;
-    lead.prompt = refreshSquadAgents(lead.prompt, state.draft);
+    lead.prompt = dropLeadQuestions(refreshSquadAgents(lead.prompt, state.draft), allIds(state.draft));
     const area = inspector.querySelector('[data-agent-field="prompt"][data-agent="lead"]');
     if (area) area.value = lead.prompt;
   }

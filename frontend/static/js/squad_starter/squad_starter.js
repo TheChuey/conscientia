@@ -16,7 +16,7 @@ import { loadMonaco } from '../monaco.js';
 import { formatPastedMarkdown } from '../studio_paste_markdown.js';
 import { microColor } from '../micro/micro_colors.js';
 import { openMicroMaker } from '../micro/micro_maker.js';
-import { executionOrder, idLockReason, CONSCIENTIA_STEPS, safeLabel, safeLabelEdit } from '../squads/pipeline_model.js';
+import { executionOrder, idLockReason, leadQuestions, setLeadQuestion, CONSCIENTIA_STEPS, safeLabel, safeLabelEdit } from '../squads/pipeline_model.js';
 import { agentReadiness, toolsAfterFix } from '../squads/readiness_model.js';
 import {
   agentDesign, agentStatus, applyToolsSection, buildSteps, cleanResponse, defaultPreprompt, descriptionPrompt, fillStep,
@@ -752,6 +752,39 @@ export function createSquadStarter(host, hooks) {
     say(agent?.renamedFrom ? `Renamed to "${agentId}". Its file is renamed when you save the squad.` : `The id is "${agentId}".`, 'success');
   }
 
+  // --- The question the Lead asks a part: one text, in the Lead's prompt, edited from both sides ---------
+  const leadText = () => (agentOf()?.agent_id === draft()?.lead?.agent_id ? currentText() : draft()?.lead?.prompt || '');
+
+  function questionAreas(id, label = '') {
+    const entries = leadQuestions(leadText(), id);
+    return (entries.length ? entries : [{ step: 0, text: '' }]).map((entry, at) => `
+      ${entry.step || label ? `<span class="small text-muted">${esc([label, entry.step ? `step ${entry.step} of the Lead` : ''].filter(Boolean).join(', '))}</span>` : ''}
+      <textarea class="form-input" rows="2" maxlength="1000" data-ss-question="${esc(id)}" data-ss-question-at="${at}"
+        aria-label="Question for ${esc(label || id)}"
+        placeholder="e.g. Which results are official pages that answer this?">${esc(entry.text)}</textarea>`).join('');
+  }
+
+  function questionHtml(lead) {
+    if (!draft()?.lead) return '';
+    if (!lead) {
+      return `<div class="ss-field"><div class="ss-field-head"><span class="small">Question from the Lead</span>
+          <span class="small text-muted">also in the Lead’s prompt</span></div>${questionAreas(agentId)}
+        <p class="small text-muted">What the Lead asks this part each time. Change it here or in the Lead, it is the same text. The Lead adds
+          the subject of the user’s request. Left empty, the Lead writes its own question.</p></div>`;
+    }
+    const parts = draft().members.filter(member => member.part);
+    if (!parts.length) return '';
+    return `<div class="ss-field"><div class="ss-field-head"><span class="small">Questions for the parts</span>
+        <span class="small text-muted">also in each part’s Setup</span></div>
+      ${parts.map(member => questionAreas(member.agent_id, member.name || member.agent_id)).join('')}</div>`;
+  }
+
+  function setQuestion(area) {
+    const next = setLeadQuestion(leadText(), area.dataset.ssQuestion, area.value, Number(area.dataset.ssQuestionAt));
+    if (agentId === draft().lead.agent_id) setText(next);
+    else hooks.onChange(draft().lead.agent_id, { prompt: next });
+  }
+
   /** The skills that help a part's agent choose: their "How to choose" text goes into its prompt. */
   function guidesHtml(agent) {
     const skills = hooks.getPartSkills?.() || [];
@@ -788,6 +821,7 @@ export function createSquadStarter(host, hooks) {
       ${lead ? '' : `<div class="ss-field"><span class="small">Reports to</span>
         ${current.reportsTo ? `<button type="button" class="ss-link" data-ss-agent="${esc(draft().lead.agent_id)}">${esc(current.reportsTo)}</button>`
           : '<span class="small text-muted">No Lead yet</span>'}</div>`}
+      ${lead || part ? questionHtml(lead) : ''}
       <div class="ss-field">
         <div class="ss-field-head"><label class="small" for="ss-f-description">Description</label>
           <span class="small text-muted">one line, shown to the Lead</span>${draftButton('field:description')}</div>
@@ -962,6 +996,9 @@ export function createSquadStarter(host, hooks) {
     const text = currentText();
     panel.querySelectorAll('[data-ss-section]').forEach(area => {
       if (area !== document.activeElement) area.value = readSection(text, area.dataset.ssSection);
+    });
+    panel.querySelectorAll('[data-ss-question]').forEach(area => {
+      if (area !== document.activeElement) area.value = leadQuestions(leadText(), area.dataset.ssQuestion)[area.dataset.ssQuestionAt]?.text || '';
     });
     const outline = panel.querySelector('[data-ss="outline"]');
     if (outline) {
@@ -1684,6 +1721,8 @@ export function createSquadStarter(host, hooks) {
       change({ name: target.value });
     } else if (target.dataset.ssField === 'description') {
       change({ description: target.value });
+    } else if (target.dataset.ssQuestion) {
+      setQuestion(target);
     } else if (target.dataset.ssSection) {
       const heading = target.dataset.ssSection;
       setText(writeSection(currentText(), heading, target.value.trim() ? target.value : `[${placeholderName(heading)}]`));

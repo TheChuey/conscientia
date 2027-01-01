@@ -63,6 +63,8 @@ To run the builder on its own, run `npm install` once in this folder, then `npm 
 - For a part, the Squad Prompt Starter has **Setup**, **Build** and a third tab, **Code's job & choice**, with what code does, an example
   of what the agent gets, and its answer. In **Setup** you can change the name, role, description and the skills that guide the choice. The
   tools are only shown, because code calls them and not the agent.
+- **Question from the Lead** in a part's **Setup** is what the Lead asks it. It is the same text as in the Lead's prompt (under "Questions for
+  the parts", or the part's own step when the Lead has **Steps**), so changing one changes the other. The Lead's **Setup** lists them all.
 - A part that comes with Conscientia stays as it is. Your changes are saved in your own copy, such as My Web Searcher, which takes the part's
   place in this squad. Changing your copy again changes it for every squad that uses it.
 - A box that uses files has a **Folder** in its side panel. Paste a Windows path or choose **Browse**. Left empty, it uses the

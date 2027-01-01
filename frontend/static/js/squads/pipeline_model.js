@@ -771,6 +771,104 @@ export function checkDraft(draft) {
   return { errors, warnings };
 }
 
+// --- The questions the Lead asks the parts -----------------------------------------------------------
+// They are kept only in the Lead's prompt, so the Lead's prompt and a part's Setup always show the same text: as
+// "- `web-searcher`: question" in a section of their own, or as the Lead's step ("1. web-searcher: what to do") that the
+// squad creator writes (builder/src/squads/model.js).
+const QUESTIONS_TITLE = '## Questions for the parts';
+const QUESTIONS_RULE = 'When you give one of these members its task, ask it this question about the subject of the user\'s request.';
+const STEPS_TITLE = '## Steps to follow';
+const NO_STEP_TEXT = 'do your job';
+const QUESTION_LINE = /^- `?([a-z0-9][a-z0-9_-]*)`?: ?(.*)$/;
+const STEP_LINE = /^(\d+)\. ([a-z0-9][a-z0-9_-]*): ?(.*)$/;
+
+/** Every question and step line: { id, text, step: its number (0 for a question), from, to: its lines }. */
+function questionLines(lines) {
+  const found = [];
+  let title = '';
+  lines.forEach((line, index) => {
+    if (/^#{1,2}\s/.test(line)) { title = line.trim(); return; }
+    const match = title === QUESTIONS_TITLE ? QUESTION_LINE.exec(line) : title === STEPS_TITLE ? STEP_LINE.exec(line) : null;
+    if (match) {
+      const step = title === STEPS_TITLE ? Number(match[1]) : 0;
+      const text = match[step ? 3 : 2].trim();
+      found.push({ id: match[step ? 2 : 1], step, from: index, to: index + 1, text: step && text === NO_STEP_TEXT ? '' : text });
+    } else if (title === QUESTIONS_TITLE && /^\s+\S/.test(line) && found.at(-1)?.to === index) {
+      found.at(-1).text += ` ${line.trim()}`;  // a question that goes on over the next line
+      found.at(-1).to = index + 1;
+    }
+  });
+  return found;
+}
+
+/** What the Lead's prompt tells it to ask this member: one entry, or one for each of its steps. */
+export function leadQuestions(prompt, id) {
+  return questionLines(lfLines(prompt)).filter(item => item.id === id).map(({ step, text }) => ({ step, text }));
+}
+
+const lfLines = text => String(text || '').replace(/\r\n/g, '\n').split('\n');
+
+/** The Lead's prompt with another question for a member; `at` says which of its entries. An empty one is taken out. */
+export function setLeadQuestion(prompt, id, question, at = 0) {
+  const lines = lfLines(prompt);
+  const text = String(question || '').replace(/\s+/g, ' ').trim();
+  const all = questionLines(lines);
+  const entry = all.filter(item => item.id === id)[at];
+  const done = () => (String(prompt || '').includes('\r\n') ? lines.join('\r\n') : lines.join('\n'));
+  if (entry?.step) lines.splice(entry.from, 1, `${entry.step}. ${id}: ${text || NO_STEP_TEXT}`);
+  else if (entry && text) lines.splice(entry.from, entry.to - entry.from, `- \`${id}\`: ${text}`);
+  else if (entry) {
+    lines.splice(entry.from, entry.to - entry.from);
+    if (all.filter(item => !item.step).length === 1) {  // it was the last one: its section goes too
+      const from = lines.indexOf(QUESTIONS_TITLE);
+      let to = from + 1;
+      while (to < lines.length && !/^#{1,2}\s/.test(lines[to])) to += 1;
+      const own = lines.slice(from + 1, to).filter(line => line.trim() && line !== QUESTIONS_RULE);
+      if (!own.length) lines.splice(from, to - from);
+      while (lines.length > 1 && to >= lines.length && !lines.at(-1) && !lines.at(-2)) lines.pop();
+    }
+  } else if (text) {
+    const last = all.filter(item => !item.step).at(-1);
+    const title = lines.indexOf(QUESTIONS_TITLE);
+    const line = `- \`${id}\`: ${text}`;
+    if (last) lines.splice(last.to, 0, line);
+    else if (title >= 0) lines.splice(title + 1, 0, '', line);
+    else {
+      // the squad creator reads everything after "Steps to follow" as steps, so the questions go before it
+      const steps = lines.indexOf(STEPS_TITLE);
+      let pos = steps < 0 ? lines.length : steps;
+      while (pos > 0 && !lines[pos - 1].trim()) pos -= 1;
+      lines.splice(pos, 0, ...(pos ? [''] : []), QUESTIONS_TITLE, '', QUESTIONS_RULE, '', line, ...(steps >= 0 && pos === steps ? [''] : []));
+    }
+  }
+  return done();
+}
+
+/** The Lead's prompt without the questions of members that are no longer in the squad. */
+export function dropLeadQuestions(prompt, ids) {
+  const gone = questionLines(lfLines(prompt)).filter(item => !item.step && !ids.includes(item.id));
+  return gone.reduce((text, item) => setLeadQuestion(text, item.id, ''), prompt);
+}
+
+/** The saved Lead's prompt with the questions of `draft`, when they are all that was changed in it since `before`;
+ * else the draft's own prompt. */
+function leadPromptOnSaved(before, draft, saved) {
+  const same = (one, other) => one.replace(/\s+/g, ' ').trim() === other.replace(/\s+/g, ' ').trim();
+  if (same(saved.lead.prompt, before.lead.prompt)) return draft.lead.prompt;
+  let back = draft.lead.prompt;
+  let next = saved.lead.prompt;
+  for (const { agent_id: id } of draft.members) {
+    const old = leadQuestions(before.lead.prompt, id);
+    const now = leadQuestions(draft.lead.prompt, id);
+    for (let at = 0; at < Math.max(old.length, now.length); at += 1) {
+      if (old[at]?.text === now[at]?.text) continue;
+      back = setLeadQuestion(back, id, old[at]?.text || '', at);
+      next = setLeadQuestion(next, id, now[at]?.text || '', at);
+    }
+  }
+  return same(back, before.lead.prompt) ? next : draft.lead.prompt;
+}
+
 const AGENT_EDITS = ['name', 'description', 'model', 'tools', 'prompt', 'skills', 'remindEveryTurn', 'toolReminder',
   'requireToolCall', 'toolSettingsTouched'];
 
@@ -784,6 +882,7 @@ export function editsOnSaved(before, draft, saved) {
   const shape = item => JSON.stringify([allIds(item), item.edges, item.micro, item.limits, renamedFromIds(item)]);
   if (shape(before) !== shape(draft)) return draft;
   const find = (squad, id) => [squad.lead, ...squad.members].find(agent => agent?.agent_id === id);
+  const leadPrompt = saved.lead && draft.lead && before.lead && draft.lead.prompt !== before.lead.prompt ? leadPromptOnSaved(before, draft, saved) : null;
   for (const agent of [saved.lead, ...saved.members]) {
     const edited = agent && find(draft, agent.agent_id);
     const original = agent && find(before, agent.agent_id);
@@ -792,6 +891,7 @@ export function editsOnSaved(before, draft, saved) {
       if (JSON.stringify(edited[key]) !== JSON.stringify(original[key])) agent[key] = edited[key];
     }
   }
+  if (leadPrompt !== null) saved.lead.prompt = leadPrompt;
   if (draft.objective !== before.objective) saved.objective = draft.objective;
   return saved;
 }
