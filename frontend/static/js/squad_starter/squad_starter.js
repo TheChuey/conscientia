@@ -408,13 +408,14 @@ export function createSquadStarter(host, hooks) {
 
   function checksHtml() {
     const issues = issuesOf();
+    const about = agentId === draft()?.lead?.agent_id ? 'the Lead doing its job' : 'this agent using its tools';
     if (!issues.length) {
       return `<div class="ss-checks is-ok" data-ss="checks"><span class="small">Checks</span>
-        <span class="small text-muted">Nothing found that would stop this agent using its tools.</span></div>`;
+        <span class="small text-muted">Nothing found that would stop ${about}.</span></div>`;
     }
     return `<div class="ss-checks" data-ss="checks">
       <div class="ss-field-head"><span class="small">Checks</span>
-        <span class="small text-muted">what would stop this agent using its tools</span></div>
+        <span class="small text-muted">what would stop ${about}</span></div>
       <ul>${issues.map(issue => `<li class="ss-check is-${issue.level}">${esc(issue.text)}
         ${issue.fix ? `<button class="btn btn-sm" type="button" data-ss-fix="${esc(JSON.stringify(issue.fix))}">${esc(issue.fix.label)}</button>` : ''}
         ${issue.lines?.length ? `<button class="btn btn-sm" type="button" data-ss-flag="${issue.lines.join(',')}"
@@ -841,13 +842,12 @@ export function createSquadStarter(host, hooks) {
           || '<span class="small text-muted">This part needs no tools.</span>'}</div>
         <p class="small text-muted">The agent never calls a tool, so they are not in its prompt. To use other tools, change the code of
           your copy with Look inside in the squad creator.</p></div>
-      ${guidesHtml(agent)}` : `<div class="ss-field">
+      ${guidesHtml(agent)}` : `${lead ? '' : `<div class="ss-field">
         <div class="ss-field-head"><span class="small">Tools</span><span class="ss-spacer"></span>
           <button class="btn btn-sm" type="button" data-ss-act="pick-tools">+ Add tools</button>
           <button class="btn btn-sm" type="button" data-ss-act="new-tool" title="Build a new tool in the Tool Builder and give it to this agent">New tool…</button></div>
-        <div class="ss-chips">${chips}</div>
-        ${lead ? '<p class="small text-muted">The Lead decides without tools; tools here only matter if it is used in chat.</p>' : ''}</div>
-      ${lead ? '' : toolUseHtml(current.tools.length > 0)}
+        <div class="ss-chips">${chips}</div></div>
+      ${toolUseHtml(current.tools.length > 0)}`}
       ${checksHtml()}`}
       <div class="ss-setup-actions">
         <button class="btn btn-primary" type="button" data-ss-act="start-build">Start building</button>

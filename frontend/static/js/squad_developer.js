@@ -1496,9 +1496,8 @@ export function renderSquadDeveloper(container, payload = null) {
       <label class="small">Description <input class="form-input" data-agent-field="description" data-agent="${tag}" maxlength="500"
         value="${esc(agent.description)}" placeholder="${isLead ? 'Coordinates the squad' : 'One line: what this agent does'}"></label>
       <label class="small">Model <select class="form-select" data-agent-field="model" data-agent="${tag}">${models.join('')}</select></label>
-      ${isLead ? '<p class="small text-muted">The Lead decides without tools; tools here only matter if it is used in chat.</p>' : ''}
       ${agent.part ? `<p class="small text-muted">Its tools (${agent.tools.map(esc).join(', ') || 'none'}) are called by code. The Squad Prompt Starter
-        shows code’s job and the skills that guide the agent.</p>` : toolsField(agent)}
+        shows code’s job and the skills that guide the agent.</p>` : isLead ? '' : toolsField(agent)}
       ${isLead || agent.part ? '' : skillsField(agent)}
       ${microField(agent, isLead)}
       ${isLead ? '' : `<div class="sf-grid">

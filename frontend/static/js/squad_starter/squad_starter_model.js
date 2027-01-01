@@ -689,7 +689,7 @@ export function squadDesignMarkdown(draft) {
     lines.push('_This squad has no Lead yet._', '');
   } else {
     lines.push(field('Agent name', lead.name), field('Role', lead.role), field('Description', lead.description),
-      field('Responsibilities', lead.responsibilities), field('Tools', lead.tools.join(', ') || 'none'), '');
+      field('Responsibilities', lead.responsibilities), '');
   }
   lines.push('## 2. Subagents — Connected Directly to the Lead', '');
   const subagents = rosterOrder(draft).filter(item => item.kind === 'subagent');

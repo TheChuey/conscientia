@@ -577,6 +577,9 @@ class SquadArchitect:
         folder = squad_manager.folder(squad_id)
         if squad_id == CODE_SQUAD_ID:
             raise ValueError("code-squad runs its own plan/build/test/fix pipeline and cannot be redefined here.")
+        if squad_id not in squad_manager.builtin_ids():
+            # A Lead only chooses who runs next. The built-in squads' leads are chat agents too, and keep their tools.
+            draft = draft.model_copy(update={"lead": draft.lead.model_copy(update={"tools": []})})
         plan, pipeline = self._plan_folder_save(folder, draft)
         member_ids = [member.agent_id for member in draft.members]
         removed = self._removed_agents(squad_id, {draft.lead.agent_id, *member_ids})

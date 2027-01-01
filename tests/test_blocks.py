@@ -212,3 +212,11 @@ def test_a_skill_that_cannot_guide_a_choice_is_refused_and_a_command_part_keeps_
     assert not (library / "agents" / "my-web-searcher").exists()
     command = logic_parts.read_definition("command-runner")
     assert blocks._part_changes("command-runner", PartEdits(guides=["choose-sources"]))["skills"] == [*command.skills[:1], "choose-sources"]
+
+
+def test_a_lead_is_saved_without_tools(library):
+    draft = _squad()
+    draft.lead.tools = ["read_file"]
+    saved = blocks.save_squad("mine", draft)
+    assert saved["nodes"]["mine-lead"]["tools"] == []
+    assert "read_file" not in (library / "squads" / "mine" / "mine-lead.md").read_text()
