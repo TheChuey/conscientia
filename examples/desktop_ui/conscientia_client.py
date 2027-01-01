@@ -194,7 +194,7 @@ def _panels_in(widget):
 def press(button, action, target="auto", text=""):
     """Button handler: do ``action`` on the panel named ``target``, or on the first one that knows it for "auto".
 
-    Conversations know "send" (``text`` is the message), "new_chat" and "stop". A FileManagerPanel knows "open", "rename",
+    Conversations know "send" (``text`` is the message), "new_chat", "stop", "save_answer" and "save_chat". A FileManagerPanel knows "open", "rename",
     "delete", "new_file", "new_folder" and "refresh". Without a panel there are "web_page" (``text`` is the address)
     and "close".
     """
@@ -263,6 +263,9 @@ class _Panel(ctk.CTkFrame):
         if (self.busy or self._loading) and not self.closed and self._timer is None:  # a job may have started the next one
             self._timer = self.after(POLL_MS, self._poll)
 
+    def files_changed(self):
+        """Something in the window may have changed files."""
+
     def panels(self):
         """All panels of this window, in the order they were made."""
         return _panels_in(self.winfo_toplevel())
@@ -277,12 +280,15 @@ class _Panel(ctk.CTkFrame):
 class _ChatPanel(_Panel):
     """The conversation, the box to type in and the Send button. Subclasses answer in ``send``."""
 
-    ACTIONS = ("send", "new_chat", "stop")
+    ACTIONS = ("send", "new_chat", "stop", "save_answer", "save_chat")
     takes_files = False  # a FileManagerPanel can hand it a file
 
     def __init__(self, master, title, greeting="", **kwargs):
         super().__init__(master, **kwargs)
         self._bubbles = []
+        self.transcript = []  # (who, text) of each message and answer, for saving
+        self.failed = False  # the last answer is an error, or it was stopped
+        self.progress = None  # (done, all) while a StepsPanel sends its steps
 
         header = ctk.CTkFrame(self, fg_color="transparent")
         header.pack(fill="x", padx=12, pady=(8, 0))
@@ -359,14 +365,17 @@ class _ChatPanel(_Panel):
     def clear(self):
         for child in self.log.winfo_children():
             child.destroy()
+        self.transcript = []
         if self.greeting:
             self.say(self.greeting, copy=False)
 
     # sending
 
     def do(self, action, text=""):
-        """Do one of ``ACTIONS``. While it answers, a conversation can only be stopped."""
-        if self.busy and action == "stop":
+        """Do one of ``ACTIONS``. While it answers, a conversation can only be stopped or saved."""
+        if action in ("save_answer", "save_chat"):
+            self.save(whole=action == "save_chat")
+        elif self.busy and action == "stop":
             self.stop()
         elif not self.busy and action == "new_chat":
             self.clear()
@@ -392,6 +401,7 @@ class _ChatPanel(_Panel):
             self.say(missing, copy=False)
             return False
         self.say(message, mine=True)
+        self.transcript.append(("You", message))
         self._set_busy(True)
         self._status = self.say("Working...", copy=False)
         self.send(message)
@@ -406,16 +416,38 @@ class _ChatPanel(_Panel):
     def _show_button(self):
         self.button.configure(state="disabled" if self.busy else "normal")
 
-    def finish(self, text, note=""):
+    def finish(self, text, note="", failed=False):
         self._status.destroy()
         self.say(text, note=note)
-        self._done()
+        self._done(text, failed)
 
-    def _done(self):
+    def _done(self, text, failed=False):
+        self.failed = failed
+        self.transcript.append(("Error" if failed else "Answer", text))
         self._set_busy(False)
-        for panel in self.panels():  # the work may have changed files
-            if isinstance(panel, FileManagerPanel):
-                panel.refresh()
+        for panel in self.panels():
+            panel.files_changed()
+
+    def save(self, whole=False):
+        """Ask for a file name, then save the last answer, or the ``whole`` conversation."""
+        answers = [text for who, text in self.transcript if who == "Answer"]
+        if not answers:
+            messagebox.showinfo("Save", "There is no answer to save yet.", parent=self.winfo_toplevel())
+            return
+        path = filedialog.asksaveasfilename(parent=self.winfo_toplevel(), defaultextension=".txt",
+                                            initialfile="conversation.txt" if whole else "answer.txt",
+                                            filetypes=[("Text", "*.txt"), ("Markdown", "*.md"), ("All files", "*.*")])
+        if not path:
+            return
+        text = "\n\n".join(f"{who}:\n{text}" for who, text in self.transcript) if whole else answers[-1]
+        try:
+            with open(path, "w", encoding="utf-8") as file:
+                file.write(text + "\n")
+        except OSError as exc:
+            messagebox.showerror("Save", f"The file could not be saved: {exc}", parent=self.winfo_toplevel())
+            return
+        for panel in self.panels():
+            panel.files_changed()
 
     def send(self, message):
         raise NotImplementedError
@@ -575,7 +607,7 @@ class PartPanel(_ChatPanel):
                 result = try_part(self.part_id, message, inputs, folder)
             except Exception as exc:  # always answer, or the button would stay disabled
                 text = str(exc)
-                self.on_screen(lambda: self.finish(text))
+                self.on_screen(lambda: self.finish(text, failed=True))
                 return
             self.on_screen(lambda: self._show_result(result, folder))
 
@@ -585,7 +617,7 @@ class PartPanel(_ChatPanel):
         self._status.destroy()
         kind, heading, items = read_result(result)
         if not heading and not items:
-            self.finish(format_result(result))
+            self.finish(format_result(result), failed=kind == "failed")
             return
         row = ctk.CTkFrame(self.log, fg_color="transparent")
         row.pack(fill="x", pady=4)
@@ -598,7 +630,7 @@ class PartPanel(_ChatPanel):
         text = format_result(result)
         self._small_button(row, "Copy all" if len(items) > 1 else "Copy", lambda: self._copy(text)).pack(anchor="w", padx=4)
         self._to_end()
-        self._done()
+        self._done(text, kind == "failed")
 
     def _show_item(self, master, item, folder):
         card = ctk.CTkFrame(master, fg_color="#3A3D42", corner_radius=8)
@@ -751,9 +783,9 @@ class ChatAgentPanel(_ChatPanel):
             self.history += [{"role": "user", "content": message}, {"role": "assistant", "content": status["reply"]}]
             self.finish(status["reply"], note)
         elif status["state"] == "stopped":
-            self.finish("Stopped.", note)
+            self.finish("Stopped.", note, failed=True)
         else:
-            self.finish("The agent failed: " + (status.get("error") or "no reason given"), note)
+            self.finish("The agent failed: " + (status.get("error") or "no reason given"), note, failed=True)
 
 
 class FileManagerPanel(_Panel):
@@ -828,6 +860,8 @@ class FileManagerPanel(_Panel):
     def refresh(self):
         self.show(self.path)
 
+    files_changed = refresh
+
     def show(self, path):
         query = urllib.parse.urlencode({"path": path, "folder": self.folder})
         self._ask(lambda: call(f"/api/file-manager/list?{query}"), lambda listing: self._fill(path, listing))
@@ -892,6 +926,7 @@ class FileManagerPanel(_Panel):
         self._mark(entry)
         self.message.configure(text="")
         if entry["type"] == "file" and self.target():
+            self.target().use_folder(self.folder)  # another widget may have handed over a file of its own folder
             self.target().use_file(entry["path"])
 
     def go_up(self):

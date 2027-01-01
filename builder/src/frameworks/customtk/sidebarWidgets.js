@@ -2,6 +2,8 @@
 
 import ChatAgent from "./conscientia/chatAgent"
 import FileManager from "./conscientia/fileManager"
+import { AudioPlayer, FilePicker, ImageGallery, ProgressBar, SearchBox, StepChecklist } from "./conscientia/panelWidgets"
+import SaveResult from "./conscientia/saveResult"
 import MainWindow from "./widgets/mainWindow"
 import TopLevel from "./widgets/toplevel"
 import Frame from "./widgets/frame"
@@ -15,6 +17,13 @@ import SpinBox from "./widgets/spinBox"
 
 import ChatAgentImage from "./assets/widgets/main/chatAgent.png"
 import FileManagerImage from "./assets/widgets/main/fileManager.png"
+import FilePickerImage from "./assets/widgets/main/filePicker.png"
+import SearchBoxImage from "./assets/widgets/main/searchBox.png"
+import ProgressBarImage from "./assets/widgets/main/progressBar.png"
+import StepChecklistImage from "./assets/widgets/main/stepChecklist.png"
+import SaveResultImage from "./assets/widgets/main/saveResult.png"
+import ImageGalleryImage from "./assets/widgets/main/imageGallery.png"
+import AudioPlayerImage from "./assets/widgets/main/audioPlayer.png"
 import MainWindowImage from "./assets/widgets/main/mainwindow2.png"
 import TopLevelImage from "./assets/widgets/main/Toplevel2.png"
 import FrameImage from "./assets/widgets/main/frame2.png"
@@ -39,6 +48,41 @@ const CustomTkWidgets = [
         name: "File Manager",
         img: FileManagerImage,
         widgetClass: FileManager
+    },
+    {
+        name: "File picker",
+        img: FilePickerImage,
+        widgetClass: FilePicker
+    },
+    {
+        name: "Search box",
+        img: SearchBoxImage,
+        widgetClass: SearchBox
+    },
+    {
+        name: "Progress bar",
+        img: ProgressBarImage,
+        widgetClass: ProgressBar
+    },
+    {
+        name: "Step checklist",
+        img: StepChecklistImage,
+        widgetClass: StepChecklist
+    },
+    {
+        name: "Save result",
+        img: SaveResultImage,
+        widgetClass: SaveResult
+    },
+    {
+        name: "Image gallery",
+        img: ImageGalleryImage,
+        widgetClass: ImageGallery
+    },
+    {
+        name: "Audio player",
+        img: AudioPlayerImage,
+        widgetClass: AudioPlayer
     },
     {
         name: "Main window",
