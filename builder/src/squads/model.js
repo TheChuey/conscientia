@@ -90,7 +90,7 @@ export const BUFFER_LIMIT = 8000
  */
 export const newBuffer = ({buffers}, from=[], to=[]) => ({
     id: `BUFFER-${Date.now().toString(36)}`, name: buffers.length ? `Buffer ${buffers.length + 1}` : "Buffer", from, to, 
-    organize: "item", give: "list", limit: BUFFER_LIMIT
+    organize: "item", give: "list", shape: "match", limit: BUFFER_LIMIT
 })
 
 export const isBuffer = (id) => id.startsWith("BUFFER-")

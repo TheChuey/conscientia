@@ -159,6 +159,8 @@ class BufferDraft(BaseModel):
     after: List[str] = Field(default_factory=list, max_length=21, alias="to", description="The boxes that get them; FINISH is the Lead's answer")
     organize: Literal["item", "heading", "size"] = "item"
     give: Literal["list", "text"] = Field(default="list", description="What an agent gets when the text is longer than limit")
+    shape: Literal["match", "as_is"] = Field(default="match", description="match: a step or part gets the kind of data it takes "
+                                                                          "(squads/logic_buffer_shapes.py)")
     limit: int = Field(default=8_000, ge=500, le=100_000, description="Up to this many characters, an agent gets the whole text")
 
 

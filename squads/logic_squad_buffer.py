@@ -10,7 +10,7 @@ What it holds is organized into sections by code, as ``organize`` says:
     heading  text is split at its Markdown headings, so an agent before the buffer can organize text by writing them
     size     text is split into pieces of about PIECE_CHARS characters
 
-A step or a part gets the sections as separate records. An agent gets all the text when it fits ``limit``, else a list of
+A step or a part gets the sections as separate records, in the kind of data it takes (``logic_buffer_shapes``). An agent gets all the text when it fits ``limit``, else a list of
 the sections to open one by one (``give`` is "list") or an equal share of each (``give`` is "text").
 
 A new run replaces what is not saved. The sections are in ``library/squads/<id>/.buffers.json`` (gitignored).
@@ -81,12 +81,6 @@ def sections_of(records: Iterable[dict[str, Any]], *, organize: str, kind: str, 
             found += [{"id": uuid.uuid4().hex[:12], "title": part[:200], "text": piece, "fields": record, **common}
                       for part, piece in split(title, text)]
     return found
-
-
-def records_of(sections: Iterable[dict[str, Any]]) -> list[dict[str, Any]]:
-    """The sections as the records a step or a part works on."""
-    return [record for item in sections for record in
-            (item["records"] if "records" in item else [{**item["fields"], "title": item["title"], "text": item["text"]}])]
 
 
 def _shares(lengths: list[int], limit: int) -> list[int]:
