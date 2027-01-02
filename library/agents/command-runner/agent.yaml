@@ -1,5 +1,6 @@
 id: command-runner
 name: Command Runner
+category: Commands
 description: Choose and run one of a skill's offered commands, and report whether it passed.
 code_job: "Lists allowed commands"
 model_choice: "Which fits the task?"

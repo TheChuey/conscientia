@@ -1,5 +1,6 @@
 id: knowledge-searcher
 name: Knowledge Searcher
+category: RAG
 description: Search one knowledge branch for a query and choose which document hits are on-topic.
 code_job: "Lists the documents found"
 model_choice: "Which are on topic?"

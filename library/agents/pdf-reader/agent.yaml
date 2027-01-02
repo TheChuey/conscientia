@@ -1,5 +1,6 @@
 id: pdf-reader
 name: PDF Reader
+category: Web
 description: Read one PDF and return the passages that answer one question.
 code_job: "Lists the PDF's passages"
 model_choice: "Which hold the answer?"

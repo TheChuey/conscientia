@@ -1,5 +1,6 @@
 id: code-reviewer
 name: Code Reviewer
+category: Files
 description: Review one code file with code-run checks and give a verdict label.
 code_job: "Lists the errors it finds"
 model_choice: "Clean, or has issues?"

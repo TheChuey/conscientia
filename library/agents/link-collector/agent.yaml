@@ -1,5 +1,6 @@
 id: link-collector
 name: Link Collector
+category: Web
 description: List the links on one web page and choose which fit the question.
 code_job: "Lists the page's links"
 model_choice: "Which fit the task?"

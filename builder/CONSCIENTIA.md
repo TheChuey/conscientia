@@ -17,7 +17,9 @@ To run the builder on its own, run `npm install` once in this folder, then `npm 
 - **Run Inspector** opens a run in Conscientia's Run Inspector, in its own browser tab. The button is in **Test runs** and next to
   **Run** and **Stop** wherever a squad is tested.
 - **Window** and **Squad** switch between designing a GUI and designing a squad.
-- **Parts** lists your Conscientia parts. Drag one onto the window. It becomes a chat: the part answers each message by itself,
+- **Parts** lists your Conscientia parts in groups: Web, Files, RAG and Commands. Click a heading to close or open its group. The
+  Parts list of the Squad screen has the same groups. A copy of a part stays in the group of the original; to move it, change
+  `category` in its `agent.yaml` (**Look inside**). A new name there makes a new group. Drag one onto the window. It becomes a chat: the part answers each message by itself,
   without the earlier ones. A file or folder has a **Browse** button, and knowledge branches and documents have a list. Results are
   shown as cards: passages with their source, pages and files with a button to open them, and a colored verdict for a code review.
   The example of a result on the canvas is not part of the window. To change what a part is told, make a copy of it on the Squad screen (**Look inside**).
