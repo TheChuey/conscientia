@@ -8,7 +8,7 @@ code_steps:
   - code: "pages = address_list(your list + what comes in)"
     why: "Put the addresses in one list, each once, with the note beside it. At most 40."
   - code: "facts = check_web_pages(pages)"
-    why: "Open each page: does it open, how much text has it, is it free, and who wrote it?"
+    why: "Open each page: does it open, how much text has it, is it free, and who wrote it? What does it say about itself?"
   - code: "remove pages that are not free or can't be read"
     why: "Each of the two checks can be turned off on the box. A page that may not be free stays, marked \"unknown\"."
   - code: "if no page opened: error"
@@ -24,7 +24,7 @@ input_contract:
   description: A list of web addresses, each with a note if there is one, and one question.
 output_contract:
   kind: url
-  description: The chosen pages, each with its URL, title and what the checks found.
+  description: The chosen pages, each with its title, URL and a short description in the page's own words.
 tools:
   - check_web_pages
 skills: [choose-reliable-pages]

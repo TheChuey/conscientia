@@ -27,7 +27,7 @@ SUMMARY = ("Conscientia step: opens web pages, removes menus, ads and links, and
            "with its headings, lists, dates and times.")
 # How much of this step's result the next agent is given. Other results are cut sooner, which would lose most of a page.
 CONTEXT_CHARS = 12_000
-MAX_PAGES = 5
+MAX_PAGES = 10  # as many as the other steps work through
 SHORT_PAGE_CHARS = 200  # less than this is often a page that only shows its content in a browser or after signing in
 
 DATES = ("Published", "Updated", "Starts", "Ends")
@@ -162,11 +162,14 @@ def _page(step: StepInput, record: dict[str, Any]) -> tuple[dict[str, Any], int]
     dates = page_dates(html, url) if is_html(html) else {}
     head = [f"# {title or url}", f"Source: {url}"]
     head += [f"Site: {one_line(about['site'])}"] if about.get("site") else []
+    description = one_line(about.get("description")) or one_line(record.get("description"))
+    head += [f"Description: {description}"] if description else []
     head += [f"{label}: {dates[label]}" for label in DATES if label in dates]
     if not dates:  # said, so that an agent does not guess one
         head.append("Published: not declared by the page (look for a date in the text)")
     head.append(f"Read: {datetime.now():%Y-%m-%d %H:%M}")
-    return {"text": "\n".join(head) + f"\n\n{text}", "url": url, "title": title}, len(text)
+    return {"text": "\n".join(head) + f"\n\n{text}", "url": url, "title": title,
+            **({"description": description} if description else {})}, len(text)
 
 
 def run(step: StepInput) -> StepOutput:

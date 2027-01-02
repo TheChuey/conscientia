@@ -475,3 +475,15 @@ def test_a_part_works_on_what_a_step_found(folder, monkeypatch):
     result, _ = _squad_run(monkeypatch, folder, [
         ("execute-search-queries", "green tea"), ("append-log-entry", "Searched"), ("page-reader", "How much caffeine?")])
     assert result.result_payload["exchanges"][2]["inputs"][0]["url"] == "https://a.org/tea"
+
+
+@pytest.mark.parametrize("task, request_, name", [
+    ("Write it to a file named 'node-support.txt'.", "", "node-support.txt"),
+    ("path: a/b.md", "Save it as other.txt", "a/b.md"),
+    ("Write the file", "Save the pages in notes/tea.txt please", "notes/tea.txt"),
+    ("Turn old.txt into new.txt", "Tea", "reports/tea.md"),  # two names: which one is meant is not clear
+    ("Save https://a.org/page.html", "Tea", "reports/tea.md"),
+])
+def test_a_file_named_in_a_sentence_gets_that_name(folder, task, request_, name):
+    out = run("create-file", [{"text": "Tea."}], task=task, request=request_, contract="text", workspace=str(folder))
+    assert out.data[0]["file_path"] == name

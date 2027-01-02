@@ -10,7 +10,7 @@
   "tool_results": [
     {
       "tool": "check_web_pages",
-      "output": "{\"pages\": [{\"url\": \"https://cooking.example/soup\", \"opened\": true, \"title\": \"Ten soups for winter\", \"chars\": 5200, \"readable\": true, \"free\": \"yes\", \"free_why\": \"no payment or login block was found\", \"official\": false, \"starts\": \"A warm soup is quick to make.\"}]}"
+      "output": "{\"pages\": [{\"url\": \"https://cooking.example/soup\", \"opened\": true, \"title\": \"Ten soups for winter\", \"chars\": 5200, \"readable\": true, \"free\": \"yes\", \"free_why\": \"no payment or login block was found\", \"official\": false, \"description\": \"A warm soup is quick to make.\"}]}"
     }
   ],
   "model_reply": "{\"pick\": [], \"skip\": \"off-topic\"}",

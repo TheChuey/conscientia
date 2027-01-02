@@ -48,11 +48,25 @@ def test_every_page_gets_facts_or_the_reason_it_did_not_open(monkeypatch):
     assert (gone["opened"], gone["free"], gone["reason"]) == (False, "unknown", "HTTP 404")
 
 
+@pytest.mark.parametrize("html, text, description", [
+    ('<meta name="description" content="How long solar panels last &amp; why.">', LONG, "How long solar panels last & why."),
+    ("<meta content='All you need to know about solar panels.' property='og:description'>", LONG, "All you need to know about solar panels."),
+    ('<meta name="description" content="Home">', "# Solar\n\nMenu\n\nSolar panels last for 25 to 30 years on most roofs.", "Solar panels last for 25 to 30 years on most roofs."),
+])
+def test_a_description_is_the_page_s_own_or_its_first_sentences(html, text, description):
+    assert web_tools.page_description(html, text) == description
+
+
+def test_a_long_description_ends_after_a_sentence():
+    found = web_tools.page_description("", LONG)
+    assert len(found) <= 300 and found.endswith("years.")
+
+
 # --- What the agent is offered --------------------------------------------------------------------------
 
 def _page(url, **changes):
     return {"url": url, "opened": True, "title": url[8:], "chars": 5000, "readable": True, "free": "yes", "free_why": "", "official": False,
-            "starts": "", **changes}
+            "description": "", **changes}
 
 
 def _run(urls, pages, pick="A", **given):
@@ -97,6 +111,13 @@ def test_a_list_keeps_notes_and_drops_repeats_and_locks_the_tool():
     assert len(rows) == 2
     assert outside_input({"urls": rows}, {"urls": ["https://a.org/x", "https://evil.org"]}).endswith("not https://evil.org.")
     assert outside_input({"urls": rows}, {"urls": ["https://a.org/x"]}) == ""
+
+
+def test_each_chosen_page_comes_with_its_title_address_and_description():
+    page = _page("https://a.org/x", title="Solar panels", description="How long they last.")
+    (record,) = _run("https://a.org/x - mine", [page])[0].deliverable
+    assert record == {"title": "Solar panels", "url": "https://a.org/x", "description": "How long they last.", "free": "yes", "note": "mine",
+                      "quote": "Solar panels. How long they last."}
 
 
 # --- Where a squad's list comes from -------------------------------------------------------------------
@@ -157,3 +178,19 @@ def test_the_settings_are_saved_and_wrong_ones_refused():
     assert saved["nodes"][0]["urls"] == "https://own.org" and saved["nodes"][0]["page_checks"] == []
     assert validate_pipeline(saved, "lead", [PART]) == []
     assert validate_pipeline(pipeline(page_checks=["cheap"]), "lead", [PART])
+
+
+def test_the_chosen_pages_are_cleaned_held_and_written_to_a_text_file(squad, monkeypatch):
+    """URL Picker -> Clean web page -> a buffer -> Create a file: each page's address, description and text."""
+    html = f'<html><title>Tea</title><meta name="description" content="Everything about green tea and caffeine."><body><p>{LONG}</p></body></html>'
+    monkeypatch.setattr(web_tools, "_fetch_page", lambda url, client: (url, "html", html))
+    boxes = [PART, "clean-web-page", "create-file"]
+    monkeypatch.setattr(lo.LeadPattern, "_part_context", lambda self, state, agent, model, item: PartContext(
+        ask=lambda *args: '{"pick": ["A", "B"], "skip": ""}', run_tool=lambda name, args: getattr(web_tools, name)(**args)))
+    result = squad(boxes, [_buffer(["clean-web-page"], ["create-file"])], edges=[(PART, "clean-web-page")],
+                   settings={PART: {"urls": "https://a.org/tea\nhttps://b.org/tea"}})
+    assert [task["status"] for task in result.result_payload["exchanges"]] == ["done"] * 3
+    (written,) = squad.docs.rglob("*.md")
+    text = written.read_text(encoding="utf-8")
+    for expected in ("Source: https://a.org/tea", "Source: https://b.org/tea", "Description: Everything about green tea", "25 to 30 years"):
+        assert expected in text

@@ -590,7 +590,31 @@ def article_text(html: str, url: str) -> tuple[str, str, dict[str, str]]:
     meta = trafilatura.extract_metadata(html, default_url=url, extensive=False)
     found = {key: " ".join(str(getattr(meta, name, None) or "").split())[:200]
              for key, name in (("title", "title"), ("site", "sitename"))}
+    found["description"] = page_description(html, text)
     return found.pop("title"), text.strip(), {key: value for key, value in found.items() if value}
+
+
+DESCRIPTION_CHARS = 300
+
+
+def page_description(html: str, text: str) -> str:
+    """One or two sentences about a page: what it declares about itself, else the first sentences of its text. Both are
+    the page's own words."""
+    found = {}
+    for tag in re.findall(r"(?is)<meta\b[^>]*>", html):
+        given = {name.lower(): a or b for name, a, b in re.findall(r"""(?s)([\w:-]+)\s*=\s*(?:"([^"]*)"|'([^']*)')""", tag)}
+        kind = (given.get("name") or given.get("property") or "").lower()
+        if kind in ("description", "og:description", "twitter:description"):
+            found.setdefault(kind, " ".join(_unescape(given.get("content") or "").split()))
+    declared = next((found[kind] for kind in ("description", "og:description", "twitter:description") if len(found.get(kind, "")) >= 30), "")
+    if not declared:  # the first paragraphs that are sentences, and not headings or menus
+        lines = (" ".join(line.split()) for line in text.splitlines() if not line.lstrip().startswith(("#", "|", "-", "*", "`")))
+        declared = " ".join([line for line in lines if len(line) >= 40][:2]) or " ".join(text.split())
+    if len(declared) <= DESCRIPTION_CHARS:
+        return declared
+    cut = declared[:DESCRIPTION_CHARS]
+    end = max(cut.rfind(mark) for mark in (". ", "! ", "? "))
+    return cut[:end + 1] if end > 80 else f"{cut.rsplit(' ', 1)[0]}…"
 
 
 def _strip_tags(html: str) -> str:
@@ -747,13 +771,15 @@ def _check_one(url: str) -> dict:
     info: dict = {}
     if kind == "pdf":
         title, text = _pdf_text(body)
+        about = page_description("", text)
         free, why = ("yes", "the PDF opened") if text.strip() else ("unknown", "the PDF has no text that can be read")
     else:
         title, text, info = _page_text(body, final_url)
+        about = page_description(body, text)
         free, why = _free_to_read(body, text)
     return {"opened": True, "title": title, "chars": len(text), "readable": len(text) >= CHECK_MIN_CHARS, "free": free,
             "free_why": why, **{key: info[key] for key in ("author", "date", "site") if info.get(key)},
-            "official": bool(_OFFICIAL_HOST.search(urlparse(final_url).hostname or "")), "starts": " ".join(text.split())[:200]}
+            "official": bool(_OFFICIAL_HOST.search(urlparse(final_url).hostname or "")), "description": about}
 
 
 @tool
@@ -764,7 +790,7 @@ def check_web_pages(urls: str) -> str:
     free is "yes", "no" or "unknown" and free_why is the reason. Some paywalls can't be seen, and a page that did not open
     says nothing about its price. official is true for a government, university or international organization's address.
     Returns JSON: {pages: [{url, opened, reason?, title, chars, readable, free, free_why, author?, date?, site?,
-    official, starts}]}.
+    official, description}]}. description is the page's own, or its first sentences.
     """
     targets = [url for url in _extract_urls(urls) if urlparse(url).scheme in ("http", "https")][:CHECK_MAX_PAGES]
     if not targets:

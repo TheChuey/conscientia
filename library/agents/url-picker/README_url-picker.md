@@ -13,6 +13,12 @@
 
 Link Collector looks inside each page for links. URL Picker compares the pages themselves.
 
+## What comes out
+
+Each chosen page with its `title`, `url` and `description`: what the page declares about itself, else its first sentences.
+No model writes it. To keep the pages' text, put "Clean web page" after this part: its text starts with the title, the
+address and the description of each page. Then a buffer holds it, or "Create a file" writes it to a file.
+
 ## Where the addresses come from
 
 1. **Its own box in a squad:** type them under "Your web addresses", one on each line, with a note if you like:

@@ -37,8 +37,8 @@ def _shown(row, page):
     if page.get("official"):
         facts.append("Government, university or international organization")
     facts += [f"{name}: {page[key]}" for name, key in (("Author", "author"), ("Date", "date"), ("Site", "site")) if page.get(key)]
-    if page.get("starts"):
-        facts.append(f'Starts: "{page["starts"]}"')
+    if page.get("description"):
+        facts.append(f'About: "{page["description"]}"')
     return ". ".join(facts)
 
 
@@ -59,6 +59,8 @@ def prepare(task, context) -> PreparedOptions:
     kept = [(row, page) for row, page in pages if not _why_not(page, checks)]
     prepared = options([{"url": row["url"], "title": page.get("title") or row["title"] or _short(row["url"]),
                          "passages": [_shown(row, page)]} for row, page in kept], max_groups=MAX_PAGES, cap_chars=MAX_PAGES * 1_200)
+    context.extras["about"] = {row["url"]: {"description": page.get("description") or "", "free": page["free"], "note": row["note"]}
+                               for row, page in kept}
     notes = []
     if skipped > 0:
         notes.append(f"Only the first {MAX_PAGES} of {len(rows)} addresses were checked.")
