@@ -26,8 +26,8 @@ CASE_IDS = [f"{pid}:{path.stem}" for pid, path in CASE_PARAMS]
 
 
 def test_the_matrix_is_populated():
-    # The inventory is the 10 tool/skill-using parts (the 8 tool-less parts were pruned).
-    assert len(PART_IDS) == 10, PART_IDS
+    # The inventory is the 11 tool/skill-using parts (the 8 tool-less parts were pruned).
+    assert len(PART_IDS) == 11, PART_IDS
 
 
 @pytest.mark.parametrize("part_id", PART_IDS)

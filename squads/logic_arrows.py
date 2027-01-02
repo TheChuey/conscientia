@@ -14,6 +14,7 @@ from typing import Any, Callable
 
 from conscientia_steps import interface_conscientia_steps as conscientia_steps
 from file_manager.interface_file_manager import file_backend
+from parts import address_list
 from squads.logic_buffer_shapes import NOT_SHAPED, fits, shape_for, wanted_kinds
 from squads.logic_squad_folders import FINISH, START
 
@@ -91,7 +92,7 @@ def _rule(source: str, target: str, before: dict[str, Any] | None, after: dict[s
             if takes == "query":
                 return "ok", f"{name} searches with the user's request."
             return "break", (f"{name} needs {_plain(takes)}, but START only has the user's request. Put a part "
-                             f"that gives {_plain(takes)} before it.")
+                             f"that gives {_plain(takes)} before it" + (", or list them on its own box." if takes == "urls" else "."))
         if not before.get("output_contract") or (takes == "query" and conscientia_steps.get(source)):
             if takes == "query":
                 return "check", (f"{name} does not get {sender}'s text. It works from the user's request and the "
@@ -290,10 +291,14 @@ def check_arrows(edges: list[tuple[str, str]],
     for source, target in edges:
         before, after = nodes.get(source), nodes.get(target)
         (gives, gives_note), (takes, takes_note) = _gives(before, source), _takes(after, target)
+        own_list = takes == "urls" and bool(address_list(getattr(folders.get(target), "urls", None)))
         rules = []
         for sender in _senders(source, target, edges, nodes):
             node = nodes.get(sender)
-            rules.append(_rule(sender, target, node, after, _gives(node, sender)[0], takes))
+            rule = _rule(sender, target, node, after, _gives(node, sender)[0], takes)
+            if own_list and after and rule[0] == "break" and (sender == START or node):
+                rule = "ok", f"{after.get('name') or target} works on the addresses listed on its own box."
+            rules.append(rule)
         level, message = min(rules, key=lambda rule: ("break", "check", "ok").index(rule[0]))
         if level != "break":
             level, message = _folder_rule(source, target, before, after, folders, gives) or (level, message)

@@ -5227,14 +5227,18 @@ class LeadPattern(BasePattern):
         previous part's deliverable; each item passes or fails on its own."""
         run, agent = state.run, task["agent"]
         pdef = state.part_defs[agent]
+        # A list typed on the box is enough by itself; what comes from the boxes before it is added to it.
+        own_list = bool(pdef.input_contract.kind == "urls" and part_api.address_list(state.nodes.get(agent, {}).get("urls")))
         _, buffered, missing = self.buffer_records(state, agent, pdef.input_contract.kind)
-        if missing and pdef.input_contract.kind != "query" and agent not in self._OWN_INPUT:
+        if missing and not own_list and pdef.input_contract.kind != "query" and agent not in self._OWN_INPUT:
             return None, RuntimeError(missing)
         if buffered:
             pass  # the buffer only gives what fits
         elif previous and previous["agent"] in state.part_members:
             prev_out = state.part_defs[previous["agent"]].output_contract
-            if not prev_out.satisfies(pdef.input_contract):
+            if not prev_out.satisfies(pdef.input_contract) and own_list:
+                previous = None
+            elif not prev_out.satisfies(pdef.input_contract):
                 return None, RuntimeError(
                     f"Contract mismatch: {previous['agent']} produces '{prev_out.kind}', but {agent} needs "
                     f"'{pdef.input_contract.kind}'. Fix the squad order or the parts.")
@@ -5242,7 +5246,9 @@ class LeadPattern(BasePattern):
             # A step hands its records on like a part does; a check or a log step lets the data before it through.
             kind, _, previous = self.typed_input(state, lambda given: conscientia_steps.contract_feeds(
                 given, pdef.input_contract.kind))
-            if previous and not conscientia_steps.contract_feeds(kind, pdef.input_contract.kind):
+            if previous and own_list and not conscientia_steps.contract_feeds(kind, pdef.input_contract.kind):
+                previous = None
+            elif previous and not conscientia_steps.contract_feeds(kind, pdef.input_contract.kind):
                 return None, RuntimeError(f"Contract mismatch: {previous['agent']} produces '{kind}', but {agent} needs "
                                           f"'{pdef.input_contract.kind}'. Fix the squad order.")
         try:
@@ -5265,7 +5271,10 @@ class LeadPattern(BasePattern):
         state.part_items[task["id"]] = items
         replies = state.part_replies[task["id"]] = []
         for index, item in enumerate(items, 1):
-            ptask = part_api.PartTask(question=task["task"], input=item, item_id=str(item.get("id") or index))
+            # The Lead can make up addresses in its task. A part that has a list only compares the ones on it.
+            question = task["task"] if "urls" not in item else (
+                f"{part_api.without_addresses(task['task'])}\nThe user asked: {state.objective}")
+            ptask = part_api.PartTask(question=question, input=item, item_id=str(item.get("id") or index))
             context = self._part_context(state, agent, model, item)
             with rag.default_branch(state.knowledge_branch):  # the squad's branch, when it has one
                 result = part_api.run_part(part, ptask, context)
@@ -5336,6 +5345,13 @@ class LeadPattern(BasePattern):
                     value = record.get(kind) or record.get("text") or record.get("url")
                     if value:
                         items.append({kind: value})
+        if kind == "urls":  # a part that compares addresses gets them all at once, each with its title and note
+            params = state.run.request.parameters or {}
+            node = state.nodes.get(pdef.id, {})
+            listed = part_api.address_list([*part_api.address_list(node.get("urls")), *part_api.address_list(
+                prev_records or params.get("urls") or params.get("url"))])
+            checks = node.get("page_checks")
+            return [{"urls": listed, **({} if checks is None else {"checks": checks})}] if listed else []
         if not items:
             params = state.run.request.parameters or {}
             single = {key: params[key] for key in
@@ -5357,6 +5373,8 @@ class LeadPattern(BasePattern):
 
     @staticmethod
     def _item_label(item: dict[str, Any]) -> str:
+        if item.get("urls"):
+            return f"{len(item['urls'])} addresses"
         for key in ("url", "pdf_url", "document_id", "file_path", "query"):
             if item.get(key):
                 return _one_line(str(item[key]), 80)
@@ -5371,8 +5389,6 @@ class LeadPattern(BasePattern):
         timeout_s = float(state.nodes.get(agent, {}).get("timeout_s") or LEAD_NODE_DEFAULTS["timeout_s"])
         deadline = min(time.monotonic() + timeout_s, state.deadline)
         allowed_tools = set(state.part_defs[agent].tools)
-        locked = {str(value) for key, value in item.items()
-                  if key in ("url", "pdf_url") and value}
 
         def ask(system: str, user: str, schema: dict[str, Any]) -> str:
             if codebuilder_run_state.is_cancelled(trace_id):
@@ -5391,12 +5407,10 @@ class LeadPattern(BasePattern):
         def run_tool(name: str, args: dict[str, Any]) -> str:
             if name not in allowed_tools:
                 return f'{{"error": "Tool {name} is not allowed for this part."}}'
-            # Lock a web/PDF tool to this item's URL: a part may only read the one input it was given.
-            for key in ("url", "urls"):
-                value = args.get(key)
-                if value and locked and not locked.intersection(
-                        {value} if isinstance(value, str) else {str(v) for v in value}):
-                    return f'{{"error": "This part may only read {sorted(locked)}, not {value}."}}'
+            # Lock a web/PDF tool to this item's addresses: a part may only read the input it was given.
+            refused = part_api.outside_input(item, args)
+            if refused:
+                return json.dumps({"error": refused})
             functions = tool_catalog.get_tools([name])
             if not functions:
                 return f'{{"error": "Tool {name} is not available."}}'

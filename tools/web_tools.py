@@ -710,6 +710,83 @@ def scrape_urls(urls: str, max_chars_per_page: str = "2500") -> str:
     return _dump({"pages": pages, "failed": failed})
 
 
+CHECK_MAX_PAGES = 40
+CHECK_BUDGET_S = 60.0
+CHECK_MIN_CHARS = 500  # with less text than this there is nothing to read: a menu, a login page or an empty app
+# What a page says instead of its text when it wants a payment or an account. It only counts on a page with little text:
+# a long page that has these words can be about paywalls.
+_WALL_MAX_CHARS = 4000
+_WALL_WORDS = re.compile(
+    r"(?i)subscribe (?:now )?to (?:continue|keep|read)|(?:subscribers?|members?)[- ]only|already a subscriber|"
+    r"to (?:continue|keep) reading,? (?:please )?(?:log|sign|subscribe|register|create)|"
+    r"(?:log|sign) in to (?:continue|read|view)|create (?:a|your) (?:free )?account to (?:continue|read|view)|"
+    r"(?:purchase|buy|get) (?:full )?access to (?:this|the) (?:article|content|page)")
+_OFFICIAL_HOST = re.compile(r"(?i)\.(?:gov|edu|mil|int)$|\.(?:gov|gob|gouv|ac|edu)\.[a-z]{2}$")
+
+
+def _free_to_read(html: str, text: str) -> tuple[str, str]:
+    """("yes", "no" or "unknown", why): whether a page that opened can be read without paying or an account. Publishers
+    tell search engines with isAccessibleForFree (schema.org) or a content tier."""
+    declared = {value.lower() for value in re.findall(r'(?i)"isAccessibleForFree"\s*:\s*"?(?:https?://schema\.org/)?(true|false)', html)}
+    tier = re.search(r'(?i)<meta[^>]+content_tier["\'][^>]*content\s*=\s*["\'](\w+)', html)
+    if "false" in declared or (tier and tier.group(1).lower() in ("locked", "metered")):
+        return "no", "the page says it is for subscribers"
+    wall = _WALL_WORDS.search(text) if len(text) < _WALL_MAX_CHARS else None
+    if wall:
+        return "no", f'the page says "{wall.group().strip()}"'
+    if len(text) < CHECK_MIN_CHARS:
+        if re.search(r"(?i)<input[^>]+type\s*=\s*[\"']?password", html):
+            return "no", "the page asks for a login"
+        return "unknown", "the page shows almost no text"
+    return "yes", "the page says so" if "true" in declared or tier else "no payment or login block was found"
+
+
+def _check_one(url: str) -> dict:
+    with _client(follow_redirects=False) as client:
+        final_url, kind, body = _fetch_page(url, client)
+    info: dict = {}
+    if kind == "pdf":
+        title, text = _pdf_text(body)
+        free, why = ("yes", "the PDF opened") if text.strip() else ("unknown", "the PDF has no text that can be read")
+    else:
+        title, text, info = _page_text(body, final_url)
+        free, why = _free_to_read(body, text)
+    return {"opened": True, "title": title, "chars": len(text), "readable": len(text) >= CHECK_MIN_CHARS, "free": free,
+            "free_why": why, **{key: info[key] for key in ("author", "date", "site") if info.get(key)},
+            "official": bool(_OFFICIAL_HOST.search(urlparse(final_url).hostname or "")), "starts": " ".join(text.split())[:200]}
+
+
+@tool
+def check_web_pages(urls: str) -> str:
+    """Open each web page of a list (at most 40) and report what can be known without judging it: whether it opens, how
+    much text can be read, whether it is free, and who wrote it. It keeps nothing and never logs in.
+
+    free is "yes", "no" or "unknown" and free_why is the reason. Some paywalls can't be seen, and a page that did not open
+    says nothing about its price. official is true for a government, university or international organization's address.
+    Returns JSON: {pages: [{url, opened, reason?, title, chars, readable, free, free_why, author?, date?, site?,
+    official, starts}]}.
+    """
+    targets = [url for url in _extract_urls(urls) if urlparse(url).scheme in ("http", "https")][:CHECK_MAX_PAGES]
+    if not targets:
+        return _dump({"pages": [], "error": "No http(s) links found in 'urls'."})
+    found: dict[str, dict] = {}
+    pool = ThreadPoolExecutor(max_workers=min(8, len(targets)))
+    futures = {pool.submit(_check_one, url): url for url in targets}
+    try:
+        for future in as_completed(futures, timeout=CHECK_BUDGET_S):
+            try:
+                found[futures[future]] = future.result()
+            except Exception as exc:
+                found[futures[future]] = {"reason": _reason(exc)}
+    except TimeoutError:
+        pass
+    finally:
+        pool.shutdown(wait=False, cancel_futures=True)
+    missing = {"opened": False, "readable": False, "free": "unknown"}
+    return _dump({"pages": [{"url": url, **(missing if "opened" not in found.get(url, {}) else {}),
+                             **found.get(url, {"reason": "timed out"})} for url in targets]})
+
+
 # ---------------------------------------------------------------------------
 # 2b. Looking inside one page or PDF: its links, its passages, a PDF's pages
 # ---------------------------------------------------------------------------
@@ -1101,6 +1178,7 @@ def read_pdf_pages(url: str, pages: str) -> str:
 _ONE_LINK = "One http(s) link, exactly as a tool returned it."
 _PDF_LINK = "The PDF's http(s) link, exactly as a tool returned it; the same link for open_pdf, find_in_pdf and read_pdf_pages."
 _TERMS = "The words or phrases to look for, separated by commas, for example: business plan, funding."
+check_web_pages.parameter_descriptions = {"urls": "The http(s) links to check, one on each line; at most 40."}
 page_links.parameter_descriptions = {
     "url": _ONE_LINK,
     "contains": "Optional words, separated by commas: only links whose text or URL has one of them are listed. Empty lists every link.",

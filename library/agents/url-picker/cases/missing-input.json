@@ -1,0 +1,9 @@
+{
+  "name": "missing-input",
+  "description": "No addresses; prepare builds no options.",
+  "question": "How long is the incubation period of measles?",
+  "input": {},
+  "tool_results": [],
+  "model_reply": "{\"pick\": [], \"skip\": \"off-topic\"}",
+  "expected_status": "error"
+}

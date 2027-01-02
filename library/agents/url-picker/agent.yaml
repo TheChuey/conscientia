@@ -1,0 +1,32 @@
+id: url-picker
+name: URL Picker
+category: Web
+description: Check the web pages on its list and choose the ones worth reading. It already has the addresses, so its task is only the question and what the pages must meet.
+code_job: "Checks each web page"
+model_choice: "Which are worth reading?"
+code_steps:
+  - code: "pages = address_list(your list + what comes in)"
+    why: "Put the addresses in one list, each once, with the note beside it. At most 40."
+  - code: "facts = check_web_pages(pages)"
+    why: "Open each page: does it open, how much text has it, is it free, and who wrote it?"
+  - code: "remove pages that are not free or can't be read"
+    why: "Each of the two checks can be turned off on the box. A page that may not be free stays, marked \"unknown\"."
+  - code: "if no page opened: error"
+    why: "That is a connection problem or a wrong list, never \"nothing found\"."
+  - code: "options = [A, B, C, ...]"
+    why: "Give each page a letter, with its note and facts. The agent sees only this list, 10 at a time."
+version: 1
+kind: agent
+mode: pick
+objective: "Choose the web pages worth reading to answer the question. Code already opened and checked them."
+input_contract:
+  kind: urls
+  description: A list of web addresses, each with a note if there is one, and one question.
+output_contract:
+  kind: url
+  description: The chosen pages, each with its URL, title and what the checks found.
+tools:
+  - check_web_pages
+skills: [choose-reliable-pages]
+limits: {model: "", max_tool_rounds: 1, retries: 1, timeout_s: 300}
+reliability_bar: {repeats: 5, pass_rate: 1.0, require_expected_status: true}

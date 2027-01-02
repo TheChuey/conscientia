@@ -28,6 +28,7 @@ Advice that helps the agent in a part pick the right letters. These skills have 
 | --- | --- | --- | --- | --- | --- |
 | [choose-passages](choose-passages.md) | Helps a part's agent tell a passage that answers the question from one that only shares its words. | part | none | none | none |
 | [choose-sources](choose-sources.md) | Helps a part's agent tell a result worth opening from one that only shares a word with the question. | part | none | none | none |
+| [choose-reliable-pages](choose-reliable-pages.md) | Helps a part's agent choose which checked web pages are worth reading for a question. | part | none | none | none |
 
 <a id="documents"></a>
 

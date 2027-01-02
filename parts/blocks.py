@@ -66,6 +66,33 @@ def options(groups: list[dict[str, Any]], *, max_groups: int = DEFAULT_MAX_GROUP
     return prepared
 
 
+_ADDRESS = re.compile(r"https?://[^\s<>\"'`|]+", re.IGNORECASE)
+
+
+def address_list(value: Any) -> list[dict[str, str]]:
+    """A list of web addresses as ``{url, title, note}``, each address once. It comes as records from a squad, or as text
+    with one address on each line, where the other words on the line are its note."""
+    rows: list[dict[str, Any]] = []
+    for entry in value if isinstance(value, (list, tuple)) else str(value or "").splitlines():
+        if isinstance(entry, dict):
+            rows.append(entry)
+        elif found := _ADDRESS.search(str(entry)):
+            words = re.sub(r"^\s*(?:[-*•]|\d{1,3}[.)])\s+", "", str(entry))
+            rows.append({"url": found.group().rstrip(".,;:!?)]"), "note": " ".join(_ADDRESS.sub(" ", words).split()).strip(" -–—:|,;()[]")})
+    once: dict[str, dict[str, str]] = {}
+    for row in rows:
+        url = str(row.get("url") or "").strip()
+        if url:
+            key = re.sub(r"^https?://(www\.)?", "", url.split("#")[0], flags=re.IGNORECASE).rstrip("/")
+            once.setdefault(key, {"url": url, **{name: " ".join(str(row.get(name) or "").split())[:200] for name in ("title", "note")}})
+    return list(once.values())
+
+
+def without_addresses(text: str) -> str:
+    """A text without the web addresses in it."""
+    return re.sub(r"[ \t]{2,}", " ", _ADDRESS.sub("", str(text or ""))).strip()
+
+
 def split_passages(text: str, max_chars: int = PASSAGE_CHARS) -> list[str]:
     """The paragraphs of a text. One longer than ``max_chars`` is cut at its line ends, or in a very long line."""
     passages = []

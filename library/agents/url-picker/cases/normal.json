@@ -1,0 +1,20 @@
+{
+  "name": "normal",
+  "description": "One page fits, one is off-topic and one asks for a payment; the model picks the one that fits.",
+  "question": "How long is the incubation period of measles?",
+  "input": {
+    "urls": [
+      "https://www.who.int/measles - official page",
+      "https://journal.example/measles",
+      "https://cooking.example/soup"
+    ]
+  },
+  "tool_results": [
+    {
+      "tool": "check_web_pages",
+      "output": "{\"pages\": [{\"url\": \"https://www.who.int/measles\", \"opened\": true, \"title\": \"Measles: symptoms and incubation period\", \"chars\": 5200, \"readable\": true, \"free\": \"yes\", \"free_why\": \"no payment or login block was found\", \"official\": true, \"starts\": \"Symptoms of measles usually begin 10 to 14 days after exposure.\", \"site\": \"World Health Organization\"}, {\"url\": \"https://journal.example/measles\", \"opened\": true, \"title\": \"Measles review\", \"chars\": 300, \"readable\": false, \"free\": \"no\", \"free_why\": \"the page says \\\"Subscribe to continue\\\"\", \"official\": false, \"starts\": \"Subscribe to continue\"}, {\"url\": \"https://cooking.example/soup\", \"opened\": true, \"title\": \"Ten soups for winter\", \"chars\": 5200, \"readable\": true, \"free\": \"yes\", \"free_why\": \"no payment or login block was found\", \"official\": false, \"starts\": \"A warm soup is quick to make.\"}]}"
+    }
+  ],
+  "model_reply": "{\"pick\": [\"A\"], \"skip\": \"\"}",
+  "expected_status": "success"
+}

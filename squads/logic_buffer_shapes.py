@@ -27,6 +27,7 @@ TEXT_LIKE = frozenset({"text", "passage", "passages", "note", "section"})  # wha
 NOT_SHAPED = frozenset({"archive-delete-file", "file-finder", "command-runner"})
 FILE_TYPES = {"parse-pdf-document": (".pdf",), "code-reviewer": (".py",)}  # the only files these boxes can use
 MAX_SEARCHES, SEARCH_CHARS = 10, 200
+NOTE_CHARS = 200
 NAME_WORDS, NAME_CHARS = 10, 200  # a file name with spaces is looked for up to this far before its extension
 
 _ADDRESS = re.compile(r"(?:https?://|(?<![\w@./-])www\.)[^\s<>\"'`\\|{}]+", re.IGNORECASE)
@@ -104,8 +105,15 @@ def _address_key(url: str) -> str:
     return re.sub(r"^https?://(www\.)?", "", url.split("#")[0], flags=re.IGNORECASE).rstrip("/")
 
 
+def _note_beside(line: str) -> str:
+    """The words on an address's line, such as "free, no login": a note the user or an agent wrote about it."""
+    words = _ADDRESS.sub(" ", _LINKED.sub(" ", _BULLET.sub("", line)))
+    return " ".join(words.split()).strip(" -–—:|,;()<>[]")[:NOTE_CHARS].strip()
+
+
 def addresses_in(text: str, pdf_only: bool = False) -> list[dict[str, Any]]:
-    """The web addresses in a text, each once, with the words of a Markdown link as the title."""
+    """The web addresses in a text, each once, with the words of a Markdown link as the title and the other words on
+    its line as the note."""
     titles = {match.group(2): match.group(1).strip() for match in _LINKED.finditer(text)}
     plain = _LINKED.sub(lambda match: f" {match.group(2)} ", text)
     found: dict[str, dict[str, Any]] = {}
@@ -114,7 +122,9 @@ def addresses_in(text: str, pdf_only: bool = False) -> list[dict[str, Any]]:
         host = re.sub(r"^https?://", "", url, flags=re.IGNORECASE).split("/")[0]
         if "." not in host and not host.lower().startswith("localhost") or pdf_only and not is_pdf_address(url):
             continue
-        found.setdefault(_address_key(url), {"url": url, "pdf_url": url, "title": titles.get(url, "")})
+        line = plain[plain.rfind("\n", 0, match.start()) + 1:].split("\n", 1)[0]
+        note = _note_beside(line)
+        found.setdefault(_address_key(url), {"url": url, "pdf_url": url, "title": titles.get(url, ""), **({"note": note} if note else {})})
     return list(found.values())
 
 

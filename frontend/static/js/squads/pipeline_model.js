@@ -123,6 +123,9 @@ export function draftFromDetail(detail) {
     member.max_calls = settings.get(member.agent_id)?.max_calls ?? null;
     member.timeout_s = settings.get(member.agent_id)?.timeout_s ?? null;
     member.max_files = settings.get(member.agent_id)?.max_files ?? null;
+    // What URL Picker's box holds: set in the squad designer, kept on save.
+    member.urls = settings.get(member.agent_id)?.urls ?? null;
+    member.page_checks = settings.get(member.agent_id)?.page_checks ?? null;
     member.context_chars = settings.get(member.agent_id)?.context_chars ?? null;
     // Where its files are: set in the squad designer, kept on save.
     member.folder = settings.get(member.agent_id)?.folder ?? null;
@@ -973,6 +976,8 @@ export function savePayload(draft) {
         ...(Number.isInteger(member.timeout_s) ? { timeout_s: member.timeout_s } : {}),
         ...(Number.isInteger(member.max_files) ? { max_files: member.max_files } : {}),
         ...(Number.isInteger(member.context_chars) ? { context_chars: member.context_chars } : {}),
+        ...(member.urls ? { urls: member.urls } : {}),
+        ...(member.page_checks ? { page_checks: member.page_checks } : {}),
         ...(member.folder ? { folder: member.folder } : {}),
         ...(member.tool_folders ? { tool_folders: member.tool_folders } : {}),
         ...(member.search_retry_micro ? { search_retry_micro: member.search_retry_micro } : {}),

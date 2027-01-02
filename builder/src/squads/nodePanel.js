@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react"
 
-import { Button, Input, InputNumber, Select, Tabs, Tag } from "antd"
+import { Button, Checkbox, Input, InputNumber, Select, Tabs, Tag } from "antd"
 
 import { request } from "./api"
 import FolderFields from "./folderFields"
@@ -195,6 +195,25 @@ function NodePanel({node, squad, checks, items, knowledgeBranch, folderUse, fold
             </div>
 
             {kind !== "missing" && <InOut member={node} squad={squad} checks={checks} items={items} />}
+
+            {kind === "part" && node.takes.kind === "urls" &&
+                <>
+                    <Field label="Your web addresses">
+                        <Input.TextArea autoSize={{minRows: 3, maxRows: 12}} maxLength={20000} value={settings.urls ?? ""}
+                                        placeholder={"https://data.gov - free, no login\nhttps://example.org/report"}
+                                        onChange={(event) => onChange({settings: {...settings, urls: event.target.value}})} />
+                        <span className="tw-text-xs tw-text-gray-600">
+                            One on each line, with a note if you like. Addresses from a buffer or the box before it are added to these.
+                        </span>
+                    </Field>
+                    <div className="tw-flex tw-flex-col tw-gap-1 tw-text-sm">
+                        <span className="tw-font-medium">Leave out pages that</span>
+                        <Checkbox.Group className="tw-flex tw-flex-col tw-gap-1" value={settings.page_checks ?? ["free", "readable"]}
+                                        options={[{value: "free", label: "ask for a payment or a login"}, 
+                                                    {value: "readable", label: "can't be opened or have almost no text"}]}
+                                        onChange={(page_checks) => onChange({settings: {...settings, page_checks}})} />
+                    </div>
+                </>}
 
             {(kind === "part" || kind === "step") && <Button onClick={() => onLook({kind, id})}>Look inside</Button>}
 
