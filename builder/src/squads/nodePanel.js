@@ -203,7 +203,7 @@ function NodePanel({node, squad, checks, items, knowledgeBranch, folderUse, fold
                                         placeholder={"https://data.gov - free, no login\nhttps://example.org/report"}
                                         onChange={(event) => onChange({settings: {...settings, urls: event.target.value}})} />
                         <span className="tw-text-xs tw-text-gray-600">
-                            One on each line, with a note if you like. Addresses from a buffer or the box before it are added to these.
+                            One on each line, with a note if you like. Used only when no addresses come in from a buffer or the box before it.
                         </span>
                     </Field>
                     <Field label="Requirements">

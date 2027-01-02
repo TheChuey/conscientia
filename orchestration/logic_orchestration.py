@@ -5235,8 +5235,9 @@ class LeadPattern(BasePattern):
         previous part's deliverable; each item passes or fails on its own."""
         run, agent = state.run, task["agent"]
         pdef = state.part_defs[agent]
-        # A list typed on the box is enough by itself; what comes from the boxes before it is added to it.
-        own_list = bool(pdef.input_contract.kind == "urls" and part_api.address_list(state.nodes.get(agent, {}).get("urls")))
+        # Addresses from the boxes before it are used first; a list typed on the box is used when none come in.
+        own_list = part_api.address_list(state.nodes.get(agent, {}).get("urls")) if pdef.input_contract.kind == "urls" else []
+        attached = bool(previous or self.buffers_before(state, agent))
         _, buffered, missing = self.buffer_records(state, agent, pdef.input_contract.kind)
         if missing and not own_list and pdef.input_contract.kind != "query" and agent not in self._OWN_INPUT:
             return None, RuntimeError(missing)
@@ -5281,6 +5282,10 @@ class LeadPattern(BasePattern):
         statuses: list[str] = []
         notes: list[str] = []
         state.part_items[task["id"]] = items
+        if own_list and items[0]["urls"] != own_list:
+            notes.append("Used the addresses that came in, not the list typed on the box.")
+        elif own_list and attached:
+            notes.append("No addresses came in, so the list typed on the box was used.")
         replies = state.part_replies[task["id"]] = []
         for index, item in enumerate(items, 1):
             # The Lead can make up addresses in its task. A part that has a list only compares the ones on it.
@@ -5360,8 +5365,8 @@ class LeadPattern(BasePattern):
         if kind == "urls":  # a part that compares addresses gets them all at once, each with its title and note
             params = state.run.request.parameters or {}
             node = state.nodes.get(pdef.id, {})
-            listed = part_api.address_list([*part_api.address_list(node.get("urls")), *part_api.address_list(
-                prev_records or params.get("urls") or params.get("url"))])
+            listed = part_api.address_list(prev_records or params.get("urls") or params.get("url")) \
+                or part_api.address_list(node.get("urls"))
             checks = node.get("page_checks")
             must = str(node.get("requirements") or "").strip()
             return [{"urls": listed, **({} if checks is None else {"checks": checks}),

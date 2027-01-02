@@ -24,12 +24,13 @@ address and the description of each page. Then a buffer holds it, or "Create a f
 
 ## Where the addresses come from
 
-1. **Its own box in a squad:** type them under "Your web addresses", one on each line, with a note if you like:
-   `https://data.gov - free, no login`.
-2. **A buffer or the box before it:** the results of a step or a part (Run web searches, Web Searcher), or the addresses in
+1. **A buffer or the box before it:** the results of a step or a part (Run web searches, Web Searcher), or the addresses in
    an agent's text. For a Notepad file, put "Read a document" before the buffer and point it to the file's folder.
+2. **Its own box in a squad,** when no addresses come in: type them under "Your web addresses", one on each line, with a
+   note if you like: `https://data.gov - free, no login`.
 
-Both are put together, and each address counts once. The Lead gives the question and the requirements. Addresses that
+The two are never mixed: when addresses come in, the typed list is left out. The result says which was used when there
+was a choice. Each address counts once. The Lead gives the question and the requirements. Addresses that
 the Lead writes in its task are dropped, because a model can make them up.
 
 ## Requirements

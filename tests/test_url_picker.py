@@ -135,13 +135,13 @@ def test_an_agents_text_comes_as_one_list_with_notes(squad, monkeypatch):
     assert [(row["url"], row["note"]) for row in item["urls"]] == [("https://a.org/tea", "free, no login"), ("https://b.org", "")]
 
 
-def test_a_notepad_file_and_the_box_s_own_list_are_put_together(squad, monkeypatch):
+def test_addresses_from_a_notepad_file_replace_the_box_s_own_list(squad, monkeypatch):
     seen = []
     _part_run(monkeypatch, seen)
     (squad.docs / "links.txt").write_text("https://a.org/tea - from Notepad\r\nhttps://own.org\r\n", encoding="utf-8")
-    squad([READ, PART], [_buffer([READ], [PART])], settings={PART: {"urls": "https://own.org - mine", "page_checks": []}})
+    squad([READ, PART], [_buffer([READ], [PART])], settings={PART: {"urls": "https://own.org - mine\nhttps://old.org", "page_checks": []}})
     (item,) = seen
-    assert [(row["url"], row["note"]) for row in item["urls"]] == [("https://own.org", "mine"), ("https://a.org/tea", "from Notepad")]
+    assert [(row["url"], row["note"]) for row in item["urls"]] == [("https://a.org/tea", "from Notepad"), ("https://own.org", "")]
     assert item["checks"] == []
 
 
@@ -149,8 +149,9 @@ def test_its_own_list_is_enough_and_without_any_address_it_stops(squad, monkeypa
     seen = []
     _part_run(monkeypatch, seen)
     squad([PART], [], settings={PART: {"urls": "https://own.org"}})
-    squad([AGENT, PART], [_buffer([AGENT], [PART])], turn=lambda prompt, **kwargs: "No links.", settings={PART: {"urls": "https://own.org"}})
+    result = squad([AGENT, PART], [_buffer([AGENT], [PART])], turn=lambda prompt, **kwargs: "No links.", settings={PART: {"urls": "https://own.org"}})
     assert [[row["url"] for row in item["urls"]] for item in seen] == [["https://own.org"]] * 2
+    assert "No addresses came in, so the list typed on the box was used" in str(result.result_payload["exchanges"][1])
     failed = squad([PART], []).result_payload["exchanges"][0]
     assert failed["status"] == "failed" and len(seen) == 2
 
@@ -234,8 +235,9 @@ def test_the_addresses_of_a_web_search_go_to_it_as_one_list(squad, monkeypatch):
     _part_run(monkeypatch, seen)
     monkeypatch.setattr(lo.steps_host, "call_tool", lambda name, args: json.dumps({"results": [
         {"title": "10 days", "url": "https://weather.example/lancaster/tenday"}, {"title": "Today", "url": "https://other.example/lancaster"}]}))
-    squad(["execute-search-queries", PART], [], edges=[("execute-search-queries", PART)], settings={PART: {"urls": "https://own.org"}})
-    assert [row["url"] for row in seen[0]["urls"]] == ["https://own.org", "https://weather.example/lancaster/tenday", "https://other.example/lancaster"]
+    result = squad(["execute-search-queries", PART], [], edges=[("execute-search-queries", PART)], settings={PART: {"urls": "https://own.org"}})
+    assert [row["url"] for row in seen[0]["urls"]] == ["https://weather.example/lancaster/tenday", "https://other.example/lancaster"]
+    assert "Used the addresses that came in" in str(result.result_payload["exchanges"][1])
 
 
 def test_when_nothing_passes_no_address_of_the_lead_is_opened(squad, monkeypatch):
