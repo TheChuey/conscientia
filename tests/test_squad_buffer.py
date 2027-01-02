@@ -50,10 +50,10 @@ def squad(tmp_path, monkeypatch):
     docs = tmp_path / "docs"
     docs.mkdir()
 
-    def go(tasks, buffers, edges=(), turn=lambda prompt, **kwargs: "Done.", answer=None):
+    def go(tasks, buffers, edges=(), turn=lambda prompt, **kwargs: "Done.", answer=None, settings=None):
         go.trace = f"tr_{uuid.uuid4().hex}"
         boxes = list(dict.fromkeys(tasks))
-        pipeline = normalize_pipeline({"nodes": [{"agent": box, "folder": str(docs)} for box in boxes], "edges": [
+        pipeline = normalize_pipeline({"nodes": [{"agent": box, "folder": str(docs), **(settings or {}).get(box, {})} for box in boxes], "edges": [
             ["START", boxes[0]], *map(list, edges), [boxes[-1], "FINISH"]], "buffers": buffers, "limits": {"max_cycles": 20}})
         squad_manager.write_definition(SQUAD, {"name": "Buffer squad", "pattern": "lead", "lead": LEAD, "members": boxes, "pipeline": pipeline})
         steps = iter([*({"action": "delegate", "agent": box, "task": f"Task {n}", "outcome": "none"} for n, box in enumerate(tasks)),

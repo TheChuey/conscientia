@@ -28,7 +28,7 @@ import yaml
 
 from squad_skills import interface_squad_skills as squad_skills
 
-from .blocks import LETTERS, PreparedOptions, choice_schema, read_choice
+from .blocks import LETTERS, PreparedOptions, address_list, choice_schema, read_choice
 from .modes import MODE_ASSEMBLE, MODE_OPTIONS, Option, evidence
 from .schemas_parts import Contract, PartDefinition
 
@@ -67,6 +67,16 @@ def tool_error(output: Any) -> str:
     if data.get("status") in ("ERROR", "BLOCKED", "FAIL"):
         return str(data.get("result") or data["status"])
     return ""
+
+
+def outside_input(item: dict[str, Any], args: dict[str, Any]) -> str:
+    """Why a tool may not be called with these addresses, or "": a part only reads the addresses it was given."""
+    allowed = {str(item[key]) for key in ("url", "pdf_url") if item.get(key)}
+    allowed |= {row["url"] for row in address_list(item.get("urls"))}
+    asked = [str(url) for key in ("url", "urls") if args.get(key)
+             for url in (args[key] if isinstance(args[key], (list, tuple)) else [args[key]])]
+    other = [url for url in asked if url not in allowed]
+    return f"This part may only read the addresses it was given, not {other[0]}." if allowed and other else ""
 
 
 @dataclass
@@ -310,9 +320,13 @@ def build_prompt(part: LoadedPart, task: PartTask, opts: PreparedOptions, shown:
                  correction: str = "") -> tuple[str, str]:
     """The system and user messages for one model turn. The model only picks; code did and will do the rest."""
     body = [f"Question: {task.question.strip()}"]
-    given = ", ".join(f"{key}: {value}" for key, value in task.input.items() if isinstance(value, str) and 0 < len(value) <= 200)
+    # A list of addresses is not shown: its options are the ones that passed the code's checks.
+    given = ", ".join(f"{key}: {value}" for key, value in task.input.items() if key not in ("urls", "requirements") and isinstance(value, str) and 0 < len(value) <= 200)
     if given:
         body.append(f"Input: {given}")
+    must = str(task.input.get("requirements") or "").strip()
+    if must:
+        body.append(f"\nRequirements, and an option fits only when it meets all of them:\n{must}")
     found = evidence(part.definition, opts)
     if found:
         body.append(f"\nWhat code found:\n{found}")
@@ -371,6 +385,8 @@ def run_part(part: LoadedPart, task: PartTask, context: PartContext) -> PartResu
             accepted, skip = _choose(part, task, context, opts, shown, result)
             result.accepted += accepted
             skips += [skip] if skip else []
+        if opts.note:
+            result.problems.append(opts.note)
         if left_out:
             result.problems.append(f"It was too long: {left_out} passages were not read.")
         if result.accepted:

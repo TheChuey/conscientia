@@ -23,7 +23,7 @@ from parts import (
     PartContext, PartTask, PreparedOptions, build_prompt, list_parts_ids, load_part, model_options, read_choice, read_definition,
     rounds, run_part, system_prompt,
 )
-from parts.logic_parts import AGENTS_ROOT, PartError
+from parts.logic_parts import AGENTS_ROOT, PartError, outside_input
 
 STATUSES = ("success", "nothing_found", "error")
 
@@ -140,16 +140,13 @@ def run_part_once(part_id: str, question: str = "", input_data: dict[str, Any] |
     timeout_s = float(definition.limits.timeout_s)
     allowed = set(definition.tools)
     item = dict(input_data or {})
-    locked = {str(value) for key, value in item.items() if key in ("url", "pdf_url") and value}
 
     def run_tool(name: str, args: dict[str, Any]) -> str:
         if name not in allowed:
             return json.dumps({"error": f"Tool {name} is not allowed for this part."})
-        for key in ("url", "urls"):
-            value = args.get(key)
-            if value and locked and not locked.intersection(
-                    {value} if isinstance(value, str) else {str(v) for v in value}):
-                return json.dumps({"error": f"This part may only read {sorted(locked)}, not {value}."})
+        refused = outside_input(item, args)
+        if refused:
+            return json.dumps({"error": refused})
         functions = tool_catalog.get_tools([name])
         if not functions:
             return json.dumps({"error": f"Tool {name} is not available."})

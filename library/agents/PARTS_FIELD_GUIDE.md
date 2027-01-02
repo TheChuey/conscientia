@@ -19,12 +19,13 @@ ticking a box on a form the manager prepared.
 So every part takes **one input** and gives back **one kind of output**, and the LLM's whole job is to
 point at which prepared options to keep.
 
-## The 10 parts
+## The 11 parts
 
 | Part | You give it | You get back | Tool it uses | What the model decides | How it works (plain) |
 | --- | --- | --- | --- | --- | --- |
 | **web-searcher** | a search `query` | a list of `url`s | internet search | which results are worth reading | Code runs your search and lists the hits (title + source); the model ticks the on-topic ones; code returns those links. |
-| **link-collector** | a page `url` | a list of `url`s | page links | which links on the page fit | Code pulls every link on that page; the model ticks the ones whose text fits the question; code returns those links. |
+| **link-collector** | a page `url` | a list of `url`s | page links | which links on the page fit | Code lists the links on that page, those that share words with the question first; the model ticks the ones whose text or address fits (it sees up to 40); code returns those links. |
+| **url-picker** | a list of `urls` | a list of `url`s | check web pages | which pages are worth reading | Code opens every page and removes those that ask for a payment or can't be read; the model ticks the ones that fit, from their notes and facts; code returns those pages. |
 | **knowledge-searcher** | a `query` | `document_id`s | knowledge search | which indexed docs are on-topic | Code searches your knowledge base and lists each matching document with a snippet; the model ticks the on-topic ones; code returns their ids. |
 | **file-finder** | a `folder` ⚠ | `file_path`s | map files | which files match | Code lists the files under the folder; the model ticks the ones whose path matches the question; code returns those paths. |
 | **page-reader** | a page `url` | `passages` (quotes) | fetch / search page | which passages answer the question | Code fetches the page and splits it into lettered passages; the model ticks the ones that answer the question; code returns those quotes. |

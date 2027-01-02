@@ -2,13 +2,14 @@
 import React from "react"
 
 import { BookOutlined, CodeOutlined, CrownOutlined, DatabaseOutlined, FileAddOutlined, HistoryOutlined, FilePdfOutlined, FileSearchOutlined, 
-            FileTextOutlined, FormOutlined, GlobalOutlined, InboxOutlined, LinkOutlined, OrderedListOutlined, PlayCircleOutlined, PythonOutlined, QuestionCircleOutlined, ReadOutlined, RobotOutlined, 
+            FileTextOutlined, FilterOutlined, FormOutlined, GlobalOutlined, InboxOutlined, LinkOutlined, OrderedListOutlined, PlayCircleOutlined, PythonOutlined, QuestionCircleOutlined, ReadOutlined, RobotOutlined, 
             SafetyOutlined, SaveOutlined, SearchOutlined, SolutionOutlined, SwapOutlined, ToolOutlined, WarningOutlined } from "@ant-design/icons"
 
 // What one part or step does. A part or step that is not listed gets the symbol of its kind.
 const FUNCTION_ICONS = {
     "web-searcher": <SearchOutlined />,
     "link-collector": <LinkOutlined />,
+    "url-picker": <FilterOutlined />,
     "knowledge-searcher": <DatabaseOutlined />,
     "file-finder": <FileSearchOutlined />,
     "page-reader": <ReadOutlined />,

@@ -216,7 +216,7 @@ def test_a_skill_guides_the_choice(tmp_path, monkeypatch):
 def test_the_shipped_skills_that_guide_are_sound():
     from squad_skills import interface_squad_skills as squad_skills
     guides = [skill for skill in squad_skills.all_skills(logic.SKILLS_ROOT).values() if skill.to_choose]
-    assert len(guides) == 2 and all(skill.ok and skill.roles == ["part"] for skill in guides)
+    assert len(guides) == 3 and all(skill.ok and skill.roles == ["part"] for skill in guides)
 
 
 # --- what the shipped parts used to get wrong ----------------------------------------------------

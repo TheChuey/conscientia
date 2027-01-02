@@ -22,7 +22,7 @@ PartMode = Literal["pick", "label", "command"]
 
 class Contract(BaseModel):
     """What one step consumes or produces, so code can refuse a mismatched handoff rather than let a
-    model paper over it. ``kind`` is a short tag (``url``, ``pdf_url``, ``passage``, ``query``,
+    model paper over it. ``kind`` is a short tag (``url``, ``urls`` (a whole list at once), ``pdf_url``, ``passage``, ``query``,
     ``document_id``, ``file_path``, ``text``, ``passages``, ``note``, ``label``, ``section``)."""
 
     kind: str = Field(..., min_length=1, max_length=40)
@@ -30,9 +30,10 @@ class Contract(BaseModel):
 
     def satisfies(self, needed: "Contract") -> bool:
         """True when a producer of this contract can feed a consumer that needs ``needed``. A web address
-        may lead to a PDF, so ``url`` feeds ``pdf_url``; an address that is no PDF finds nothing."""
+        may lead to a PDF, so ``url`` feeds ``pdf_url``; an address that is no PDF finds nothing. Addresses are
+        handed on one by one (``url``) or as one list (``urls``)."""
         return (self.kind == needed.kind or needed.kind in ("", "any")
-                or (self.kind, needed.kind) == ("url", "pdf_url"))
+                or (self.kind, needed.kind) in (("url", "pdf_url"), ("urls", "pdf_url"), ("url", "urls"), ("urls", "url")))
 
 
 class ReliabilityBar(BaseModel):

@@ -36,6 +36,7 @@ def _state(members, part_defs, deliverables=None, params=None, objective="Find t
         run=SimpleNamespace(trace_id="tr_test",
                             request=SimpleNamespace(parameters=params or {})),
         objective=objective,
+        tasks=[],
         members=members,
         part_members=set(members),
         part_defs=part_defs,

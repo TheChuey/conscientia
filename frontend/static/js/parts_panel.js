@@ -76,6 +76,7 @@ function inputTemplate(part) {
   const kind = (part.input_contract && part.input_contract.kind) || 'text';
   const templates = {
     url: { url: 'https://example.org/page' },
+    urls: { urls: ['https://example.org/page - a note about it', 'https://example.org/other'] },
     pdf_url: { pdf_url: 'https://example.org/file.pdf' },
     query: { query: 'measles incubation period' },
     document_id: { document_id: 'folder/document.md', branch: '' },

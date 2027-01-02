@@ -41,6 +41,7 @@ const MEMBERS = {
     "link-collector": {does: "Reads the links on a web page and picks the useful ones"},
     "page-reader": {does: "Reads a web page and copies out what answers the question"},
     "pdf-reader": {does: "Reads a PDF and copies out what answers the question"},
+    "url-picker": {does: "Checks a list of web pages and picks the ones worth reading"},
     "web-searcher": {does: "Searches the web and picks the results that fit"},
 
     "questionnaire": {does: "Asks you questions in a pop-up", takes: {label: "the Lead's questions", example: "Which country is it for?"}, 

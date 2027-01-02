@@ -5,13 +5,15 @@ code_job: "Lists the page's links"
 model_choice: "Which fit the task?"
 code_steps:
   - code: "words = important_words(question)"
-    why: "Drop small words such as \"the\" and \"what\", and keep the ones that matter."
+    why: "Drop small words such as \"the\" and \"what\", and the site's own name, which is in almost every link."
   - code: "links = page_links(url, words)"
-    why: "List the links on the page that contain those words."
+    why: "List the links on the page that contain those words, those with the most words first."
+  - code: "if fewer than 10: add the page's other links"
+    why: "A link that fits can use different words, so the agent looks at the others too."
   - code: "if links failed: error"
     why: "A failed tool is reported as an error, never as \"nothing found\"."
   - code: "options = [A, B, C, ...]"
-    why: "Give each one a letter. The agent sees only this list, up to 10 at a time."
+    why: "Give each one a letter, with its text and address. The agent sees only this list, 10 at a time and 40 in all."
 version: 1
 kind: agent
 mode: pick

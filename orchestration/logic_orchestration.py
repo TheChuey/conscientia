@@ -4002,7 +4002,15 @@ class _LeadState:
         return [agent for agent in self.successors() if self.calls(agent) < self.max_calls(agent)]
 
     def finish_allowed(self) -> bool:
-        return (self.position, LEAD_FINISH) in self.edges
+        return (self.position, LEAD_FINISH) in self.edges and not self.found_no_addresses()
+
+    def found_no_addresses(self, task: dict[str, Any] | None = None) -> bool:
+        """Whether a part that looks for web addresses ended without one (the last task, or this one). A squad that
+        stops there did not do its work, so the Lead can't call it complete."""
+        task = task or (self.tasks[-1] if self.tasks else None)
+        return bool(task and task["status"] == "done" and task["agent"] in self.part_members
+                    and self.part_defs[task["agent"]].output_contract.kind == "url"
+                    and not self.part_deliverables.get(task["id"]))
 
     def finished(self) -> list[dict[str, Any]]:
         return [task for task in self.tasks if task["status"] != "running"]
@@ -5227,14 +5235,19 @@ class LeadPattern(BasePattern):
         previous part's deliverable; each item passes or fails on its own."""
         run, agent = state.run, task["agent"]
         pdef = state.part_defs[agent]
+        # Addresses from the boxes before it are used first; a list typed on the box is used when none come in.
+        own_list = part_api.address_list(state.nodes.get(agent, {}).get("urls")) if pdef.input_contract.kind == "urls" else []
+        attached = bool(previous or self.buffers_before(state, agent))
         _, buffered, missing = self.buffer_records(state, agent, pdef.input_contract.kind)
-        if missing and pdef.input_contract.kind != "query" and agent not in self._OWN_INPUT:
+        if missing and not own_list and pdef.input_contract.kind != "query" and agent not in self._OWN_INPUT:
             return None, RuntimeError(missing)
         if buffered:
             pass  # the buffer only gives what fits
         elif previous and previous["agent"] in state.part_members:
             prev_out = state.part_defs[previous["agent"]].output_contract
-            if not prev_out.satisfies(pdef.input_contract):
+            if not prev_out.satisfies(pdef.input_contract) and own_list:
+                previous = None
+            elif not prev_out.satisfies(pdef.input_contract):
                 return None, RuntimeError(
                     f"Contract mismatch: {previous['agent']} produces '{prev_out.kind}', but {agent} needs "
                     f"'{pdef.input_contract.kind}'. Fix the squad order or the parts.")
@@ -5242,9 +5255,15 @@ class LeadPattern(BasePattern):
             # A step hands its records on like a part does; a check or a log step lets the data before it through.
             kind, _, previous = self.typed_input(state, lambda given: conscientia_steps.contract_feeds(
                 given, pdef.input_contract.kind))
-            if previous and not conscientia_steps.contract_feeds(kind, pdef.input_contract.kind):
+            if previous and own_list and not conscientia_steps.contract_feeds(kind, pdef.input_contract.kind):
+                previous = None
+            elif previous and not conscientia_steps.contract_feeds(kind, pdef.input_contract.kind):
                 return None, RuntimeError(f"Contract mismatch: {previous['agent']} produces '{kind}', but {agent} needs "
                                           f"'{pdef.input_contract.kind}'. Fix the squad order.")
+        if not buffered and not own_list and pdef.input_contract.kind in ("url", "pdf_url", "urls"):
+            missing = self.no_addresses(state, lambda given: conscientia_steps.contract_feeds(given, pdef.input_contract.kind))
+            if missing:
+                return None, RuntimeError(missing)
         try:
             part = part_api.load_part(agent)
         except part_api.PartError as exc:
@@ -5263,9 +5282,16 @@ class LeadPattern(BasePattern):
         statuses: list[str] = []
         notes: list[str] = []
         state.part_items[task["id"]] = items
+        if own_list and items[0]["urls"] != own_list:
+            notes.append("Used the addresses that came in, not the list typed on the box.")
+        elif own_list and attached:
+            notes.append("No addresses came in, so the list typed on the box was used.")
         replies = state.part_replies[task["id"]] = []
         for index, item in enumerate(items, 1):
-            ptask = part_api.PartTask(question=task["task"], input=item, item_id=str(item.get("id") or index))
+            # The Lead can make up addresses in its task. A part that has a list only compares the ones on it.
+            question = task["task"] if "urls" not in item else (
+                f"{part_api.without_addresses(task['task'])}\nThe user asked: {state.objective}")
+            ptask = part_api.PartTask(question=question, input=item, item_id=str(item.get("id") or index))
             context = self._part_context(state, agent, model, item)
             with rag.default_branch(state.knowledge_branch):  # the squad's branch, when it has one
                 result = part_api.run_part(part, ptask, context)
@@ -5336,6 +5362,15 @@ class LeadPattern(BasePattern):
                     value = record.get(kind) or record.get("text") or record.get("url")
                     if value:
                         items.append({kind: value})
+        if kind == "urls":  # a part that compares addresses gets them all at once, each with its title and note
+            params = state.run.request.parameters or {}
+            node = state.nodes.get(pdef.id, {})
+            listed = part_api.address_list(prev_records or params.get("urls") or params.get("url")) \
+                or part_api.address_list(node.get("urls"))
+            checks = node.get("page_checks")
+            must = str(node.get("requirements") or "").strip()
+            return [{"urls": listed, **({} if checks is None else {"checks": checks}),
+                     **({"requirements": must} if must else {})}] if listed else []
         if not items:
             params = state.run.request.parameters or {}
             single = {key: params[key] for key in
@@ -5357,6 +5392,8 @@ class LeadPattern(BasePattern):
 
     @staticmethod
     def _item_label(item: dict[str, Any]) -> str:
+        if item.get("urls"):
+            return f"{len(item['urls'])} addresses"
         for key in ("url", "pdf_url", "document_id", "file_path", "query"):
             if item.get(key):
                 return _one_line(str(item[key]), 80)
@@ -5371,8 +5408,6 @@ class LeadPattern(BasePattern):
         timeout_s = float(state.nodes.get(agent, {}).get("timeout_s") or LEAD_NODE_DEFAULTS["timeout_s"])
         deadline = min(time.monotonic() + timeout_s, state.deadline)
         allowed_tools = set(state.part_defs[agent].tools)
-        locked = {str(value) for key, value in item.items()
-                  if key in ("url", "pdf_url") and value}
 
         def ask(system: str, user: str, schema: dict[str, Any]) -> str:
             if codebuilder_run_state.is_cancelled(trace_id):
@@ -5391,12 +5426,10 @@ class LeadPattern(BasePattern):
         def run_tool(name: str, args: dict[str, Any]) -> str:
             if name not in allowed_tools:
                 return f'{{"error": "Tool {name} is not allowed for this part."}}'
-            # Lock a web/PDF tool to this item's URL: a part may only read the one input it was given.
-            for key in ("url", "urls"):
-                value = args.get(key)
-                if value and locked and not locked.intersection(
-                        {value} if isinstance(value, str) else {str(v) for v in value}):
-                    return f'{{"error": "This part may only read {sorted(locked)}, not {value}."}}'
+            # Lock a web/PDF tool to this item's addresses: a part may only read the input it was given.
+            refused = part_api.outside_input(item, args)
+            if refused:
+                return json.dumps({"error": refused})
             functions = tool_catalog.get_tools([name])
             if not functions:
                 return f'{{"error": "Tool {name} is not available."}}'
@@ -5415,6 +5448,9 @@ class LeadPattern(BasePattern):
         item. The structured records are kept on the state for the next part; this text is the handoff."""
         lines = [f"{pdef.name or pdef.id}: {len(records)} result(s)."]
         for record in records[:50]:
+            if record.get("url") and "description" in record:  # a page that was chosen, not a passage from it
+                lines.append(f"- {record['url']}\n  {_one_line(': '.join(filter(None, (record.get('title'), record['description']))), 400)}")
+                continue
             quote = _one_line(str(record.get("quote") or record.get("text") or record.get("note") or ""), 300)
             where = record.get("url") or record.get("page") or record.get("title") or ""
             lines.append(f"- {quote}" + (f"  [{_one_line(str(where), 120)}]" if where else ""))
@@ -5654,6 +5690,16 @@ class LeadPattern(BasePattern):
         return "", (), None
 
     @staticmethod
+    def no_addresses(state: _LeadState, takes: Callable[[str], bool]) -> str:
+        """Why there is no page to open when the part before found no address, or "". Without this, the next box would
+        open the addresses in the Lead's task, which it can make up, or only say that its input is missing."""
+        source = LeadPattern.typed_input(state, takes)[2]
+        if not source or not state.found_no_addresses(source):
+            return ""
+        name = state.box_names.get(source["agent"], source["agent"])
+        return f"{name} gave no web addresses, so there is no page to open. Its result says why."
+
+    @staticmethod
     def last_passages(state: _LeadState) -> tuple[dict[str, Any], ...]:
         """The numbered passages an agent last saw: from a step when one made them, else from a part."""
         made = [task for task in reversed(state.tasks) if task["status"] == "done"
@@ -5755,6 +5801,9 @@ class LeadPattern(BasePattern):
         if step.INPUT_CONTRACT != "contract" and not hasattr(step, "READS_TASK"):
             missing = self.buffer_records(state, agent, step.INPUT_CONTRACT)[2]
             if missing:
+                return None, RuntimeError(missing)
+            missing = self.no_addresses(state, lambda given: conscientia_steps.step_takes(step, given))
+            if missing and step.INPUT_CONTRACT in ("url", "pdf_url"):
                 return None, RuntimeError(missing)
         out = conscientia_steps.run_step(agent, replace(self.step_input(state, task),
                                                         services=self.step_services(state, agent)))
