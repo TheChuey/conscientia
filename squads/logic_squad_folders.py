@@ -31,6 +31,7 @@ FOLDER_KEY, TOOL_FOLDERS_KEY = "folder", "tool_folders"
 # Ranges for per-node settings and run limits a pipeline may override.
 NODE_LIMITS = {"max_calls": (1, 20), "timeout_s": (10, 3600), "max_files": (1, 25), "context_chars": (500, 100_000)}
 URLS_KEY = "urls"  # the addresses typed on a URL Picker box, as text with one on each line
+REQUIREMENTS_KEY = "requirements"  # what a page has to meet, typed on a URL Picker box
 PAGE_CHECKS_KEY, PAGE_CHECKS = "page_checks", ("free", "readable")  # what URL Picker refuses a page for
 # The node that receives Topic Explorer's TOPIC PLAN (orchestration/logic_topic_plan.py) and how many of
 # its exact calls one task of that member can run. At most one node; never a Conscientia step.
@@ -96,7 +97,7 @@ def normalize_pipeline(raw: dict[str, Any] | None) -> dict[str, Any]:
                     clean[key] = node[key]
             if node.get(PAGE_CHECKS_KEY) is not None:  # an empty list turns every check off
                 clean[PAGE_CHECKS_KEY] = node[PAGE_CHECKS_KEY]
-            for key in (FOLDER_KEY, TOOL_FOLDERS_KEY, URLS_KEY):
+            for key in (FOLDER_KEY, TOOL_FOLDERS_KEY, URLS_KEY, REQUIREMENTS_KEY):
                 if node.get(key):
                     clean[key] = node[key]
             nodes.append(clean)
@@ -298,6 +299,8 @@ def validate_pipeline(pipeline: dict[str, Any], lead: str, members: list[str], m
                 errors.append(f"Node '{agent}': {key} must be a whole number from {low} to {high}.")
         if node.get(URLS_KEY) is not None and not isinstance(node[URLS_KEY], str):
             errors.append(f"Node '{agent}': {URLS_KEY} must be text with one address on each line.")
+        if node.get(REQUIREMENTS_KEY) is not None and not isinstance(node[REQUIREMENTS_KEY], str):
+            errors.append(f"Node '{agent}': {REQUIREMENTS_KEY} must be text.")
         checks = node.get(PAGE_CHECKS_KEY)
         if checks is not None and not (isinstance(checks, list) and all(check in PAGE_CHECKS for check in checks)):
             errors.append(f"Node '{agent}': {PAGE_CHECKS_KEY} must be a list with any of {', '.join(PAGE_CHECKS)}.")

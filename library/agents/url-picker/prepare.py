@@ -22,7 +22,10 @@ def _why_not(page, checks):
     if "free" in checks and page["free"] == "no":
         return f"not free: {page['free_why']}"
     if "readable" in checks and not page["readable"]:
-        return "has almost no text" if page["opened"] else f"could not be opened: {page.get('reason') or 'not checked'}"
+        home = ", and it is a home page: list the page with the content, or put a search before this part"
+        if page["opened"]:
+            return f"has almost no text ({page['chars']} characters" + (home if urlparse(page["url"]).path in ("", "/") else "") + ")"
+        return f"could not be opened: {page.get('reason') or 'not checked'}"
     return ""
 
 
@@ -59,8 +62,7 @@ def prepare(task, context) -> PreparedOptions:
     kept = [(row, page) for row, page in pages if not _why_not(page, checks)]
     prepared = options([{"url": row["url"], "title": page.get("title") or row["title"] or _short(row["url"]),
                          "passages": [_shown(row, page)]} for row, page in kept], max_groups=MAX_PAGES, cap_chars=MAX_PAGES * 1_200)
-    context.extras["about"] = {row["url"]: {"description": page.get("description") or "", "free": page["free"], "note": row["note"]}
-                               for row, page in kept}
+    context.extras["about"] = {row["url"]: page.get("description") or "" for row, page in kept}
     notes = []
     if skipped > 0:
         notes.append(f"Only the first {MAX_PAGES} of {len(rows)} addresses were checked.")

@@ -15,7 +15,10 @@ Link Collector looks inside each page for links. URL Picker compares the pages t
 
 ## What comes out
 
-Each chosen page with its `title`, `url` and `description`: what the page declares about itself, else its first sentences.
+Only the pages that passed the checks and that the agent found to meet every requirement. Pages that were removed are named
+in the part's message, never in the list. When none passes, the list is empty and no step after it opens anything.
+
+Each page comes with its `url`, `title` and `description`: what the page declares about itself, else its first sentences.
 No model writes it. To keep the pages' text, put "Clean web page" after this part: its text starts with the title, the
 address and the description of each page. Then a buffer holds it, or "Create a file" writes it to a file.
 
@@ -28,6 +31,12 @@ address and the description of each page. Then a buffer holds it, or "Create a f
 
 Both are put together, and each address counts once. The Lead gives the question and the requirements. Addresses that
 the Lead writes in its task are dropped, because a model can make them up.
+
+## Requirements
+
+Type them on the box under "Requirements", one on each line, such as `Made by an official organization`. The agent picks only
+pages that meet all of them. It judges from each page's title, address, description, author and date, not from its whole
+text, so a requirement about details inside a page can be missed. Requirements in your request reach it too.
 
 ## What code checks
 

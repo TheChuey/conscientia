@@ -206,6 +206,14 @@ function NodePanel({node, squad, checks, items, knowledgeBranch, folderUse, fold
                             One on each line, with a note if you like. Addresses from a buffer or the box before it are added to these.
                         </span>
                     </Field>
+                    <Field label="Requirements">
+                        <Input.TextArea autoSize={{minRows: 2, maxRows: 8}} maxLength={2000} value={settings.requirements ?? ""}
+                                        placeholder={"Made by an official organization\nAbout the United States"}
+                                        onChange={(event) => onChange({settings: {...settings, requirements: event.target.value}})} />
+                        <span className="tw-text-xs tw-text-gray-600">
+                            One on each line. Only pages that meet all of them come out.
+                        </span>
+                    </Field>
                     <div className="tw-flex tw-flex-col tw-gap-1 tw-text-sm">
                         <span className="tw-font-medium">Leave out pages that</span>
                         <Checkbox.Group className="tw-flex tw-flex-col tw-gap-1" value={settings.page_checks ?? ["free", "readable"]}

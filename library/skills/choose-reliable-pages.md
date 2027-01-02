@@ -6,7 +6,7 @@ roles: [part]
 ---
 ## How to choose
 - First, the page must be about what the question asks. Never pick a page about something else, however reliable it is.
-- When the question states requirements, such as a country or a kind of source, pick only pages that meet them.
+- Then check the requirements, when there are any: pick a page only when it meets every one of them. When nothing about the page shows that it meets one, do not pick it.
 - Prefer a page by the organization that made the data or rules, or one that names its author, over a shop, an advertisement or a forum.
 - "Free: unknown" means code could not tell. Pick such a page only when no free page covers the same thing.
 - When several pages fit, pick all of them.

@@ -116,8 +116,13 @@ def test_a_list_keeps_notes_and_drops_repeats_and_locks_the_tool():
 def test_each_chosen_page_comes_with_its_title_address_and_description():
     page = _page("https://a.org/x", title="Solar panels", description="How long they last.")
     (record,) = _run("https://a.org/x - mine", [page])[0].deliverable
-    assert record == {"title": "Solar panels", "url": "https://a.org/x", "description": "How long they last.", "free": "yes", "note": "mine",
-                      "quote": "Solar panels. How long they last."}
+    assert record == {"url": "https://a.org/x", "title": "Solar panels", "description": "How long they last."}
+
+
+def test_requirements_are_shown_to_the_agent():
+    _, (asked,) = _run("https://a.org/x", PAGES[:1], requirements="Official\nAbout Spain")
+    assert "meets all of them:\nOfficial\nAbout Spain" in asked and "Input:" not in asked
+    assert "Requirements" not in _run("https://a.org/x", PAGES[:1])[1][0]
 
 
 # --- Where a squad's list comes from -------------------------------------------------------------------
@@ -194,3 +199,51 @@ def test_the_chosen_pages_are_cleaned_held_and_written_to_a_text_file(squad, mon
     text = written.read_text(encoding="utf-8")
     for expected in ("Source: https://a.org/tea", "Source: https://b.org/tea", "Description: Everything about green tea", "25 to 30 years"):
         assert expected in text
+
+
+@pytest.mark.parametrize("url, hint", [("https://weather.com/", True), ("https://weather.com/today", False)])
+def test_a_home_page_without_text_says_what_to_do(url, hint):
+    result, _ = _run(url, [_page(url, chars=298, readable=False, free="unknown")])
+    assert result.status == "nothing_found" and "298 characters" in result.problems[0]
+    assert ("it is a home page" in result.problems[0]) == hint
+
+
+@pytest.mark.parametrize("target", ["page-reader", "clean-web-page"])
+def test_the_next_box_says_that_no_page_passed(squad, monkeypatch, target):
+    monkeypatch.setattr(lo.part_api, "run_part", lambda part, task, context: PartResult(part_id="x", status="nothing_found", deliverable=[]))
+    for buffers in ([], [_buffer([PART], [target])]):
+        result = squad([PART, target], buffers, edges=[(PART, target)], settings={PART: {"urls": "https://own.org"}})
+        last = result.result_payload["exchanges"][1]
+        assert last["status"] == "failed" and "gave no web addresses" in last["error"]
+
+
+def test_a_squad_that_ends_without_a_page_is_not_complete(squad, monkeypatch):
+    for found in ([], [{"url": "https://own.org", "title": "", "description": ""}]):
+        monkeypatch.setattr(lo.part_api, "run_part", lambda part, task, context: PartResult(
+            part_id="x", status="success" if found else "nothing_found", deliverable=found))
+        states = []
+        go = lo.LeadPattern._consolidate
+        monkeypatch.setattr(lo.LeadPattern, "_consolidate", lambda self, state: states.append(state) or "Answer.")
+        squad([PART], [], settings={PART: {"urls": "https://own.org"}})
+        assert states[0].finish_allowed() == bool(found)
+        monkeypatch.setattr(lo.LeadPattern, "_consolidate", go)
+
+
+def test_the_addresses_of_a_web_search_go_to_it_as_one_list(squad, monkeypatch):
+    seen = []
+    _part_run(monkeypatch, seen)
+    monkeypatch.setattr(lo.steps_host, "call_tool", lambda name, args: json.dumps({"results": [
+        {"title": "10 days", "url": "https://weather.example/lancaster/tenday"}, {"title": "Today", "url": "https://other.example/lancaster"}]}))
+    squad(["execute-search-queries", PART], [], edges=[("execute-search-queries", PART)], settings={PART: {"urls": "https://own.org"}})
+    assert [row["url"] for row in seen[0]["urls"]] == ["https://own.org", "https://weather.example/lancaster/tenday", "https://other.example/lancaster"]
+
+
+def test_when_nothing_passes_no_address_of_the_lead_is_opened(squad, monkeypatch):
+    opened = []
+    monkeypatch.setattr(web_tools, "_fetch_page", lambda url, client: opened.append(url))
+    monkeypatch.setattr(lo.part_api, "run_part", lambda part, task, context: PartResult(part_id="x", status="nothing_found", deliverable=[]))
+    go = lo.LeadPattern._run_conscientia_step
+    monkeypatch.setattr(lo.LeadPattern, "_run_conscientia_step", lambda self, state, task: go(self, state, {**task, "task": "Open https://made-up.org"}))
+    result = squad([PART, "clean-web-page"], [], edges=[(PART, "clean-web-page")], settings={PART: {"urls": "https://own.org", "requirements": "Official"}})
+    last = result.result_payload["exchanges"][1]
+    assert last["status"] == "failed" and "gave no web addresses" in last["error"] and opened == []

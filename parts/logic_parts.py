@@ -321,9 +321,12 @@ def build_prompt(part: LoadedPart, task: PartTask, opts: PreparedOptions, shown:
     """The system and user messages for one model turn. The model only picks; code did and will do the rest."""
     body = [f"Question: {task.question.strip()}"]
     # A list of addresses is not shown: its options are the ones that passed the code's checks.
-    given = ", ".join(f"{key}: {value}" for key, value in task.input.items() if key != "urls" and isinstance(value, str) and 0 < len(value) <= 200)
+    given = ", ".join(f"{key}: {value}" for key, value in task.input.items() if key not in ("urls", "requirements") and isinstance(value, str) and 0 < len(value) <= 200)
     if given:
         body.append(f"Input: {given}")
+    must = str(task.input.get("requirements") or "").strip()
+    if must:
+        body.append(f"\nRequirements, and an option fits only when it meets all of them:\n{must}")
     found = evidence(part.definition, opts)
     if found:
         body.append(f"\nWhat code found:\n{found}")

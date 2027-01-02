@@ -133,6 +133,8 @@ class PipelineNodeDraft(BaseModel):
     max_files: Optional[int] = Field(default=None, ge=1, le=25)
     # How many characters of this box's output the next agent is given (None uses the step's own CONTEXT_CHARS, else 3000).
     context_chars: Optional[int] = Field(default=None, ge=500, le=100000)
+    # On a URL Picker box: what a page has to meet to be picked, one requirement on each line.
+    requirements: Optional[str] = Field(default=None, max_length=2000)
     # On a URL Picker box: what a page has to pass to be offered to its agent; None checks everything.
     page_checks: Optional[List[Literal["free", "readable"]]] = Field(default=None, max_length=2)
     # The addresses typed on a URL Picker box, one on each line; the other words on a line are a note for its agent.

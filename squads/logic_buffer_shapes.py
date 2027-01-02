@@ -185,7 +185,8 @@ def written(section: dict[str, Any]) -> list[dict[str, Any]]:
             quoted = "\n".join(f"> {line}".rstrip() for line in words.splitlines())
             blocks.append(quoted + (f"\n\nSource: {source}" if source else ""))
         elif record.get("url"):
-            blocks.append(f"- {source or record['url']}")
+            about = str(record.get("description") or "").strip()
+            blocks.append(f"- {source or record['url']}" + (f"\n  {about}" if about else ""))
     text = ("\n" if blocks and all(block.startswith("- ") for block in blocks) else "\n\n").join(blocks)
     text = text or str(section.get("text") or "").strip()
     return [{"text": text, "title": section["title"]}] if text else []
