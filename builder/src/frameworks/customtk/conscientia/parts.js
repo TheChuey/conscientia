@@ -37,6 +37,7 @@ export async function fetchConscientiaParts(){
             id: part.id,
             name: part.name,
             description: part.description,
+            category: part.category,
             takes: part.input_contract.kind,
             gives: part.output_contract.kind,
             widgetClass: inputs && createPartWidget(part, inputs)

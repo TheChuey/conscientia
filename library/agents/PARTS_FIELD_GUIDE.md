@@ -21,6 +21,15 @@ point at which prepared options to keep.
 
 ## The 10 parts
 
+The app lists them in four groups, by what they work on (`category` in `agent.yaml`):
+
+| Group | Finds sources | Reads them | Other |
+| --- | --- | --- | --- |
+| **Web** | link-collector, web-searcher | page-reader, pdf-reader | |
+| **Files** | file-finder | file-reader | code-reviewer |
+| **RAG** | knowledge-searcher | knowledge-doc-reader | |
+| **Commands** | | | command-runner |
+
 | Part | You give it | You get back | Tool it uses | What the model decides | How it works (plain) |
 | --- | --- | --- | --- | --- | --- |
 | **web-searcher** | a search `query` | a list of `url`s | internet search | which results are worth reading | Code runs your search and lists the hits (title + source); the model ticks the on-topic ones; code returns those links. |

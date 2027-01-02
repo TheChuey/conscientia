@@ -20,7 +20,7 @@ from file_manager.interface_file_manager import file_backend
 from orchestration.interface_orchestration import micro_host
 
 from parts import (
-    PartContext, PartTask, PreparedOptions, build_prompt, list_parts_ids, load_part, model_options, read_choice, read_definition,
+    CATEGORIES, PartContext, PartTask, PreparedOptions, build_prompt, list_parts_ids, load_part, model_options, read_choice, read_definition,
     rounds, run_part, system_prompt,
 )
 from parts.logic_parts import AGENTS_ROOT, PartError
@@ -45,7 +45,8 @@ def _cases(part_id: str) -> list[dict[str, Any]]:
 
 
 def list_parts() -> list[dict[str, Any]]:
-    """Every part in ``library/agents/``, with its contracts, bar and case names, for the Diagnostics page."""
+    """Every part in ``library/agents/``, with its contracts, bar and case names, in the order the app
+    lists them: by category, the parts that find sources before those that read them, then by name."""
     found = []
     for part_id in list_parts_ids():
         try:
@@ -56,6 +57,7 @@ def list_parts() -> list[dict[str, Any]]:
             "id": definition.id,
             "name": definition.name or definition.id,
             "description": definition.description,
+            "category": definition.group,
             "code_job": definition.code_job,
             "model_choice": definition.model_choice,
             "version": definition.version,
@@ -71,7 +73,13 @@ def list_parts() -> list[dict[str, Any]]:
             "prompt": system_prompt(definition),
             "cases": [case.get("name") for case in _cases(part_id)],
         })
-    return found
+    return sorted(found, key=_list_order)
+
+
+def _list_order(part: dict[str, Any]) -> tuple[Any, ...]:
+    category, finds = part["category"], part["output_contract"]["kind"] in ("url", "file_path", "document_id")
+    known = CATEGORIES.index(category) if category in CATEGORIES else len(CATEGORIES)
+    return known, category.lower(), not finds, part["name"].lower()
 
 
 def _ask(model: str, timeout_s: float):

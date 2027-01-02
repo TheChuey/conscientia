@@ -1,5 +1,6 @@
 id: knowledge-doc-reader
 name: Knowledge Doc Reader
+category: RAG
 description: Read one indexed document and return the passages that answer one question.
 code_job: "Lists document passages"
 model_choice: "Which hold the answer?"

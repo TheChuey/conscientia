@@ -20,6 +20,11 @@ PartStatus = Literal["success", "nothing_found", "error"]
 PartMode = Literal["pick", "label", "command"]
 
 
+# The groups of the parts lists, in this order. A part may name another one, which then comes after these.
+CATEGORIES = ("Web", "Files", "RAG", "Commands")
+_CATEGORY_OF_KIND = {"url": "Web", "pdf_url": "Web", "file_path": "Files", "document_id": "RAG"}
+
+
 class Contract(BaseModel):
     """What one step consumes or produces, so code can refuse a mismatched handoff rather than let a
     model paper over it. ``kind`` is a short tag (``url``, ``pdf_url``, ``passage``, ``query``,
@@ -68,6 +73,8 @@ class PartDefinition(BaseModel):
     id: str = Field(..., min_length=1, max_length=64)
     name: str = Field(default="", max_length=120)
     description: str = Field(default="", max_length=500)
+    category: str = Field(default="", max_length=40, description="What the part works on, which groups it in the app: one of "
+                          "CATEGORIES or a group of your own; worked out from the contracts when empty")
     code_job: str = Field(default="", max_length=60, description="What code puts in front of the model, in a few words for the app")
     model_choice: str = Field(default="", max_length=60, description="The question the model answers, in a few words for the app")
     code_steps: list[CodeStep] = Field(default_factory=list, max_length=8, description="prepare.py as pseudocode, for the app")
@@ -91,6 +98,15 @@ class PartDefinition(BaseModel):
     @property
     def model(self) -> str:
         return self.limits.model
+
+    @property
+    def group(self) -> str:
+        """The name of the group this part is listed under."""
+        named = " ".join(self.category.split())
+        if named:
+            return next((known for known in CATEGORIES if known.lower() == named.lower()), named)
+        kinds = (self.input_contract.kind, self.output_contract.kind)
+        return next((_CATEGORY_OF_KIND[kind] for kind in kinds if kind in _CATEGORY_OF_KIND), "Other")
 
     @property
     def guides(self) -> list[str]:

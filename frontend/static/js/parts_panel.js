@@ -51,15 +51,8 @@ function wireViewSwitch() {
 }
 
 /* ----- metadata ------------------------------------------------------------------------ */
-// Each part's `mode` groups it under a human job in the sidebar.
-const MODE_GROUPS = [
-  ['pick', 'Find & read', 'Chooses from prepared options to gather evidence'],
-  ['label', 'Judge', 'Returns one label from a fixed set'],
-  ['list', 'Write queries', 'Writes a few short lines (queries or sub-questions)'],
-  ['write', 'Write prose', 'Restates evidence as a note or section'],
-  ['command', 'Build', 'Runs one prepared command'],
-];
-const MODE_LABEL = Object.fromEntries(MODE_GROUPS.map(([m, l]) => [m, l]));
+// What a part's model does, by its `mode`.
+const MODE_LABEL = { pick: 'Find & read', label: 'Judge', command: 'Build' };
 
 function contractKinds(part) {
   const inK = (part.input_contract && part.input_contract.kind) || '—';
@@ -283,27 +276,24 @@ function renderSidebar(parts, onSelect) {
   const listWrap = el('div', { className: 'part-list' });
   const buttons = new Map();
 
-  const byMode = new Map();
+  // The server sends the parts in order: by category, then finders before readers.
+  const byCategory = new Map();
   for (const part of parts) {
-    const mode = part.mode || 'pick';
-    if (!byMode.has(mode)) byMode.set(mode, []);
-    byMode.get(mode).push(part);
+    const category = part.category || 'Other';
+    byCategory.set(category, [...(byCategory.get(category) || []), part]);
   }
-  const order = MODE_GROUPS.map(([m]) => m);
-  const modes = [...byMode.keys()].sort((a, b) => order.indexOf(a) - order.indexOf(b));
 
-  for (const mode of modes) {
-    const meta = MODE_GROUPS.find(([m]) => m === mode) || [mode, mode, ''];
+  for (const [category, members] of byCategory) {
     const group = el('div', { className: 'part-group' });
     group.append(el('div', { className: 'part-group-head' },
-      el('span', { className: 'part-group-name' }, meta[1]),
-      el('span', { className: 'part-group-count' }, String(byMode.get(mode).length))));
-    for (const part of byMode.get(mode).sort((a, b) => (a.name || a.id).localeCompare(b.name || b.id))) {
+      el('span', { className: 'part-group-name' }, category),
+      el('span', { className: 'part-group-count' }, String(members.length))));
+    for (const part of members) {
       const { pair } = contractKinds(part);
       const btn = el('button', { className: 'part-item', type: 'button', 'aria-current': 'false' },
         el('span', { className: 'part-item-name' }, part.name || part.id),
         el('span', { className: 'part-item-sub' }, pair));
-      btn.dataset.hay = `${part.name || ''} ${part.id} ${pair}`.toLowerCase();
+      btn.dataset.hay = `${part.name || ''} ${part.id} ${pair} ${category}`.toLowerCase();
       btn.addEventListener('click', () => onSelect(part.id));
       buttons.set(part.id, btn);
       group.append(btn);

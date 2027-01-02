@@ -1,5 +1,6 @@
 id: file-reader
 name: File Reader
+category: Files
 description: Read one local file and return the passages that answer one question.
 code_job: "Lists the file's passages"
 model_choice: "Which hold the answer?"

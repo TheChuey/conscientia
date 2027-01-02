@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState } from "react"
 import { DeleteOutlined, ZoomInOutlined } from "@ant-design/icons"
 import { Button, Checkbox, Input, Modal, Tabs, Tooltip, message } from "antd"
 
+import PartGroups from "../components/partGroups"
 import SizablePane from "../components/sizablePane"
 import { request } from "./api"
 import ArrowPanel from "./arrowPanel"
@@ -593,7 +594,7 @@ function SquadDesigner({squadId, squads, onSaved, onDeleted, onDirtyChange, onSq
                                     description="Goes between two or more boxes. It holds what comes in, organized into sections, and the next box takes only what it needs." 
                                     onAdd={() => addItem({type: "buffer"})} />}
                 <Tabs size="small" tabBarGutter={14} items={[
-                    {key: "parts", label: "Parts", children: palette("part", catalog.parts)},
+                    {key: "parts", label: "Parts", children: <PartGroups parts={catalog.parts}>{(parts) => palette("part", parts)}</PartGroups>},
                     {key: "steps", label: "Steps", children: palette("step", catalog.steps)},
                     {key: "tools", label: "Tools", children: palette("tool", catalog.tools)},
                     {key: "knowledge", label: "RAG", children: <KnowledgePanel knowledge={knowledge} />}

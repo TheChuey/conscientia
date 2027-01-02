@@ -3,6 +3,7 @@ import { useEffect, useState } from "react"
 import { Button } from "antd"
 
 import DraggableWrapper from "../components/draggable/draggable"
+import PartGroups from "../components/partGroups"
 import FrameWorks from "../constants/frameworks"
 import { fetchConscientiaParts } from "../frameworks/customtk/conscientia/parts"
 
@@ -59,7 +60,14 @@ function ConscientiaPartsContainer({framework}){
             {status === "loading" && <div className="tw-text-sm">Loading parts...</div>}
             {status === "error" && 
                 <div className="tw-text-sm">Could not reach Conscientia. Start it with python server.py, then reload.</div>}
-            {status === "ready" && parts.map(part => <PartCard key={part.id} part={part} />)}
+            {status === "ready" && 
+                <PartGroups parts={parts}>
+                    {(members) => (
+                        <div className="tw-flex tw-flex-col tw-gap-2 tw-place-items-center">
+                            {members.map(part => <PartCard key={part.id} part={part} />)}
+                        </div>
+                    )}
+                </PartGroups>}
             <Button onClick={load}>Reload parts</Button>
         </div>
     )
