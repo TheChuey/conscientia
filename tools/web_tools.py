@@ -982,17 +982,21 @@ def page_links(url: str, contains: str = "") -> str:
     """List the links on one web page: to find the articles, reports and downloads that a start page,
     an index or a site's search page points to.
 
-    contains: optional words, separated by commas; only links whose text or URL has one of them are
-    listed (all links when empty). kind says whether a link is a page, a pdf or a download (doc, xls,
-    csv, zip). Open a page link with find_in_page or scrape_urls, and a pdf link with open_pdf.
+    contains: optional words, separated by commas; only links whose text or URL has a word that starts
+    with one of them are listed, those with the most words first (all links, in page order, when empty).
+    kind says whether a link is a page, a pdf or a download (doc, xls, csv, zip). Open a page link with find_in_page or scrape_urls, and a pdf link with open_pdf.
     Returns JSON: {url, requested_url?, title, links: [{text, url, kind}], total, shown, error?}.
     """
     doc, failed = _looked_up(url, False, "open it with open_pdf.")
     if doc is None:
         return _dump({"links": [], "total": 0, "shown": 0, "title": "", **failed})
     words = [word for term in _find_terms(contains) for word in [term.lower(), *_term_words(term)]]
-    links = [link for link in doc["links"]
-             if not words or any(word in f"{link['text']} {link['url']}".lower() for word in words)]
+    links = doc["links"]
+    if words:
+        starts = [re.compile(rf"(?<![a-z0-9]){re.escape(word)}") for word in dict.fromkeys(words)]
+        hits = [(sum(bool(start.search(f"{link['text']} {link['url']}".lower())) for start in starts), link)
+                for link in links]
+        links = [link for count, link in sorted(hits, key=lambda hit: -hit[0]) if count]
     shown = links[:PAGE_LINKS_MAX]
     return _dump({**_where(doc), "links": shown, "total": len(links), "shown": len(shown)})
 

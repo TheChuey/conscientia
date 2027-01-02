@@ -11,6 +11,16 @@
 | Code does | Fetches the links (`prepare`); `read_choice` keeps only real listed links |
 | The agent answers | letters `A`, `B`, `C`, or a skip: `off-topic` or `unsure` |
 
+## Which links the agent sees
+
+1. Links whose text or address shares a word with the question, those with the most words first. The site's own
+   name doesn't count: on nodejs.org, "node" is in almost every link.
+2. When fewer than 10 links do, the page's other links too, because a link that fits can use different words.
+
+The agent sees each link's text and address, 10 at a time and at most 40 in all. When the page has more, the
+result says how many it was shown. When more than 40 links share a word and none was picked, the result is an
+`error`, never `nothing_found`.
+
 ## Diagnostic cases (`cases/`)
 
 | Case | Expected |

@@ -34,6 +34,7 @@ class OptionGroup:
 class PreparedOptions:
     groups: list[OptionGroup] = field(default_factory=list)
     left_out: int = 0               # passages that did not fit, so a part never hides that it read only a piece
+    note: str = ""                  # what the user should know about the options, without making the result an error
 
     @property
     def empty(self) -> bool:

@@ -371,6 +371,8 @@ def run_part(part: LoadedPart, task: PartTask, context: PartContext) -> PartResu
             accepted, skip = _choose(part, task, context, opts, shown, result)
             result.accepted += accepted
             skips += [skip] if skip else []
+        if opts.note:
+            result.problems.append(opts.note)
         if left_out:
             result.problems.append(f"It was too long: {left_out} passages were not read.")
         if result.accepted:
