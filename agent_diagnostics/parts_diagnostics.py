@@ -20,10 +20,10 @@ from file_manager.interface_file_manager import file_backend
 from orchestration.interface_orchestration import micro_host
 
 from parts import (
-    PartContext, PartTask, PreparedOptions, build_prompt, list_parts_ids, load_part, model_options, outside_input, read_choice, read_definition,
+    PartContext, PartTask, PreparedOptions, build_prompt, list_parts_ids, load_part, model_options, read_choice, read_definition,
     rounds, run_part, system_prompt,
 )
-from parts.logic_parts import AGENTS_ROOT, PartError
+from parts.logic_parts import AGENTS_ROOT, PartError, outside_input
 
 STATUSES = ("success", "nothing_found", "error")
 
